@@ -12,6 +12,44 @@ from bokeh.layouts import column, row
 import xyzservices.providers as xyz
 
 
+# SEISWEBLOG_MAPTILER_BEGIN
+def _swl_add_maptiler_tile(plot):
+    """Add MapTiler tiles only when a browser API key is configured."""
+    import os
+    from urllib.parse import quote
+    from bokeh.models import WMTSTileSource
+
+    try:
+        from core.maptiler_config import MAPTILER_API_KEY
+    except ImportError:
+        MAPTILER_API_KEY = ""
+
+    key = str(MAPTILER_API_KEY or os.environ.get("MAPTILER_API_KEY", "")).strip()
+    if not key or key == "YOUR_API_KEY":
+        return None
+
+    # 256-pixel XYZ tiles in Web Mercator (EPSG:3857).
+    url = (
+        "https://api.maptiler.com/maps/streets-v4/256/{Z}/{X}/{Y}.png"
+        "?key=" + quote(key, safe="")
+    )
+    return plot.add_tile(WMTSTileSource(
+        url=url,
+        tile_size=256,
+        max_zoom=20,
+        attribution=(
+            '<a href="https://www.maptiler.com/copyright/" target="_blank">'
+            '&copy; MapTiler</a> '
+            '<a href="https://www.openstreetmap.org/copyright" target="_blank">'
+            '&copy; OpenStreetMap contributors</a> '
+            '<a href="https://www.maptiler.com/" target="_blank">'
+            '<img src="https://api.maptiler.com/resources/logo.svg" '
+            'alt="MapTiler" style="height:15px;vertical-align:middle"></a>'
+        ),
+    ))
+# SEISWEBLOG_MAPTILER_END
+
+
 class PreplotGraphics:
     def __init__(self, db_path):
         self.db_path = Path(db_path)
@@ -123,9 +161,11 @@ class PreplotGraphics:
                 active_scroll="wheel_zoom",
                 title=f"PREPLOT MAP FOR {self.pdb.get_main().name} – RL + SL EPSG:{src_epsg}",
             )
+            if show_tiles:
+                _swl_add_maptiler_tile(p)
 
             if show_tiles:
-                p.add_tile(xyz.CartoDB.Positron)
+                pass
 
             # --- RL ---
             if not rl_df.empty:

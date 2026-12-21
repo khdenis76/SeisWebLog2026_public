@@ -1961,6 +1961,8 @@ def export_dsr_to_sps(request):
             use_line_code=use_line_fn,
             xy_unit=xy_unit,
             z_unit=z_unit,
+            timestamp_source=(request.POST.get("timestamp_source") or "deployment").strip(),
+            sps_start_year=(request.POST.get("sps_start_year") or "").strip(),
         )
 
         if not result.get("ok"):

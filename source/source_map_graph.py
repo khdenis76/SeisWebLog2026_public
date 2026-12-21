@@ -33,6 +33,44 @@ import plotly.graph_objects as go
 
 
 
+# SEISWEBLOG_MAPTILER_BEGIN
+def _swl_add_maptiler_tile(plot):
+    """Add MapTiler tiles only when a browser API key is configured."""
+    import os
+    from urllib.parse import quote
+    from bokeh.models import WMTSTileSource
+
+    try:
+        from core.maptiler_config import MAPTILER_API_KEY
+    except ImportError:
+        MAPTILER_API_KEY = ""
+
+    key = str(MAPTILER_API_KEY or os.environ.get("MAPTILER_API_KEY", "")).strip()
+    if not key or key == "YOUR_API_KEY":
+        return None
+
+    # 256-pixel XYZ tiles in Web Mercator (EPSG:3857).
+    url = (
+        "https://api.maptiler.com/maps/streets-v4/256/{Z}/{X}/{Y}.png"
+        "?key=" + quote(key, safe="")
+    )
+    return plot.add_tile(WMTSTileSource(
+        url=url,
+        tile_size=256,
+        max_zoom=20,
+        attribution=(
+            '<a href="https://www.maptiler.com/copyright/" target="_blank">'
+            '&copy; MapTiler</a> '
+            '<a href="https://www.openstreetmap.org/copyright" target="_blank">'
+            '&copy; OpenStreetMap contributors</a> '
+            '<a href="https://www.maptiler.com/" target="_blank">'
+            '<img src="https://api.maptiler.com/resources/logo.svg" '
+            'alt="MapTiler" style="height:15px;vertical-align:middle"></a>'
+        ),
+    ))
+# SEISWEBLOG_MAPTILER_END
+
+
 @dataclass
 class SourceMapGraphics:
     """
@@ -811,9 +849,11 @@ class SourceMapGraphics:
                 sizing_mode="stretch_both",
                 match_aspect=True,
             )
+            if use_tiles:
+                _swl_add_maptiler_tile(p)
 
             if use_tiles:
-                p.add_tile(WMTSTileSource(url="https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"))
+                pass
 
             if show_shapes:
                 self.add_project_shapes_layers(p, default_src_epsg=default_epsg)

@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Source time planner · SeisWebLog{% endblock %}
+{% block content %}
+<style>
+#srcPlan{background:#0b1928;color:#e3eff9;padding:22px;border-radius:14px;font:14px/1.5 system-ui}
+#srcPlan .layout{display:grid;grid-template-columns:400px minmax(0,1fr);gap:18px}
+#srcPlan form,#srcPlan article{min-width:0;background:#14273a;padding:16px;border-radius:10px;border:1px solid #29425a}
+#srcPlan label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0}
+#srcPlan :is(input,select,button){border-radius:5px;padding:6px;background:#0d1e30;color:white;border:1px solid #456078;max-width:100%}
+#srcPlan input[type=number]{width:105px}
+#srcPlan small{color:#b2c8db;display:block}
+#srcPlan :is(button,summary){cursor:pointer}
+#srcPlan button:disabled{opacity:.5}
+#srcPlan .primary{background:#56dec4;color:#082738;font-weight:bold;width:100%;margin-top:16px}
+#srcPlan :is(a,h5,strong,summary){color:#75e8cb}
+#srcPlan h5{margin:16px 0 6px}
+#srcPlan .flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+#srcPlan #shipsSrc input{width:49%;margin:2px 0}
+#srcPlan canvas{display:block;width:100%;height:370px;background:#081625;border-radius:8px;cursor:grab;touch-action:none}
+#srcPlan .off{text-decoration:line-through;opacity:.45}
+#srcPlan table{width:100%;font-size:13px}
+#srcPlan :is(td,th){padding:6px;text-align:left;border-bottom:1px solid #365066}
+#srcPlan #kpiSrc{font-size:19px;display:block}
+#srcPlan #splitSrc{height:12px;border-radius:6px;overflow:hidden;display:flex}
+@media(max-width:1020px){#srcPlan .layout{grid-template-columns:1fr}}
+</style>
+<section id="srcPlan">
+<a href="./" style="float:right">← OBN route optimizer</a>
+<small>SEISWEBLOG &nbsp; / &nbsp; {{ project }} &nbsp; / &nbsp; SOURCE PREPLOT</small>
+<h3>Source time planner</h3>
+{% if not layouts %}<p>No source points found. Load your SPPreplot data in the active project and reload this page.</p>{% else %}
+<div class="layout"><form id="sf">{% csrf_token %}
+<label>Tier / point index<select name="layout"></select></label>
+<details><summary id="nLines"></summary><select name="lines" aria-label="Source lines" multiple size="7" style="width:100%"></select><button type="button" id="selectSrc">Select all</button> Ctrl / Shift for range</details>
+<label>Shooting order<select name="sequence"><option value="auto">Optimize change time</option><option value="adjacent">Adjacent lines</option><option value="skip">Skip and return</option></select></label>
+<label id="stepLabel">Line step<input type="number" name="step" min="2" max="10000" value="2" required></label>
+<small id="stepNote">Step 2 shoots lines 1, 3, 5, 6, 4, 2 within each vessel block. Step counts selected lines.</small>
+<label>Line direction<select name="direction"><option value="auto">Fastest entry</option><option value="alternate">Alternate SP order</option><option value="ascending">Low → high SP</option><option value="descending">High → low SP</option></select></label>
+<label>Speed and distance<select id="su"><option>Nautical</option><option>Metric</option></select></label>
+<h5>Production</h5>
+<label>Shooting speed <span class="unitSrc">kn</span><input type="number" min=".000001" step="any" name="speed" required value="4.5"></label>
+<label>Transit speed <span class="unitSrc">kn</span><input type="number" min=".000001" step="any" name="transit" required value="8"></label>
+<label>Turn speed <span class="unitSrc">kn</span><input type="number" min=".000001" step="any" name="turnSpeed" required value="4"></label>
+<label>Minimum shot interval (s)<input type="number" min="0" step="any" name="interval" required value="0"></label>
+<small>Zero uses shooting speed alone. A positive interval sets the shortest time between successive points.</small>
+<label>Sail line<select name="track"><option value="straight">Straight · fitted heading</option><option value="spline">Smooth spline</option></select></label>
+<label id="windowLabel">Smoothing window (SP)<input type="number" name="window" min="5" max="501" value="41" required></label>
+<small id="trackHint"></small>
+<label>Run-in (m)<input type="number" name="lead" min="0" step="any" required value="500"></label>
+<label>Run-out (m)<input type="number" name="tail" min="0" step="any" required value="250"></label>
+<small>Added to each line at shooting speed, including the first entry and final exit.</small>
+<h5>Line changes</h5>
+<label>Turn shape<select name="style"><option value="auto">Fastest feasible</option><option value="drop">Prefer teardrop</option><option value="tangent">Arc–straight–arc</option></select></label>
+<label>Turn radius (m)<input type="number" name="radius" min="0.1" max="1000000" step="any" required value="500"></label>
+<small>Each arc uses this radius. Teardrops use three connected arcs. If they cannot fit, the planner flags a tangent fallback.</small>
+<label>Extra allowance (min)<input type="number" name="turn" required min="0" step="any" value="0"></label>
+<small>Optional delay per line change. Arc time and straight transit are already included.</small>
+<label>Operating efficiency (%)<input type="number" name="efficiency" required min=".01" max="100" step="any" value="90"></label>
+<small>100% assumes continuous work. Lower values spread expected delays across all activities.</small>
+<h5>Fleet</h5>
+<label>Source vessels<input name="vessels" type="number" min="1" max="50" required value="1"></label>
+<div id="shipsSrc"></div>
+<small>Name and optional start E,N (m). Blank starts use the first assigned run-in. Vessels work in parallel from now (UTC).</small>
+<button class="primary" id="calcSrc">Calculate source time</button>
+</form><article>
+<div role="status" id="msgSrc">Choose source lines and review the example settings.</div>
+<div class="flex"><select id="scenarioSrc" aria-label="Scenario"><option value="recommended">Planned order</option><option value="baseline">Adjacent reference</option></select><button id="exportSrc" disabled>Export Excel</button></div>
+<div id="reportSrc" hidden><strong id="kpiSrc"></strong><small id="statsSrc"></small>
+<div style="overflow:auto"><table id="summarySrc"></table></div>
+<div class="flex">Vessel <select id="routeSrc" aria-label="Vessel"></select><button id="fitSrc">Fit map</button></div>
+<div class="flex" id="turnNav"><button id="prevTurn" aria-label="Previous turn">‹</button><select aria-label="Inspect line change" id="inspectTurn"></select><button id="nextTurn" aria-label="Next turn">›</button></div>
+<small id="changeDetails"></small>
+<small id="turnStats"></small><div id="splitSrc"></div><div class="flex" id="timesSrc"></div></div>
+<canvas id="mapSrc"></canvas>
+<div class="flex" id="keySrc"></div>
+<small>North up · Scroll to zoom · Drag to pan · Click a legend entry to toggle it</small>
+<p style="margin-top:12px">Each selected SPPreplot line represents one sail pass. Timing uses vessel positions fitted to the shotpoints in point order. The map samples long lines. The model assumes independent vessels and constant-radius turns between lines. The initial approach is straight. No checks for obstructions, streamer clearance, currents, source interference or receiver availability. Planning estimates only.</p>
+</article></div>
+{{ layouts|json_script:"sourceLayouts" }}
+<script>
+(()=>{
+const $=id=>document.getElementById(id),form=$('sf'),F=form.elements,rows=JSON.parse($('sourceLayouts').textContent),id=r=>r[0]+'/'+r[1];
+const canvas=$('mapSrc'),ctx=canvas.getContext('2d'),kn=1852/3600,si={speed:4.5*kn,transit:8*kn,turnSpeed:4*kn};
+let result,route,body,version=0,x=0,y=0,z=1;
+const nautical=()=>$('su').value==='Nautical';
+const distance=m=>(m/(nautical()?1852:1000)).toFixed(2)+(nautical()?' NM':' km');
+const labels={shoot:'Shooting',run:'Run-in/out',transit:'Transit',turn:'Turns',loss:'Delays'};
+const colors={shoot:'#4adac1',run:'#69baff',transit:'#fbc75d',turn:'#e39bff',loss:'#eb8794',labels:'#e6eff9'};
+const hidden=new Set();
+for(const k of ['shoot','run','transit','turn','labels']){
+ const b=document.createElement('button');b.textContent=labels[k]||'SL labels';b.style.color=colors[k];b.setAttribute('aria-pressed','true');
+ b.onclick=()=>{if(hidden.has(k))hidden.delete(k);else hidden.add(k);b.classList.toggle('off',hidden.has(k));b.setAttribute('aria-pressed',String(!hidden.has(k)));draw()};
+ $('keySrc').append(b);
+}
+function trackHint(){
+ const spline=F.track.value==='spline';
+ $('windowLabel').style.display=spline?'flex':'none';
+ F.namedItem('window').disabled=!spline;
+ $('trackHint').textContent=spline?'Straight extensions follow the spline tangent at each end. Larger windows smooth more shotpoint offsets.':'Run-in, shooting and run-out share one heading fitted to all shotpoints. Use spline for curved lines.';
+}
+F.track.onchange=trackHint;trackHint();
+function setStep(){
+ const skip=F.sequence.value==='skip';
+ $('stepLabel').style.display=skip?'flex':'none';
+ $('stepNote').style.display=skip?'block':'none';
+ F.step.disabled=!skip;
+}
+F.sequence.onchange=setStep;setStep();
+function reset(){version++;result=route=null;$('reportSrc').hidden=true;$('exportSrc').disabled=true;$('msgSrc').textContent='Calculate to update the plan.';canvas.width=canvas.width}
+function count(){$('nLines').textContent='Source lines · '+F.lines.selectedOptions.length+' of '+F.lines.length+' selected'}
+function layout(){F.lines.length=0;for(let r of rows)if(id(r)===F.layout.value)F.lines.add(new Option('SL '+r[2]+' · '+r[3]+' SP',r[2],false,true));count()}
+for(const key of new Set(rows.map(id)))F.layout.add(new Option(key,key));
+F.layout.onchange=layout;layout();F.lines.onchange=count;
+$('selectSrc').onclick=()=>{for(const o of F.lines.options)o.selected=true;count();reset()};
+function ships(){
+ const box=$('shipsSrc'),n=Number(F.vessels.value);
+ if(!Number.isInteger(n)||n<1||n>50)return;
+ while(box.children.length<n){const row=document.createElement('div');row.innerHTML='<input aria-label="Vessel name" required maxlength="60" value="Source '+(box.children.length+1)+'"> <input aria-label="Vessel start" placeholder="E,N (optional)">';box.append(row)}
+ [...box.children].forEach((r,i)=>{r.hidden=i>=n;for(let el of r.children)el.disabled=r.hidden});
+}
+ships();F.vessels.oninput=ships;
+form.oninput=e=>{if(e.target===$('su'))return;const k=e.target.name;if(Object.hasOwn(si,k))si[k]=e.target.valueAsNumber*(nautical()?kn:1);reset()};
+$('su').onchange=()=>{for(const k of Object.keys(si))F[k].value=Number((si[k]/(nautical()?kn:1)).toFixed(6));for(const el of form.querySelectorAll('.unitSrc'))el.textContent=nautical()?'kn':'m/s';if(result)summary()};
+async function run(excel){
+ if(!excel){
+ reset();const fd=new FormData(form);fd.delete('csrfmiddlewaretoken');
+ const fleet=[...$('shipsSrc').children].filter(r=>!r.hidden).map(r=>({name:r.children[0].value,start:r.children[1].value}));
+ body=JSON.stringify({...Object.fromEntries(fd),...si,project:'{{ project.pk }}',fleet,lines:fd.getAll('lines'),startUTC:new Date().toISOString()});
+ $('msgSrc').textContent='Reading source preplots and calculating…';
+ }
+ const v=version;
+ try{
+ const response=await fetch('?source=1'+(excel?'&xlsx=1':''),{method:'POST',headers:{'X-CSRFToken':F.csrfmiddlewaretoken.value,'Content-Type':'application/json'},body});
+ if(!response.ok||response.redirected)throw Error((await response.json().catch(()=>({}))).error||'Check project access and login.');
+ if(excel){let a=document.createElement('a');a.href=URL.createObjectURL(await response.blob());a.download='Source_plan.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);return}
+ const payload=await response.json();if(v!==version)return;result=payload;$('exportSrc').disabled=false;$('reportSrc').hidden=false;summary();fit();
+ }catch(err){if(v===version)$('msgSrc').textContent=err.message}
+}
+form.onsubmit=e=>{e.preventDefault();run(false)};$('exportSrc').onclick=()=>run(true);
+function summary(){
+ const f=result[$('scenarioSrc').value],table=$('summarySrc'),sel=$('routeSrc'),index=Math.max(0,sel.selectedIndex);
+ const diff=(result.baseline.seconds-result.recommended.seconds)/3600;
+ $('msgSrc').textContent='Start '+result.start+' UTC · Planned order '+Math.abs(diff).toFixed(2)+' h '+(diff>=0?'faster':'slower')+' vs adjacent'+(result.idle.length?' · Idle: '+result.idle.join(', '):'');
+ $('kpiSrc').textContent=(f.seconds/86400).toFixed(3)+' days · EOJ '+f.eoj+' UTC';
+ $('statsSrc').textContent=result.shots.toLocaleString()+' SP · '+distance(result.metres)+' production · '+Math.round(result.shots*86400/f.seconds).toLocaleString()+' SP/day';
+ table.replaceChildren();sel.replaceChildren();
+ function row(a){const tr=table.insertRow();for(const v of a)tr.insertCell().textContent=v}
+ row(['Vessel','Lines','SP','Days','EOJ UTC']);
+ f.routes.forEach((r,i)=>{sel.add(new Option(r.name,i));row([r.name,r.rows.length,r.shots,(r.seconds/86400).toFixed(3),r.eoj])});
+ sel.selectedIndex=index;select();
+}
+function select(){
+ route=result[$('scenarioSrc').value].routes[+$('routeSrc').value];
+ const choices=$('inspectTurn');choices.replaceChildren(new Option('All line changes','0'));
+ route.rows.forEach((r,i)=>{if(i)choices.add(new Option('SL '+route.rows[i-1].line+' → '+r.line+' · '+r.pattern,i))});
+ $('turnNav').style.display=route.rows.length>1?'flex':'none';
+ inspect(false);
+ const drops=route.rows.filter(r=>r.pattern==='Teardrop').length;
+ const fallbacks=route.rows.filter(r=>r.fallback).length;
+ $('turnStats').textContent=distance(route.arc)+' on arcs · '+distance(route.travel)+' straight transit · '+drops+' teardrops · '+(route.rows.length-1-drops)+' tangent changes'+(fallbacks?' · '+fallbacks+' teardrop requests used tangent fallback':'');
+ $('splitSrc').replaceChildren();$('timesSrc').replaceChildren();
+ for(const k of Object.keys(labels)){
+ const el=document.createElement('div');el.style.width=100*route[k]/route.seconds+'%';el.style.background=colors[k];$('splitSrc').append(el);
+ const s=document.createElement('span');s.style.color=colors[k];s.textContent=labels[k]+' '+(route[k]/3600).toFixed(2)+' h';$('timesSrc').append(s);
+ }
+ draw();
+}
+$('routeSrc').onchange=()=>{select();fit()};$('scenarioSrc').onchange=()=>{if(result){summary();fit()}};
+function inspect(reframe=true){
+ const i=Number($('inspectTurn').value);
+ $('prevTurn').disabled=i===0;$('nextTurn').disabled=i>=route.rows.length-1;
+ const r=route.rows[i];
+ $('changeDetails').textContent=i?r.code+' · '+distance(r.arc+r.travel)+' · '+((r.turn+r.transit)/60).toFixed(2)+' min before efficiency adjustment'+(r.fallback?' · Teardrop unavailable, tangent used':''):'';
+ if(reframe)fit();
+}
+$('inspectTurn').onchange=()=>inspect();
+for(const [name,step] of [['prevTurn',-1],['nextTurn',1]])$(name).onclick=()=>{$('inspectTurn').selectedIndex+=step;inspect()};
+function fit(){
+ if(!route)return;
+ const i=Number($('inspectTurn').value);
+ let [a,b]=i?result.geometry[route.rows[i].line].entry[route.rows[i].side]:route.origin,c=a,d=b;
+ for(const r of i?[route.rows[i]]:route.rows){
+   const g=result.geometry[r.line],pts=r.path.flatMap(segment=>segment[1]);
+   if(!i)pts.push(g.entry[r.side],...g.points,g.exit[r.side]);
+   for(const p of pts){a=Math.min(a,p[0]);b=Math.min(b,p[1]);c=Math.max(c,p[0]);d=Math.max(d,p[1])}
+ }
+ x=(a+c)/2;y=(b+d)/2;z=Math.min((canvas.clientWidth-90)/Math.max(1,c-a),310/Math.max(1,d-b));draw()
+}
+function draw(){
+ if(!route)return;
+ const w=canvas.width=canvas.clientWidth,h=canvas.height=370,xy=p=>[w/2+(p[0]-x)*z,h/2-(p[1]-y)*z];
+ 
+ function line(k,pts){if(hidden.has(k))return;ctx.beginPath();ctx.strokeStyle=colors[k];ctx.lineWidth=k==='shoot'?2:1.5;ctx.setLineDash(k==='transit'?[6,4]:[]);ctx.moveTo(...xy(pts[0]));for(let i=1;i<pts.length;i++)ctx.lineTo(...xy(pts[i]));ctx.stroke()}
+ const used=new Set();
+ for(const [idx,r] of route.rows.entries()){
+ const focus=Number($('inspectTurn').value);
+ ctx.globalAlpha=focus&&idx!==focus&&idx!==focus-1?.2:1;
+ const g=result.geometry[r.line],pts=r.side?[...g.points].reverse():g.points,entry=g.entry[r.side],exit=g.exit[r.side];
+ for(const [kind,pts2] of r.path){
+   line(kind,pts2);
+   if(!hidden.has(kind)&&pts2.length>1){
+     const j=Math.floor(pts2.length/2),[a,b]=xy(pts2[j-1]),[c,d]=xy(pts2[j]);
+     if(Math.hypot(c-a,d-b)*(pts2.length-1)>32){
+       ctx.save();ctx.translate((a+c)/2,(b+d)/2);ctx.rotate(Math.atan2(d-b,c-a));
+       ctx.fillStyle=colors[kind];ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(-5,4);ctx.lineTo(-5,-4);ctx.fill();ctx.restore()
+     }
+   }
+ }line('run',[entry,pts[0]]);line('shoot',pts);line('run',[pts.at(-1),exit]);
+ const [u,v]=xy(pts[0]),cell=Math.round(u/60)+'/'+Math.round(v/16);
+ if(!hidden.has('labels')&&!used.has(cell)){ctx.fillStyle=colors.labels;ctx.fillText('SL '+r.line,u-16,v-6);used.add(cell)}
+ if(!hidden.has('shoot')){ctx.fillStyle=colors.shoot;ctx.beginPath();ctx.arc(u,v,3,0,7);ctx.fill()}
+ }
+}
+$('fitSrc').onclick=()=>{if(route){$('inspectTurn').selectedIndex=0;inspect()}};window.addEventListener('resize',fit);
+canvas.onwheel=e=>{e.preventDefault();z*=e.deltaY>0?.8:1.25;draw()};
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{if(e.buttons){x-=e.movementX/z;y+=e.movementY/z;draw()}};
+})();
+</script>
+{% endif %}
+</section>
+{% endblock %}

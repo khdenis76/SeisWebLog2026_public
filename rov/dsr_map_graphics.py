@@ -20,7 +20,6 @@ from bokeh.palettes import Category10, Category20, Turbo256
 from bokeh.plotting import figure
 from bokeh.models import ColumnDataSource, Span, Range1d,Label, HoverTool, Button, Spinner, CustomJS, LabelSet, DatetimeTickFormatter, Div, \
     DatetimeTicker, LinearAxis
-from bokeh.models import WMTSTileSource
 import geopandas as gpd
 from bokeh.transform import factor_cmap, cumsum
 import plotly.graph_objects as go
@@ -33,21 +32,61 @@ from bokeh.models import (
     BasicTicker, NumeralTickFormatter, Spinner, Legend, LegendItem,
     DateRangeSlider, Slider, Button, MultiChoice
 )
-import xyzservices.providers as xyz
 from bokeh.layouts import column, row, gridplot, Spacer
 from bokeh.models import Legend, LegendItem, DataTable, TableColumn, NumberFormatter
+from bokeh.models import BoxAnnotation
 
 PathLike = Union[str, Path]
 
 
+# SEISWEBLOG_MAPTILER_BEGIN
+def _swl_add_maptiler_tile(plot):
+    """Add MapTiler tiles only when a browser API key is configured."""
+    import os
+    from urllib.parse import quote
+    from bokeh.models import WMTSTileSource
+
+    try:
+        from core.maptiler_config import MAPTILER_API_KEY
+    except ImportError:
+        MAPTILER_API_KEY = ""
+
+    key = str(MAPTILER_API_KEY or os.environ.get("MAPTILER_API_KEY", "")).strip()
+    if not key or key == "YOUR_API_KEY":
+        return None
+
+    # 256-pixel XYZ tiles in Web Mercator (EPSG:3857).
+    url = (
+        "https://api.maptiler.com/maps/streets-v4/256/{Z}/{X}/{Y}.png"
+        "?key=" + quote(key, safe="")
+    )
+    return plot.add_tile(WMTSTileSource(
+        url=url,
+        tile_size=256,
+        max_zoom=20,
+        attribution=(
+            '<a href="https://www.maptiler.com/copyright/" target="_blank">'
+            '&copy; MapTiler</a> '
+            '<a href="https://www.openstreetmap.org/copyright" target="_blank">'
+            '&copy; OpenStreetMap contributors</a> '
+            '<a href="https://www.maptiler.com/" target="_blank">'
+            '<img src="https://api.maptiler.com/resources/logo.svg" '
+            'alt="MapTiler" style="height:15px;vertical-align:middle"></a>'
+        ),
+    ))
+# SEISWEBLOG_MAPTILER_END
+
+
 @dataclass
 class DSRMapConfig:
-    # If your coordinates are already WebMercator (EPSG:3857), keep True and add tiles.
-    # If you store UTM Easting/Northing and just want a plain map without tiles, set False.
+    # Legacy projection flag: True retains the existing Web Mercator map behavior.
+    # Background tiles use the shared MapTiler API key when configured.
     use_tiles: bool = False
     use_shapes: bool = False # Add shapes to map or not
     use_csv: bool = False # SHow CV layer on the map
-    tile_vendor: str = "CARTODBPOSITRON"  # one of Vendors.*
+    # Retained for backwards compatibility with existing configuration callers.
+    # Kept for compatibility; the basemap now uses MapTiler.
+    tile_vendor: str = "MAPTILER"
     width: int = 1100
     height: int = 700
     match_aspect: bool = True
@@ -479,39 +518,6 @@ class DSRMapPlots:
             df = pd.read_sql_query(sql, con, params=params)
 
         # Normalize types a bit
-        for c in ("Line", "Point"):
-            if c in df.columns:
-                df[c] = pd.to_numeric(df[c], errors="coerce").astype("Int64")
-        return df
-
-    def read_recdb_with_dsr(
-        self,
-        lines: Optional[Iterable[int]] = None,
-    ) -> pd.DataFrame:
-        """Read REC_DB rows together with matched DSR recovery coordinates and ROV."""
-        lines_list = self._ensure_list(lines)
-        sql = """
-            SELECT
-                r.*,
-                d.PrimaryEasting1 AS DSR_PrimaryEasting1,
-                d.PrimaryNorthing1 AS DSR_PrimaryNorthing1,
-                d.ROV AS DSR_ROV
-            FROM REC_DB r
-            LEFT JOIN DSR d
-              ON CAST(d.Line AS INTEGER) = CAST(r.Line AS INTEGER)
-             AND CAST(d.Station AS INTEGER) = CAST(r.Point AS INTEGER)
-             AND COALESCE(d.Solution_FK, 1) = 1
-            WHERE 1=1
-        """
-        params: dict = {}
-        if lines_list is not None:
-            in_clause, p = self._sql_in_clause(lines_list, "ln")
-            sql += f" AND CAST(r.Line AS INTEGER) IN {in_clause}"
-            params.update(p)
-
-        with self._connect() as con:
-            df = pd.read_sql_query(sql, con, params=params)
-
         for c in ("Line", "Point"):
             if c in df.columns:
                 df[c] = pd.to_numeric(df[c], errors="coerce").astype("Int64")
@@ -976,10 +982,10 @@ class DSRMapPlots:
             tools="pan,wheel_zoom,box_zoom,reset,save",
             active_scroll="wheel_zoom",
         )
-
-        # Tiles (Bokeh 3.x)
         if self.cfg.use_tiles:
-            p.add_tile(xyz.CartoDB.Positron)
+            _swl_add_maptiler_tile(p)
+
+        # MapTiler background controlled by the shared configuration.
         # Keep handles to renderers so JS can change glyph sizes
         r_rp = None
         r_d1 = None
@@ -1290,13 +1296,13 @@ class DSRMapPlots:
             tools="pan,wheel_zoom,box_zoom,reset,save",
             active_scroll="wheel_zoom",
         )
+        if show_tiles:
+            _swl_add_maptiler_tile(p)
 
         p.xaxis.axis_label = "Easting"
         p.yaxis.axis_label = "Northing"
 
-        if show_tiles:
-            # Only use this if your coordinates are already Web Mercator.
-            p.add_tile("CartoDB Positron")
+        # MapTiler background controlled by the shared configuration.
 
         cvs = ds.Canvas(
             plot_width=canvas_width,
@@ -1507,17 +1513,10 @@ class DSRMapPlots:
             tools="pan,wheel_zoom,box_zoom,reset,save",
             active_scroll="wheel_zoom",
         )
-
-        # ---- tiles
         if show_tiles:
-            vendor = getattr(self.cfg, "tile_vendor", "CARTODB_POSITRON")
-            provider = {
-                "CARTODB_POSITRON": xyz.CartoDB.Positron,
-                "CARTODB_DARK": xyz.CartoDB.DarkMatter,
-                "OSM": xyz.OpenStreetMap.Mapnik,
-                "ESRI_IMAGERY": xyz.Esri.WorldImagery,
-            }.get(vendor, xyz.CartoDB.Positron)
-            p.add_tile(provider)
+            _swl_add_maptiler_tile(p)
+
+        # MapTiler background controlled by the shared configuration.
 
         # ---- shapes overlay
         if show_shapes:
@@ -4551,15 +4550,10 @@ class DSRMapPlots:
           - df must contain column: Line
           - metric columns should exist for each group (Avg*, Min*, Max*)
 
-        Plots:
-          - One plot per metric group
-          - Max = red vbar (back)
-          - Avg = green line + green points (both toggle together)
-          - Min = blue vbar (front)
-          - One GLOBAL legend at top (Max/Avg/Min). Clicking hides/shows across ALL plots.
-          - Shared X axis (Line) for all plots
-          - sizing_mode="stretch_both"
-          - Y axis label everywhere: "Meters"
+        Each populated line is drawn as a min-max interval with the average
+        emphasized. Lines containing only one observation (Min == Avg == Max)
+        are shown as orange points rather than misleading zero-length ranges.
+        All plots share the receiver-line axis and the global clickable legend.
 
         Returns:
           - json_item(layout, "dsr_line_summary_qc") if json_export else layout
@@ -4575,126 +4569,129 @@ class DSRMapPlots:
             raise ValueError("DataFrame must contain 'Line' column.")
 
         d = df.copy()
-
-        # X factors
         d["Line"] = d["Line"].astype(str)
-
-        # Sort by numeric Line if possible
-        try:
-            d["_LineNum"] = d["Line"].astype(float)
-            d = d.sort_values("_LineNum")
-        except Exception:
-            d = d.sort_values("Line")
+        d["_LineNum"] = pd.to_numeric(d["Line"], errors="coerce")
+        d = d.sort_values(["_LineNum", "Line"], na_position="last")
 
         x_factors = d["Line"].tolist()
         x_range = FactorRange(*x_factors)
-        source = ColumnDataSource(d)
-
-        # Each group (title, avg, min, max)
+        # title, average, minimum, maximum, interval, average, positive tint,
+        # negative tint. Easting/Northing use deliberately different palettes.
         groups = [
-            ("DeltaE", "AvgDeltaE", "MinDeltaE", "MaxDeltaE"),
-            ("DeltaN", "AvgDeltaN", "MinDeltaN", "MaxDeltaN"),
-            ("DeltaE1", "AvgDeltaE1", "MinDeltaE1", "MaxDeltaE1"),
-            ("DeltaN1", "AvgDeltaN1", "MinDeltaN1", "MaxDeltaN1"),
-            ("Sigma", "AvgSigma", "MinSigma", "MaxSigma"),
-            ("Sigma1", "AvgSigma1", "MinSigma1", "MaxSigma1"),
-            ("Sigma2", "AvgSigma2", "MinSigma2", "MaxSigma2"),
-            ("Sigma3", "AvgSigma3", "MinSigma3", "MaxSigma3"),
-            ("Radial Offset", "AvgRadOffset", "MinRadOffset", "MaxRadOffset"),
-            ("Range Prim→Sec", "AvgRangePrimToSec", "MinRangePrimToSec", "MaxRangePrimToSec"),
+            ("DeltaE", "AvgDeltaE", "MinDeltaE", "MaxDeltaE", "#16B8C4", "#7B2CBF", "#CFFAFE", "#FFE4E6"),
+            ("DeltaN", "AvgDeltaN", "MinDeltaN", "MaxDeltaN", "#F05A9D", "#1457D9", "#E0E7FF", "#FCE7F3"),
+            ("DeltaE1", "AvgDeltaE1", "MinDeltaE1", "MaxDeltaE1", "#00A6A6", "#8B5CF6", "#CCFBF1", "#FFE4E6"),
+            ("DeltaN1", "AvgDeltaN1", "MinDeltaN1", "MaxDeltaN1", "#EC4899", "#2563EB", "#E0E7FF", "#FCE7F3"),
+            ("Sigma", "AvgSigma", "MinSigma", "MaxSigma", "#06B6D4", "#7C3AED", "#ECFEFF", "#FFF7ED"),
+            ("Sigma1", "AvgSigma1", "MinSigma1", "MaxSigma1", "#F472B6", "#2563EB", "#EEF2FF", "#FFF1F2"),
+            ("Sigma2", "AvgSigma2", "MinSigma2", "MaxSigma2", "#2DD4BF", "#9333EA", "#F0FDFA", "#FFF7ED"),
+            ("Sigma3", "AvgSigma3", "MinSigma3", "MaxSigma3", "#FB7185", "#1D4ED8", "#EEF2FF", "#FFF1F2"),
+            ("Radial Offset", "AvgRadOffset", "MinRadOffset", "MaxRadOffset", "#F59E0B", "#DC2626", "#FFFBEB", "#FFF1F2"),
+            ("Range Prim→Sec", "AvgRangePrimToSec", "MinRangePrimToSec", "MaxRangePrimToSec", "#14B8A6", "#D946EF", "#F0FDFA", "#FDF4FF"),
         ]
 
-        # --- Collect renderers across all plots so global legend can toggle them ---
-        max_renderers = []
-        min_renderers = []
+        interval_renderers = []
         avg_line_renderers = []
         avg_point_renderers = []
+        single_point_renderers = []
 
-        def _make_triplet_plot(title, avg_col, min_col, max_col):
-            # Skip if none of the columns exist
+        def _make_interval_plot(title, avg_col, min_col, max_col,
+                                interval_color, avg_color, positive_bg, negative_bg):
             if avg_col not in d.columns and min_col not in d.columns and max_col not in d.columns:
                 return None
+
+            work = d[["Line"] + [c for c in (avg_col, min_col, max_col) if c in d.columns]].copy()
+            for col in (avg_col, min_col, max_col):
+                if col not in work.columns:
+                    work[col] = np.nan
+                work[col] = pd.to_numeric(work[col], errors="coerce")
+
+            work = work.dropna(subset=[avg_col, min_col, max_col], how="all")
+            if work.empty:
+                return None
+
+            spread = (work[max_col] - work[min_col]).abs()
+            multi = work[spread > 0.015]
+            single = work[spread <= 0.015]
+            all_source = ColumnDataSource(work)
+            multi_source = ColumnDataSource(multi)
+            single_source = ColumnDataSource(single)
 
             p = figure(
                 title=title,
                 x_range=x_range,
                 sizing_mode="stretch_both",
+                min_height=280,
                 toolbar_location="above",
                 tools="pan,wheel_zoom,box_zoom,reset,save",
                 active_scroll="wheel_zoom",
+                background_fill_color="#FFFFFF",
+                border_fill_color="#F5F7F9",
             )
 
-            p.xaxis.axis_label = "Line"
-            p.yaxis.axis_label = "Meters"
+            p.xaxis.axis_label = "Receiver line"
+            p.yaxis.axis_label = "Delta (m)" if title.startswith("Delta") else "Meters"
             p.xaxis.major_label_orientation = 1.0
-            p.xgrid.grid_line_alpha = 0.15
-            p.ygrid.grid_line_alpha = 0.15
+            p.xaxis.major_label_text_font_size = "8pt"
+            p.xgrid.grid_line_alpha = 0.0
+            p.ygrid.grid_line_color = "#DDE3E8"
+            p.ygrid.grid_line_alpha = 0.8
+            p.outline_line_color = None
+            p.title.text_color = "#29323C"
+            p.title.text_font_size = "12pt"
+            p.title.text_font_style = "bold"
 
-            # Hover shows all three values
-            p.add_tools(
-                HoverTool(
-                    tooltips=[
-                        ("Line", "@Line"),
-                        ("Min", f"@{{{min_col}}}{{0.00}}" if min_col in d.columns else ""),
-                        ("Avg", f"@{{{avg_col}}}{{0.00}}" if avg_col in d.columns else ""),
-                        ("Max", f"@{{{max_col}}}{{0.00}}" if max_col in d.columns else ""),
-                    ]
+            # Very light sign tint, matching the approved colorful preview.
+            p.add_layout(BoxAnnotation(bottom=0, fill_color=positive_bg, fill_alpha=0.28, line_alpha=0))
+            p.add_layout(BoxAnnotation(top=0, fill_color=negative_bg, fill_alpha=0.24, line_alpha=0))
+            p.add_layout(Span(location=0, dimension="width", line_color="#59636E",
+                              line_width=1.2, line_dash="dashed", line_alpha=0.85))
+
+            if not multi.empty:
+                interval = p.segment(
+                    x0="Line", y0=min_col, x1="Line", y1=max_col,
+                    source=multi_source,
+                    line_color=interval_color, line_width=3, line_alpha=0.72,
                 )
+                interval_renderers.append(interval)
+
+            avg_line = p.line(
+                x="Line", y=avg_col, source=all_source,
+                line_width=2.4, line_color=avg_color, line_alpha=0.92,
             )
+            avg_line_renderers.append(avg_line)
 
-            # Max (red) behind
-            if max_col in d.columns:
-                r_max = p.vbar(
-                    x="Line",
-                    top=max_col,
-                    source=source,
-                    width=0.82,
-                    alpha=0.25,
-                    line_alpha=0.0,
-                    color="red",
+            if not multi.empty:
+                avg_points = p.scatter(
+                    x="Line", y=avg_col, source=multi_source,
+                    marker="circle", size=7,
+                    fill_color=avg_color, line_color="#FFFFFF", line_width=0.7,
                 )
-                max_renderers.append(r_max)
+                avg_point_renderers.append(avg_points)
 
-            # Min (blue) in front
-            if min_col in d.columns:
-                r_min = p.vbar(
-                    x="Line",
-                    top=min_col,
-                    source=source,
-                    width=0.55,
-                    alpha=0.65,
-                    line_alpha=0.0,
-                    color="blue",
+            if not single.empty:
+                single_points = p.scatter(
+                    x="Line", y=avg_col, source=single_source,
+                    marker="circle", size=7,
+                    fill_color="#FF9800", line_color="#FFFFFF", line_width=0.7,
                 )
-                min_renderers.append(r_min)
+                single_point_renderers.append(single_points)
 
-            # Avg (green) line + points
-            if avg_col in d.columns:
-                r_avg_line = p.line(
-                    x="Line",
-                    y=avg_col,
-                    source=source,
-                    line_width=2,
-                    color="green",
-                )
-                r_avg_pts = p.circle(
-                    x="Line",
-                    y=avg_col,
-                    source=source,
-                    size=6,
-                    color="green",
-                )
-                avg_line_renderers.append(r_avg_line)
-                avg_point_renderers.append(r_avg_pts)
-
-            # No per-plot legend (we use a global legend at the top)
-            p.legend.visible = False
+            p.add_tools(HoverTool(
+                renderers=[avg_line], mode="vline",
+                tooltips=[
+                    ("Receiver line", "@Line"),
+                    ("Minimum", f"@{{{min_col}}}{{0.00}} m"),
+                    ("Average", f"@{{{avg_col}}}{{0.00}} m"),
+                    ("Maximum", f"@{{{max_col}}}{{0.00}} m"),
+                ],
+            ))
 
             return p
 
         plots = []
-        for title, avg_c, min_c, max_c in groups:
-            p = _make_triplet_plot(title, avg_c, min_c, max_c)
+        for group in groups:
+            p = _make_interval_plot(*group)
             if p is not None:
                 plots.append(p)
 
@@ -4704,14 +4701,8 @@ class DSRMapPlots:
                 show(layout)
             return json_item(layout, "dsr_line_summary_qc") if json_export else layout
 
-        # -----------------------------
-        # Global legend (top)
-        # -----------------------------
-        # We create a tiny "legend-only" figure with dummy renderers.
-        # Clicking legend hides those dummy renderers, and CustomJS propagates
-        # the visibility to ALL actual renderers in all plots.
         legend_fig = figure(
-            height=60,
+            height=54,
             sizing_mode="stretch_width",
             toolbar_location=None,
             x_range=(0, 1),
@@ -4721,18 +4712,16 @@ class DSRMapPlots:
         legend_fig.grid.visible = False
         legend_fig.axis.visible = False
 
-        # Dummy renderers (invisible by being off-canvas-ish + minimal)
-        dummy_max = legend_fig.line([0, 0.001], [0, 0], line_width=6, color="red")
-        dummy_avg_line = legend_fig.line([0, 0.001], [0.2, 0.2], line_width=3, color="green")
-        dummy_avg_pts = legend_fig.circle([0], [0.2], size=8, color="green")
-        dummy_min = legend_fig.line([0, 0.001], [0.4, 0.4], line_width=6, color="blue")
+        dummy_interval = legend_fig.line([0, 0.001], [0, 0], line_width=5, color="#16B8C4")
+        dummy_avg_line = legend_fig.line([0, 0.001], [0.2, 0.2], line_width=3, color="#7B2CBF")
+        dummy_avg_pts = legend_fig.scatter([0], [0.2], marker="circle", size=8, color="#7B2CBF")
+        dummy_single = legend_fig.scatter([0], [0.4], marker="circle", size=8, color="#FF9800")
 
-        # Legend items: Avg should toggle BOTH line+points together => use both dummy renderers
         legend = Legend(
             items=[
-                LegendItem(label="Max", renderers=[dummy_max]),
-                LegendItem(label="Avg", renderers=[dummy_avg_line, dummy_avg_pts]),
-                LegendItem(label="Min", renderers=[dummy_min]),
+                LegendItem(label="Min–max range", renderers=[dummy_interval]),
+                LegendItem(label="Average", renderers=[dummy_avg_line, dummy_avg_pts]),
+                LegendItem(label="Single observation", renderers=[dummy_single]),
             ],
             orientation="horizontal",
             location="center",
@@ -4740,24 +4729,13 @@ class DSRMapPlots:
         )
         legend_fig.add_layout(legend, "center")
 
-        # Propagate toggles to all plots when dummy renderer visibility changes
-        # Max
-        dummy_max.js_on_change(
+        dummy_interval.js_on_change(
             "visible",
             CustomJS(
-                args=dict(renderers=max_renderers, dummy=dummy_max),
+                args=dict(renderers=interval_renderers, dummy=dummy_interval),
                 code="for (const r of renderers) { r.visible = dummy.visible; }",
             ),
         )
-        # Min
-        dummy_min.js_on_change(
-            "visible",
-            CustomJS(
-                args=dict(renderers=min_renderers, dummy=dummy_min),
-                code="for (const r of renderers) { r.visible = dummy.visible; }",
-            ),
-        )
-        # Avg (line + points)
         dummy_avg_line.js_on_change(
             "visible",
             CustomJS(
@@ -4766,6 +4744,13 @@ class DSRMapPlots:
                     for (const r of lines) { r.visible = dummy.visible; }
                     for (const r of pts)   { r.visible = dummy.visible; }
                 """,
+            ),
+        )
+        dummy_single.js_on_change(
+            "visible",
+            CustomJS(
+                args=dict(renderers=single_point_renderers, dummy=dummy_single),
+                code="for (const r of renderers) { r.visible = dummy.visible; }",
             ),
         )
         dummy_avg_pts.js_on_change(
@@ -4937,16 +4922,10 @@ class DSRMapPlots:
             tools="pan,wheel_zoom,box_zoom,reset,save",
             active_scroll="wheel_zoom",
         )
-
         if show_tiles:
-            vendor = getattr(self.cfg, "tile_vendor", "CARTODB_POSITRON")
-            provider = {
-                "CARTODB_POSITRON": xyz.CartoDB.Positron,
-                "CARTODB_DARK": xyz.CartoDB.DarkMatter,
-                "OSM": xyz.OpenStreetMap.Mapnik,
-                "ESRI_IMAGERY": xyz.Esri.WorldImagery,
-            }.get(vendor, xyz.CartoDB.Positron)
-            p.add_tile(provider)
+            _swl_add_maptiler_tile(p)
+
+        # MapTiler background controlled by the shared configuration.
 
         if show_shapes:
             self.add_project_shapes_layers(
@@ -5284,8 +5263,7 @@ class DSRMapPlots:
             line=None,
             solution_fk=1,
             rov=None,
-            title=None,
-            phase="deployment",
+            title="DSR Deployment Speed / Heading Map",
             show_preplot=True,
             show_shapes=True,
             show_layers=True,
@@ -5300,7 +5278,7 @@ class DSRMapPlots:
             jason_item=False,
     ):
         """
-        Interactive DSR deployment or recovery map.
+        Interactive DSR deployment map.
 
         Features:
           - whole database if line=None
@@ -5317,12 +5295,6 @@ class DSRMapPlots:
         lines = [line] if line is not None else None
         dsr = self.read_dsr(lines=lines, solution_fk=solution_fk)
 
-        phase = str(phase or "deployment").strip().lower()
-        if phase not in ("deployment", "recovery"):
-            raise ValueError("phase must be 'deployment' or 'recovery'")
-        if title is None:
-            title = "DSR Recovery Speed / Heading Map" if phase == "recovery" else "DSR Deployment Speed / Heading Map"
-
         if dsr is None or dsr.empty:
             return self._error_layout(
                 title="No DSR data",
@@ -5332,22 +5304,7 @@ class DSRMapPlots:
                 json_return=jason_item,
             )
 
-        if phase == "recovery":
-            source_columns = {
-                "ROV1": "ROV",
-                "TimeStamp1": "TimeStamp",
-                "PrimaryEasting1": "PrimaryEasting",
-                "PrimaryNorthing1": "PrimaryNorthing",
-            }
-        else:
-            source_columns = {
-                "ROV": "ROV",
-                "TimeStamp": "TimeStamp",
-                "PrimaryEasting": "PrimaryEasting",
-                "PrimaryNorthing": "PrimaryNorthing",
-            }
-
-        required = ["Line", "Station", *source_columns.keys()]
+        required = ["Line", "Station", "ROV", "TimeStamp", "PrimaryEasting", "PrimaryNorthing"]
         missing = [c for c in required if c not in dsr.columns]
         if missing:
             return self._error_layout(
@@ -5359,9 +5316,6 @@ class DSRMapPlots:
             )
 
         df = dsr.copy()
-        if phase == "recovery":
-            for source_col, canonical_col in source_columns.items():
-                df[canonical_col] = df[source_col]
 
         if rov:
             df = df[df["ROV"].astype(str).str.strip().eq(str(rov).strip())]
@@ -5379,7 +5333,7 @@ class DSRMapPlots:
 
         if df.empty:
             return self._error_layout(
-                title=f"No valid DSR {phase} data",
+                title="No valid DSR deployment data",
                 message="No valid rows after cleaning.",
                 level="warning",
                 is_show=is_show,
@@ -5471,16 +5425,10 @@ class DSRMapPlots:
             tools="pan,wheel_zoom,box_zoom,reset,save",
             active_scroll="wheel_zoom",
         )
-
         if show_tiles:
-            vendor = getattr(self.cfg, "tile_vendor", "CARTODB_POSITRON")
-            provider = {
-                "CARTODB_POSITRON": xyz.CartoDB.Positron,
-                "CARTODB_DARK": xyz.CartoDB.DarkMatter,
-                "OSM": xyz.OpenStreetMap.Mapnik,
-                "ESRI_IMAGERY": xyz.Esri.WorldImagery,
-            }.get(vendor, xyz.CartoDB.Positron)
-            p.add_tile(provider)
+            _swl_add_maptiler_tile(p)
+
+        # MapTiler background controlled by the shared configuration.
 
         if show_shapes:
             self.add_project_shapes_layers(
@@ -5690,12 +5638,11 @@ class DSRMapPlots:
                     btn=play_btn,
                     time_slider=time_slider,
                     date_filter=date_filter,
-                    timer_key=f"_dsr_{phase}_play_timer",
                 ),
                 code="""
-                    if (window[timer_key]) {
-                        clearInterval(window[timer_key]);
-                        window[timer_key] = null;
+                    if (window._dsr_deploy_play_timer) {
+                        clearInterval(window._dsr_deploy_play_timer);
+                        window._dsr_deploy_play_timer = null;
                         btn.label = "▶ Play";
                         btn.button_type = "success";
                         return;
@@ -5706,7 +5653,7 @@ class DSRMapPlots:
 
                     const step = time_slider.step || 60000;
 
-                    window[timer_key] = setInterval(function() {
+                    window._dsr_deploy_play_timer = setInterval(function() {
                         let v = time_slider.value + step * 10;
 
                         const start = date_filter.value[0];
@@ -6574,8 +6521,6 @@ class DSRMapPlots:
             template="plotly_dark",
             is_show=False,
             json_return=False,
-            percent=False,
-            show_dominant_sector=False,
     ):
         """
         Plotly polar histogram / rose plot.
@@ -6734,14 +6679,8 @@ class DSRMapPlots:
                     .reset_index(name="Count")
                 )
 
-                value_col = "Count"
-                if percent:
-                    total = float(hist["Count"].sum())
-                    hist["Percent"] = (hist["Count"] / total * 100.0) if total else 0.0
-                    value_col = "Percent"
-
                 fig.add_trace(go.Barpolar(
-                    r=hist[value_col],
+                    r=hist["Count"],
                     theta=hist["BearingBin"],
                     width=[bin_width] * len(hist),
                     name=str(group),
@@ -6749,19 +6688,9 @@ class DSRMapPlots:
                     hovertemplate=(
                         "<b>%{fullData.name}</b><br>"
                         "Bearing: %{theta:.1f}°<br>"
-                        + ("Percent: %{r:.2f}%<extra></extra>" if percent else "Count: %{r}<extra></extra>")
+                        "Count: %{r}<extra></extra>"
                     ),
                 ))
-
-            dominant_text = None
-            if show_dominant_sector:
-                all_hist = data.groupby("BearingBin").size().reindex(theta_bins, fill_value=0)
-                if int(all_hist.sum()) > 0:
-                    dominant_bin = float(all_hist.idxmax())
-                    compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-                    sector = compass[int(((dominant_bin + 22.5) % 360) // 45)]
-                    share = float(all_hist.max()) / float(all_hist.sum()) * 100.0
-                    dominant_text = f"Dominant offset sector: {sector} ({dominant_bin:.1f}°), {share:.1f}%"
 
             # ---------------------------------------------------------
             # Better dynamic title
@@ -6791,9 +6720,8 @@ class DSRMapPlots:
                         ticktext=["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
                     ),
                     radialaxis=dict(
-                        title="Offset Count (%)" if percent else "Node Count",
+                        title="Node Count",
                         ticks="",
-                        ticksuffix="%" if percent else "",
                     ),
                 ),
                 legend=dict(
@@ -6803,11 +6731,6 @@ class DSRMapPlots:
                     xanchor="center",
                     x=0.5,
                 ),
-                annotations=([dict(
-                    text=dominant_text,
-                    x=0.5, y=1.07, xref="paper", yref="paper",
-                    showarrow=False, font=dict(size=12),
-                )] if dominant_text else []),
             )
 
             if is_show:

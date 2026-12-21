@@ -3439,24 +3439,45 @@ WHERE Area IS NOT NULL
 
     def _read_header_lines(self, header_file_path):
         if not header_file_path:
-            return None
+            raise ValueError("SPS header path is not specified.")
 
         header_file = Path(header_file_path)
-        if not header_file.exists():
-            return None
+
+        if not header_file.is_file():
+            raise FileNotFoundError(
+                f"SPS header file not found: {header_file}"
+            )
 
         try:
-            with open(header_file, "rb") as fin:
-                 buffer = fin.read(4096)
-            enc = self.pdb._detect_text_encoding(buffer)
-        except Exception as e:
-            enc = "utf-8"
+            raw = header_file.read_bytes()
+        except OSError as e:
+            raise OSError(
+                f"Cannot read SPS header: {header_file}. {e}"
+            ) from e
 
-        try:
-            with open(header_file, "r", encoding=enc) as fin:
-                return fin.readlines()
-        except Exception:
-            return None
+        if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            encodings = ("utf-16",)
+        else:
+            encodings = ("utf-8-sig", "cp1252", "latin-1")
+
+        for encoding in encodings:
+            try:
+                text = raw.decode(encoding)
+
+                if not text.strip():
+                    raise ValueError("SPS header file is empty.")
+
+                return [
+                    line + "\n"
+                    for line in text.splitlines()
+                ]
+
+            except UnicodeDecodeError:
+                continue
+
+        raise ValueError(
+            f"Cannot decode SPS header: {header_file}"
+        )
 
     def _fetch_dsr_for_lines(self, selected_lines):
         if not selected_lines:
@@ -3469,6 +3490,7 @@ WHERE Area IS NOT NULL
                 TRIM(Line) AS Line,
                 Station,
                 TimeStamp,
+                TimeStamp1,
                 LinePoint,
                 PrimaryEasting, PrimaryNorthing, PrimaryElevation,
                 PrimaryEasting1, PrimaryNorthing1, PrimaryElevation1,
@@ -3501,6 +3523,8 @@ WHERE Area IS NOT NULL
             xy_unit="m",
             z_unit="m",
             coord_unit=None,
+            timestamp_source="deployment",
+            sps_start_year=None,
     ):
         """
         Export selected DSR lines to SPS R-file.
@@ -3515,6 +3539,10 @@ WHERE Area IS NOT NULL
         Unit conversion is applied only during export.
         Database values remain unchanged.
         """
+        from .sps_timestamp import (
+            SPSTimestampError, parse_utc, resolve_sps_timestamps, sps_time_fields,
+        )
+
         if not selected_lines:
             return {"ok": False, "message": "No lines selected.", "files": [], "errors": {}}
 
@@ -3535,15 +3563,29 @@ WHERE Area IS NOT NULL
         z_factor = self._coordinate_unit_factor(z_unit)
 
         header_lines = None
+
         if export_header:
             header_lines = self._read_header_lines(header_file_path)
+
+            if not header_lines or not any(
+                    line.strip() for line in header_lines
+            ):
+                return {
+                    "ok": False,
+                    "message": (
+                        f"SPS header is missing or cannot be read: "
+                        f"{header_file_path}"
+                    ),
+                    "files": [],
+                    "errors": {},
+                }
 
         df = self._fetch_dsr_for_lines(selected_lines)
 
         if df.empty:
             return {"ok": False, "message": "No DSR data found.", "files": [], "errors": {}}
 
-        df["TS"] = pd.to_datetime(df["TimeStamp"], errors="coerce")
+        df["TS"] = parse_utc(df["TimeStamp"])
         df = df.dropna(subset=["TS"])
 
         if df.empty:
@@ -3635,7 +3677,7 @@ WHERE Area IS NOT NULL
             df["DEPLOY"] = pd.NA
             df["PointIdx"] = pd.NA
 
-        df["TS"] = pd.to_datetime(df.get("TS"), errors="coerce")
+        df["TS"] = parse_utc(df["TS"])
         df = df.dropna(subset=["TS"])
 
         if df.empty:
@@ -3654,10 +3696,6 @@ WHERE Area IS NOT NULL
 
         df["RPI"] = pd.to_numeric(df.get("RPI"), errors="coerce").fillna(0).astype("int64")
 
-        df["JDay"] = df["TS"].dt.strftime("%j").astype(int)
-        df["Hour"] = df["TS"].dt.hour.astype(int)
-        df["Minute"] = df["TS"].dt.minute.astype(int)
-        df["Second"] = df["TS"].dt.second.astype(int)
 
         if int(kind) == 0:
             df["X"] = pd.to_numeric(df["PrimaryEasting"], errors="coerce")
@@ -3767,6 +3805,14 @@ WHERE Area IS NOT NULL
             }
 
         df["Z"] = pd.to_numeric(df["Z"], errors="coerce").fillna(0).abs().round(1)
+
+        try:
+            df["SPS_TS"] = resolve_sps_timestamps(self.db_path, df, timestamp_source)
+            df["JDay"], df["Hour"], df["Minute"], df["Second"] = sps_time_fields(
+                df["SPS_TS"], sps_start_year
+            )
+        except SPSTimestampError as exc:
+            return {"ok": False, "message": str(exc), "files": [], "errors": {}}
 
         def format_z(val):
             if pd.isna(val):

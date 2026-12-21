@@ -18,6 +18,7 @@ from core.views import (
 )
 
 urlpatterns = [
+    path('project/optimizer/', include('obn_optimizer.urls')),
 
     path('admin/', admin.site.urls),
 

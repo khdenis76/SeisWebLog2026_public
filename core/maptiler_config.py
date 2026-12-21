@@ -1,0 +1,1 @@
+MAPTILER_API_KEY = "8zgqnvkkcNu3w0sxYwLn"
