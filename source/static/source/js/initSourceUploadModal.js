@@ -27,12 +27,14 @@ function clearUploadMsg() {
 }
 
 function setBusy(form, submitBtn, busy) {
-  if (submitBtn) submitBtn.disabled = !!busy;
-
   form.querySelectorAll("input, select, button, textarea").forEach((el) => {
-    if (el.type === "file") return;
-    if (el.id === "source-file-type") return;
-    el.disabled = !!busy;
+    if (busy) {
+      el.dataset.uploadWasDisabled = el.disabled ? "1" : "0";
+      el.disabled = true;
+    } else {
+      el.disabled = el.dataset.uploadWasDisabled === "1";
+      delete el.dataset.uploadWasDisabled;
+    }
   });
 
   const modalEl = document.getElementById("sourceUploadModal");
@@ -71,6 +73,14 @@ export function initSourceUploadSubmit() {
     const type = (fileTypeSelect.value || "").trim().toUpperCase();
 
     if (type === "SHOT") {
+      if (fd.has("shot_replace_existing_lines")) {
+        fd.delete("shot_use_tail_import");
+        fd.delete("shot_delete_missing_lines");
+        if (!window.confirm(
+          "Replace all existing shots for every sail line found in the selected file(s)? " +
+          "Only proceed if each uploaded sail line is complete."
+        )) return;
+      }
       fd.delete("source_vessel_id");
       fd.delete("detect_vessel_by_seq");
       fd.delete("seq_number");
@@ -130,10 +140,35 @@ export function initSourceUploadSubmit() {
         }
       }
 
-      showUploadMsg(
-        `${data.file_type || type} uploaded successfully. Rows inserted: ${data.rows_inserted ?? 0}`,
-        "success"
-      );
+      if (type === "SHOT") {
+        const inserted = Number(data.rows_inserted || 0);
+        const duplicates = Number(data.duplicates || 0);
+        const repaired = Number(data.metadata_repaired || 0);
+        const unparsed = Number(data.unparsed_nav_rows || 0);
+        const skipped = Number(data.skipped_deleted || 0);
+        const noop = (data.files || []).some(f => f.import_mode === "noop");
+        const messages = [`SHOT import finished. Rows inserted: ${inserted}.`];
+        if (data.replace_existing_lines) {
+          const lines = Number(data.replaced_lines || 0);
+          const removed = Number(data.replaced_shots || 0);
+          messages.push(`Full replacement: ${lines} existing sail lines replaced, ${removed} old shots removed. Other sail lines kept.`);
+        }
+        if (Number(data.restored_deleted || 0)) messages.push(`Previously deleted lines restored: ${data.restored_deleted}.`);
+        if (duplicates) messages.push(`Already in database: ${duplicates}.`);
+        if (repaired) messages.push(`Existing navigation records corrected: ${repaired}.`);
+        if (skipped) messages.push(`Manually deleted shots skipped: ${skipped}.`);
+        if (noop) messages.push("Tail mode: no new bytes detected. For a re-import or a changed Sail Line Mask, turn off Read only new tail.");
+        if (unparsed) messages.push(`Warning: ${unparsed} rows do not match the saved Sail Line Mask.`);
+        if (!inserted && !repaired && !duplicates && !noop && !skipped) {
+          messages.push("No new rows were found. Check the file format and import options.");
+        }
+        showUploadMsg(messages.join(" "), unparsed || (!inserted && !repaired) ? "warning" : "success");
+      } else {
+        showUploadMsg(
+          `${data.file_type || type} uploaded successfully. Rows inserted: ${data.rows_inserted ?? 0}`,
+          "success"
+        );
+      }
 
       const fileInput = document.getElementById("source-files");
       if (fileInput) fileInput.value = "";
@@ -163,6 +198,19 @@ export function initSourceUploadModal() {
   const autoYear = document.getElementById("auto-year-by-jday");
 
   if (!fileType) return;
+
+  const replaceLines = document.getElementById("shot-replace-existing-lines");
+  const useTail = document.getElementById("shot-use-tail-import");
+  const deleteMissing = document.getElementById("shot-delete-missing-lines");
+
+  function updateShotReplaceUI() {
+    const replacing = (fileType.value || "").toUpperCase() === "SHOT" && !!replaceLines?.checked;
+    [useTail, deleteMissing].forEach(el => {
+      if (!el) return;
+      if (replacing) el.checked = false;
+      el.disabled = replacing;
+    });
+  }
 
   function selectDefaultSpsRevision() {
     if (!spsRev) return;
@@ -227,6 +275,7 @@ export function initSourceUploadModal() {
   function updateUI() {
     const v = (fileType.value || "").toUpperCase();
     clearUploadMsg();
+    updateShotReplaceUI();
 
     if (v === "SPS") {
       spsBlock && spsBlock.classList.remove("d-none");
@@ -288,6 +337,7 @@ export function initSourceUploadModal() {
       // Match the HTML defaults on every fresh opening of the upload modal.
       if (detectBySeq) detectBySeq.checked = true;
       if (autoYear) autoYear.checked = false;
+      if (replaceLines) replaceLines.checked = false;
       updateUI();
     });
     modalEl.dataset.uploadDefaultsBound = "1";
@@ -297,6 +347,7 @@ export function initSourceUploadModal() {
     fileType.addEventListener("change", updateUI);
     detectBySeq && detectBySeq.addEventListener("change", updateDetectUI);
     autoYear && autoYear.addEventListener("change", updateAutoYearUI);
+    replaceLines && replaceLines.addEventListener("change", updateShotReplaceUI);
     fileType.dataset.uiBound = "1";
   }
 

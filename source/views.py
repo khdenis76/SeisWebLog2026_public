@@ -345,11 +345,15 @@ def source_upload_files(request):
 
         if file_type == "SHOT":
             total_duplicates = 0
+            total_metadata_repaired = 0
+            total_unparsed_nav = 0
             changed_lines = set()
             deleted_lines = set()
             tracked_lines = 0
             total_skipped_deleted = 0
             total_restored_deleted = 0
+            total_replaced_lines = 0
+            total_replaced_shots = 0
 
             use_tail_import = str(request.POST.get("shot_use_tail_import") or "").strip().lower() in (
             "1", "true", "on", "yes")
@@ -359,6 +363,12 @@ def source_upload_files(request):
             "1", "true", "on", "yes")
             restore_deleted_lines = str(request.POST.get("shot_restore_deleted_lines") or "").strip().lower() in (
             "1", "true", "on", "yes")
+
+            replace_existing_lines = str(request.POST.get("shot_replace_existing_lines") or "").strip().lower() in (
+            "1", "true", "on", "yes")
+            if replace_existing_lines:
+                use_tail_import = False
+                delete_missing_lines = False
 
             with sd.get_conn() as conn:
                 sd.ensure_stfiles_schema(conn=conn)
@@ -380,18 +390,36 @@ def source_upload_files(request):
                         track_line_bytes=track_line_bytes,
                         delete_missing_lines=delete_missing_lines,
                         restore_deleted_lines=restore_deleted_lines,
+                        replace_existing_lines=replace_existing_lines,
                         debug=True,
                     )
 
                     inserted_this = int(res.get("inserted") or 0)
                     duplicates_this = int(res.get("duplicates") or 0)
+                    repaired_this = int(res.get("metadata_repaired") or 0)
+                    unparsed_this = int(res.get("unparsed_nav_rows") or 0)
                     skipped_deleted_this = int(res.get("skipped_deleted") or 0)
                     restored_deleted_this = int(res.get("restored_deleted") or 0)
                     lines_this = res.get("changed_lines") or []
                     deleted_this = res.get("deleted_lines") or []
+                    replaced_lines_this = int(res.get("replaced_lines") or 0)
+                    replaced_shots_this = int(res.get("replaced_shots") or 0)
 
+                    if replace_existing_lines:
+                        overlap = changed_lines.intersection(lines_this)
+                        if overlap:
+                            examples = ", ".join(sorted(overlap)[:5])
+                            raise ValueError(
+                                "Replacement cancelled: the same sail line occurs in more than one "
+                                f"selected file ({examples}). Upload one complete file per sail line."
+                            )
+
+                    total_replaced_lines += replaced_lines_this
+                    total_replaced_shots += replaced_shots_this
                     total_inserted += inserted_this
                     total_duplicates += duplicates_this
+                    total_metadata_repaired += repaired_this
+                    total_unparsed_nav += unparsed_this
                     total_skipped_deleted += skipped_deleted_this
                     total_restored_deleted += restored_deleted_this
                     tracked_lines += int(res.get("tracked_lines") or 0)
@@ -406,8 +434,12 @@ def source_upload_files(request):
                         "end_byte": int(res.get("end_byte") or 0),
                         "inserted": inserted_this,
                         "duplicates": duplicates_this,
+                        "metadata_repaired": repaired_this,
+                        "unparsed_nav_rows": unparsed_this,
                         "skipped_deleted": skipped_deleted_this,
                         "restored_deleted": restored_deleted_this,
+                        "replaced_lines": replaced_lines_this,
+                        "replaced_shots": replaced_shots_this,
                         "changed_lines": len(lines_this),
                         "deleted_lines": len(deleted_this),
                         "tracked_lines": int(res.get("tracked_lines") or 0),
@@ -428,11 +460,16 @@ def source_upload_files(request):
 
             extras = {
                 "duplicates": int(total_duplicates),
+                "metadata_repaired": total_metadata_repaired,
+                "unparsed_nav_rows": total_unparsed_nav,
                 "changed_lines": len(changed_lines),
                 "deleted_lines": len(deleted_lines),
                 "tracked_lines": int(tracked_lines),
                 "skipped_deleted": int(total_skipped_deleted),
                 "restored_deleted": int(total_restored_deleted),
+                "replaced_lines": total_replaced_lines,
+                "replaced_shots": total_replaced_shots,
+                "replace_existing_lines": bool(replace_existing_lines),
                 "use_tail_import": bool(use_tail_import),
                 "track_line_bytes": bool(track_line_bytes),
                 "delete_missing_lines": bool(delete_missing_lines),

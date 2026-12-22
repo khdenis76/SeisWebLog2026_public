@@ -234,10 +234,32 @@
                   </div>
 
                   <div class="col-12">
+                    <div class="border rounded p-2 bg-white">
+                      <div class="form-check mb-1">
+                        <input class="form-check-input"
+                               type="checkbox"
+                               id="shot-replace-existing-lines"
+                               name="shot_replace_existing_lines"
+                               value="1">
+                        <label class="form-check-label small fw-semibold" for="shot-replace-existing-lines">
+                          Replace existing sail lines found in uploaded file
+                        </label>
+                      </div>
+                      <div class="form-text small mb-0">
+                        Use for corrected, shortened or extended sail lines. All shots for each matching
+                        sail line are replaced with the uploaded records; other sail lines are kept.
+                        Requires complete sail lines, not partial exports. Tail import and deletion of
+                        absent sail lines are disabled in this mode.
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="col-12">
                     <div class="small text-muted mt-1">
-                      Recommended:
-                      append-only file → keep tail import on.
-                      File edited / old lines removed → turn tail import off and enable delete missing lines.
+                      Append-only file → keep tail import on.
+                      Corrected sail lines → enable Replace existing sail lines.
+                      Reload manually deleted lines → enable Restore previously deleted sail lines and use a full scan.
+                      Delete missing sail lines only when uploading a complete replacement snapshot of the original file.
                     </div>
                   </div>
 

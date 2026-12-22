@@ -22,6 +22,8 @@ class SourceData:
         self.db_path = Path(db_path)
         self.seq_ranges = []  # [(seq_first, seq_last, id, vessel_id)]
         self.seq_starts = []  # [seq_first,...]
+        self._shot_nav_mask = None
+        self._shot_nav_pattern = None
 
     def _connect(self):
         print("\n" + "=" * 80)
@@ -86,6 +88,8 @@ class SourceData:
                 conn.close()
 
     def get_seq_info(self, seq):
+        if seq is None:
+            return {"id": None, "vessel_id": None}
 
         idx = bisect.bisect_right(self.seq_starts, seq) - 1
         if idx >= 0:
@@ -151,26 +155,61 @@ class SourceData:
                 print("[DB CLOSE]", self.db_path)
                 conn.close()
 
-    @staticmethod
-    def decode_nav_line(code: str):
+    def load_shot_nav_mask(self, conn=None):
+        """Read the active project's Sail Line Mask once per SHOT import.
+
+        L = line digit, X = attempt, S = sequence digit.
+        Other mask characters (e.g. A) occupy a position without becoming
+        part of Line, Attempt or Seq, as in the SPS decoder.
         """
-        Decode LLLLLXSSSS
-        Example: 99999R9036 -> (99999, 'R', 9036)
-        """
+        own_conn = conn is None
+        if own_conn:
+            conn = self._connect()
+        try:
+            columns = {str(r[1]).lower() for r in
+                       conn.execute("PRAGMA table_info(project_geometry)")}
+            row = None
+            if "sail_line_mask" in columns:
+                row = conn.execute(
+                    "SELECT sail_line_mask FROM project_geometry WHERE id = 1"
+                ).fetchone()
+            default_mask = GeometrySettings().sail_line_mask
+            mask = str((row[0] if row else None) or default_mask).strip().upper()
+        finally:
+            if own_conn:
+                conn.close()
+
+        if (len(re.findall(r"L+", mask)) != 1 or mask.count("X") != 1
+                or len(re.findall(r"S+", mask)) != 1):
+            raise ValueError(
+                f"Invalid Sail Line Mask {mask!r}: use one continuous L group, "
+                "one X, and one continuous S group (e.g. LLLLAXSSSS)."
+            )
+
+        pattern = []
+        for token in re.findall(r"L+|S+|X|.", mask):
+            if token.startswith("L"):
+                pattern.append(r"(?P<line>[0-9]{" + str(len(token)) + "})")
+            elif token.startswith("S"):
+                pattern.append(r"(?P<seq>[0-9]{" + str(len(token)) + "})")
+            elif token == "X":
+                pattern.append(r"(?P<attempt>[A-Za-z0-9])")
+            else:
+                pattern.append(r".")
+        self._shot_nav_mask = mask
+        self._shot_nav_pattern = re.compile("".join(pattern))
+        return mask
+
+    def decode_nav_line(self, code: str):
+        """Decode nav_line_code using the saved project geometry mask."""
         if not code:
             return None, None, None
-
-        code = code.strip()
-        m = re.match(r'^(\d{5})([A-Za-z0-9])(\d{4})$', code)
-
+        if self._shot_nav_pattern is None:
+            self.load_shot_nav_mask()
+        m = self._shot_nav_pattern.fullmatch(code.strip())
         if not m:
             return None, None, None
-
-        line = int(m.group(1))
-        attempt = m.group(2)
-        seq = int(m.group(3))
-
-        return line, attempt, seq
+        return int(m.group("line")), m.group("attempt").upper(), int(m.group("seq"))
 
     def to_int(self,x):
         x = (x or "").strip()
@@ -561,9 +600,18 @@ class SourceData:
             track_line_bytes: bool = True,
             delete_missing_lines: bool = False,
             restore_deleted_lines: bool = False,
+            replace_existing_lines: bool = False,
             debug: bool = True,
     ) -> dict:
+        # Replacement treats each complete raw nav_line_code in this file as
+        # authoritative. Never apply a partial tail or delete absent lines.
+        if replace_existing_lines:
+            use_tail_import = False
+            delete_missing_lines = False
+
         own_conn = conn is None
+        if replace_existing_lines and not own_conn and not conn.in_transaction:
+            raise RuntimeError("SHOT line replacement requires an active transaction.")
         if own_conn:
             conn = self._connect()
 
@@ -573,6 +621,7 @@ class SourceData:
                 print(f"[SHOT_IMPORT {now}] {msg}", flush=True)
 
         try:
+            self.load_shot_nav_mask(conn=conn)
             cur = conn.cursor()
             conn.execute("PRAGMA busy_timeout = 120000;")
 
@@ -635,8 +684,12 @@ class SourceData:
                         "valid_rows": 0,
                         "inserted": 0,
                         "duplicates": 0,
+                        "metadata_repaired": 0,
+                        "unparsed_nav_rows": 0,
                         "skipped_deleted": 0,
                         "restored_deleted": 0,
+                        "replaced_lines": 0,
+                        "replaced_shots": 0,
                         "changed_lines": [],
                         "deleted_lines": [],
                         "tracked_lines": 0,
@@ -703,11 +756,15 @@ class SourceData:
 
             batch = []
             total_rows = 0
+            declared_shot_count = None
             valid_rows = 0
+            unparsed_nav_rows = 0
             inserted = 0
             duplicates = 0
             skipped_deleted = 0
             restored_deleted = 0
+            replaced_lines = 0
+            replaced_shots = 0
 
             changed_lines = set()
             line_ranges = {}
@@ -718,8 +775,14 @@ class SourceData:
 
             if start_byte > 0:
                 try:
+                    # The saved offset is normally the previous EOF. If that
+                    # file ended with a newline, the next byte starts a full
+                    # new record; do not discard it.
+                    file_obj.seek(start_byte - 1)
+                    previous_byte = file_obj.read(1)
                     file_obj.seek(start_byte)
-                    file_obj.readline()  # skip partial line
+                    if previous_byte not in (b"\n", "\n", b"\r", "\r"):
+                        file_obj.readline()  # only skip a genuine partial line
                     start_byte = int(file_obj.tell())
 
                     cur.execute(
@@ -749,7 +812,8 @@ class SourceData:
 
             log(
                 f"file={filename} size={current_size} start_byte={start_byte} "
-                f"mode={import_mode} restore_deleted_lines={restore_deleted_lines}"
+                f"mode={import_mode} restore_deleted_lines={restore_deleted_lines} "
+                f"replace_existing_lines={replace_existing_lines}"
             )
 
             while True:
@@ -767,19 +831,44 @@ class SourceData:
                     line_text = raw_line.decode("utf-8", errors="ignore")
 
                 line_text = line_text.rstrip("\r\n")
+                if total_rows == 1:
+                    line_text = line_text.lstrip("\ufeff")
                 if not line_text.strip():
                     continue
 
+                if replace_existing_lines:
+                    header_count = re.match(
+                        r"^H26\s+Number of shot records:\s*([0-9]+)\s*$",
+                        line_text.strip(), re.IGNORECASE,
+                    )
+                    if header_count:
+                        declared_shot_count = int(header_count.group(1))
+
                 try:
-                    row = next(csv.reader([line_text], delimiter=",", skipinitialspace=True))
-                except Exception:
+                    row = next(csv.reader([line_text], delimiter=",", skipinitialspace=True,
+                                          strict=replace_existing_lines))
+                except Exception as exc:
+                    if replace_existing_lines:
+                        raise ValueError(f"{filename}, row {total_rows}: invalid CSV; replacement cancelled.") from exc
                     continue
 
+                # H records and blanks are expected. Reject malformed data records
+                # in replacement mode instead of silently shortening a line.
                 parsed = self._parse_shot_csv_row(row, seq_cache=seq_cache)
                 if not parsed:
+                    if replace_existing_lines and not (row and re.match(r"^[Hh][0-9]{2}(?:\s|$)", row[0].strip())):
+                        raise ValueError(f"{filename}, row {total_rows}: invalid SHOT record; replacement cancelled.")
                     continue
 
                 nav_line_code = parsed["nav_line_code"]
+                if replace_existing_lines and (
+                        not nav_line_code or parsed["nav_line"] is None or parsed["seq"] is None
+                        or self.to_int(row[19]) is None or parsed["shot_station"] is None
+                        or parsed["sail_line"] is None):
+                    raise ValueError(
+                        f"{filename}, row {total_rows}: invalid sail line / station "
+                        f"({nav_line_code!r}, mask {self._shot_nav_mask!r}); replacement cancelled."
+                    )
 
                 # manually deleted lines
                 if nav_line_code and nav_line_code in deleted_lines_registry:
@@ -789,6 +878,8 @@ class SourceData:
                     restored_now.add(nav_line_code)
 
                 valid_rows += 1
+                if nav_line_code and parsed["nav_line"] is None:
+                    unparsed_nav_rows += 1
 
                 if debug and valid_rows <= 5:
                     log(
@@ -809,6 +900,15 @@ class SourceData:
                     )
 
                 if nav_line_code:
+                    if replace_existing_lines and nav_line_code not in changed_lines:
+                        # Delete once, before any new records of this code are
+                        # batched. Codes can recur/interleave anywhere in the file.
+                        # Do not call manual delete or create STDeletedLines entries.
+                        cur.execute("DELETE FROM SHOT_TABLE WHERE nav_line_code = ?", (nav_line_code,))
+                        removed = max(0, cur.rowcount)
+                        if removed:
+                            replaced_lines += 1
+                            replaced_shots += removed
                     changed_lines.add(nav_line_code)
                     scan_line_set.add(nav_line_code)
 
@@ -935,6 +1035,35 @@ class SourceData:
 
                 batch.clear()
 
+            if replace_existing_lines and declared_shot_count is not None:
+                actual_count = valid_rows + skipped_deleted
+                if actual_count != declared_shot_count:
+                    raise ValueError(
+                        f"{filename}: header declares {declared_shot_count} shots, "
+                        f"but {actual_count} records were read; replacement cancelled. "
+                        "Please export a complete SHOT file with an accurate header."
+                    )
+
+            if replace_existing_lines and valid_rows == 0 and skipped_deleted == 0:
+                raise ValueError(f"{filename}: no valid SHOT records found; replacement cancelled.")
+
+            metadata_repaired = 0
+            if import_mode == "full":
+                for code in sorted(changed_lines):
+                    nav_line, attempt, seq = self.decode_nav_line(code)
+                    if nav_line is None or seq is None:
+                        continue
+                    cur.execute("""
+                        UPDATE SHOT_TABLE
+                           SET nav_line = ?, attempt = ?, seq = ?, Seq_FK = ?
+                         WHERE nav_line_code = ?
+                           AND (nav_line IS NOT ? OR attempt IS NOT ? OR seq IS NOT ?)
+                    """, (nav_line, attempt, seq, seq_cache.get(seq), code,
+                          nav_line, attempt, seq))
+                    metadata_repaired += max(0, cur.rowcount)
+                if metadata_repaired:
+                    log(f"repaired derived navigation fields in {metadata_repaired} existing shots")
+
             deleted_lines = []
             if delete_missing_lines and import_mode == "full" and previous and track_line_bytes:
                 old_map = self.get_stfile_lines_map(int(previous["id"]), conn=conn)
@@ -1036,8 +1165,12 @@ class SourceData:
                 "valid_rows": int(valid_rows),
                 "inserted": int(inserted),
                 "duplicates": int(duplicates),
+                "metadata_repaired": int(metadata_repaired),
+                "unparsed_nav_rows": int(unparsed_nav_rows),
                 "skipped_deleted": int(skipped_deleted),
                 "restored_deleted": int(restored_deleted),
+                "replaced_lines": int(replaced_lines),
+                "replaced_shots": int(replaced_shots),
                 "changed_lines": sorted(changed_lines),
                 "deleted_lines": deleted_lines,
                 "tracked_lines": len(line_ranges) if track_line_bytes else 0,
@@ -1113,6 +1246,7 @@ class SourceData:
 
         conn = self._connect()
         try:
+            self.load_shot_nav_mask(conn=conn)
             cur = conn.cursor()
 
             # Discover real columns in table (excluding id and created_at)
@@ -1955,6 +2089,7 @@ class SourceData:
                 return False
 
         try:
+            self.load_shot_nav_mask(conn=conn)
             cur = conn.cursor()
             conn.execute("PRAGMA busy_timeout = 60000;")
             self._ensure_shot_unique_index(conn)
@@ -2263,6 +2398,7 @@ class SourceData:
         conn = self._connect()
         text_stream = None
         try:
+            self.load_shot_nav_mask(conn=conn)
             # Helps SQLite wait rather than instantly error
             conn.execute("PRAGMA busy_timeout = 60000;")  # 60s
 
@@ -2725,6 +2861,7 @@ class SourceData:
                     time.sleep(sleep_s)
 
         try:
+            self.load_shot_nav_mask(conn=conn)
             self.ensure_shot_table_schema(conn=conn)
             cur = conn.cursor()
 
