@@ -771,83 +771,69 @@ def source_sp_solution_vs_preplot_json(request):
 
     if not project:
         return JsonResponse({"ok": False, "error": "No active project."}, status=400)
-
     if not project.can_view(request.user):
         raise PermissionDenied("You are not a member of this project.")
 
-    line_raw = request.GET.get("line")
-    if line_raw in (None, ""):
-        return JsonResponse({"ok": False, "error": "Missing line."}, status=400)
-
     try:
-        line = int(line_raw)
-    except (TypeError, ValueError):
-        return JsonResponse({"ok": False, "error": "Invalid line."}, status=400)
+        line = int(request.GET.get("line"))
+    except (ValueError, TypeError):
+        return JsonResponse({"ok": False, "error": "Invalid or missing line."}, status=400)
 
-    label_every = request.GET.get("label_every", 10)
-    point_size = request.GET.get("point_size", 7)
+    plot = request.GET.get("plot", "all")
+    if plot not in ("all", "depth", "map", "offsets"):
+        return JsonResponse({"ok": False, "error": "Unknown plot type."}, status=400)
 
+    if plot in ("depth", "offsets"):
+        from .line_qc_plots import ShotScope, depth_plot, offsets_plot
+        try:
+            scope = ShotScope.from_query(line, request.GET)
+        except ValueError as e:
+            return JsonResponse({"ok": False, "error": str(e)}, status=400)
+        try:
+            pdb = ProjectDB(project.db_path)
+            gun_qc = pdb.get_gun_qc()
+            if plot == "depth":
+                item, summary = depth_plot(project.db_path, scope, gun_qc)
+            else:
+                from math import isfinite
+                heading = float(pdb.get_geometry().sl_heading)
+                if not isfinite(heading):
+                    return JsonResponse({"ok": False, "error": "Invalid SL heading in project geometry."}, status=400)
+                item, summary = offsets_plot(project.db_path, scope, gun_qc, heading)
+            return JsonResponse({"ok": True, "line": line, "item": item, "summary": summary})
+        except Exception as e:
+            return JsonResponse({"ok": False, "error": str(e)}, status=500)
+
+    # Preserve the original map and legacy combined response for existing callers.
     try:
-        label_every = max(1, min(20, int(label_every)))
+        label_every = max(1, min(20, int(request.GET.get("label_every", 10))))
     except (TypeError, ValueError):
         label_every = 10
-
     try:
-        point_size = max(2, int(point_size))
+        point_size = max(2, int(request.GET.get("point_size", 7)))
     except (TypeError, ValueError):
         point_size = 7
 
     try:
+        sm = SourceMapGraphics(project.db_path)
+        map_item = sm.build_sp_solution_vs_preplot(
+            line=line, is_show=False, json_return=True,
+            label_every=label_every, point_size=point_size,
+        )
+        if plot == "map":
+            return JsonResponse({"ok": True, "line": line, "item": map_item})
         pdb = ProjectDB(project.db_path)
         gun_qc = pdb.get_gun_qc()
-
-        nominal_gun_depth = None
-        gun_depth_tolerance = None
-
-        if gun_qc:
-            nominal_gun_depth = getattr(gun_qc, "depth", None)
-            gun_depth_tolerance = getattr(gun_qc, "depth_tolerance", None)
-
-        sm = SourceMapGraphics(project.db_path)
-
-        map_item = sm.build_sp_solution_vs_preplot(
-            line=line,
-            is_show=False,
-            json_return=True,
-            label_every=label_every,
-            point_size=point_size,
-        )
-
         depth_result = sm.graph_sps_depths_stacked(
-            sail_line=line,
-            nominal_gun_depth=nominal_gun_depth,
-            gun_depth_tolerance=gun_depth_tolerance,
-            is_show=False,
-            json_return=True,
-            save_to_file=False,
+            sail_line=line, nominal_gun_depth=getattr(gun_qc, "depth", None),
+            gun_depth_tolerance=getattr(gun_qc, "depth_tolerance", None),
+            is_show=False, json_return=True, save_to_file=False,
         )
-
-        depth_item = None
-        depth_error = None
-
-        if isinstance(depth_result, dict) and depth_result.get("error"):
-            depth_error = depth_result["error"]
-        else:
-            depth_item = depth_result
-
-        return JsonResponse({
-            "ok": True,
-            "line": line,
-            "item": map_item,
-            "depth_item": depth_item,
-            "depth_error": depth_error,
-        })
-
+        depth_error = depth_result.get("error") if isinstance(depth_result, dict) else None
+        return JsonResponse({"ok": True, "line": line, "item": map_item,
+            "depth_item": None if depth_error else depth_result, "depth_error": depth_error})
     except Exception as e:
-        return JsonResponse({
-            "ok": False,
-            "error": str(e),
-        }, status=500)
+        return JsonResponse({"ok": False, "error": str(e)}, status=500)
 
 
 def shot_line_summary_table(request):

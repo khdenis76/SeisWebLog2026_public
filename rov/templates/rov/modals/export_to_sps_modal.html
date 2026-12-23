@@ -299,6 +299,37 @@
                         </div>
                     </div>
 
+                    <!-- SPS TIDE CORRECTION -->
+                    <div class="p-3 rounded mb-4" style="background: var(--bs-secondary-bg);">
+                        <h6 class="fw-semibold mb-3"><i class="fas fa-water me-2"></i>Tide correction to MSL</h6>
+                        <label class="form-label fw-semibold" for="sps-tide-scope">Correct point depth and water depth</label>
+                        <select id="sps-tide-scope" name="tide_scope" class="form-select">
+                            <option value="none" selected>No tide correction</option>
+                            <option value="dsr_only">DSR depths only (including DSR fallback)</option>
+                            <option value="recdb_only">REC_DB depths only</option>
+                            <option value="all">DSR and REC_DB depths</option>
+                        </select>
+
+                        <label class="form-label fw-semibold mt-3" for="sps-tide-time-source">Tide reference time (UTC)</label>
+                        <select class="form-select" id="sps-tide-time-source" name="tide_time_source">
+                            <option value="deployment" selected>Deployment time</option>
+                            <option value="first_shot">First production shot (shooting template)</option>
+                            <option value="recovery">Recovery time</option>
+                        </select>
+                        <div class="form-text">Independent of the date/time written into the SPS record. Uses linear interpolation of the loaded tide prediction.</div>
+
+                        <div class="form-check mt-3">
+                            <input class="form-check-input" type="checkbox" id="sps-tide-confirm" name="tide_confirm" value="1">
+                            <label class="form-check-label" for="sps-tide-confirm">
+                                I confirm the selected raw depths are water-surface referenced and have not already been reduced to MSL.
+                            </label>
+                        </div>
+                        <div class="form-text">
+                            MSL depth = positive raw depth − signed predicted water level. Choose the time at which the depth was measured for physical tide reduction. A first-shot time is an optional convention.
+                            Unselected depths remain unchanged; avoid mixing vertical datums. Original project data is never modified.
+                        </div>
+                    </div>
+
                     <!-- ====================================================== -->
                     <!-- FORMAT -->
                     <!-- ====================================================== -->

@@ -32,6 +32,8 @@ class DSRDB:
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON;")
+        from rov.survey_time import register_survey_time
+        register_survey_time(conn)
         return conn
     @property
     def linescaler(self)->int:
@@ -76,29 +78,9 @@ class DSRDB:
         return s if s else "NA"
 
     @staticmethod
-    def _parse_ts(ts: str) -> Optional[datetime]:
-        ts = (ts or "").strip()
-        if not ts:
-            return None
-        # DSR exports have used both ISO and day-first timestamps.  Normalize
-        # all accepted forms before storing them so SQLite DATE()/julianday()
-        # continue to work reliably.
-        try:
-            return _dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
-        except ValueError:
-            pass
-
-        for fmt in (
-            "%d/%m/%Y %H:%M:%S",
-            "%d/%m/%Y %H:%M",
-            "%d-%m-%Y %H:%M:%S",
-            "%d-%m-%Y %H:%M",
-        ):
-            try:
-                return _dt.datetime.strptime(ts, fmt)
-            except ValueError:
-                continue
-        return None
+    def _parse_ts(ts: str):
+        from rov.survey_time import parse_survey_timestamp
+        return parse_survey_timestamp(ts)
 
     @staticmethod
     def _dt_parts(dt: Optional[datetime]):
@@ -934,7 +916,11 @@ class DSRDB:
 
             # timestamp as string
             if "TimeStamp" in out.columns:
-                out["TimeStamp"] = out["TimeStamp"].astype(str)
+                from rov.survey_time import normalize_import_timestamp, normalize_timestamp
+                out["TimeStamp"] = out["TimeStamp"].map(normalize_import_timestamp)
+                invalid = out["TimeStamp"].notna() & out["TimeStamp"].map(normalize_timestamp).isna()
+                if invalid.any():
+                    print(f"[BlackBox] {int(invalid.sum())} invalid timestamps retained in file {file_fk}; excluded from time comparisons.")
 
             rows = out[insert_cols].itertuples(index=False, name=None)
 
@@ -976,11 +962,11 @@ class DSRDB:
                 params.append(vessel)
 
             if start_day:
-                where.append("date(COALESCE(fs.StartTime, bf.UploadedAt)) >= date(?)")
+                where.append("date(swl_iso_time(COALESCE(fs.StartTime, bf.UploadedAt))) >= date(swl_iso_time(?))")
                 params.append(start_day)
 
             if end_day:
-                where.append("date(COALESCE(fs.EndTime, bf.UploadedAt)) <= date(?)")
+                where.append("date(swl_iso_time(COALESCE(fs.EndTime, bf.UploadedAt))) <= date(swl_iso_time(?))")
                 params.append(end_day)
 
             where_sql = f"WHERE {' AND '.join(where)}" if where else ""
@@ -3504,6 +3490,52 @@ WHERE Area IS NOT NULL
 
         return df
 
+    @staticmethod
+    def _stamp_sps_header_dates(header_lines, export_date=None):
+        """Set issue, QC and coordinate-status dates in the exported header only."""
+        from datetime import datetime, timezone
+
+        date = export_date or datetime.now(timezone.utc).date()
+        stamp = date.strftime("%d.%m.%Y")
+        result = []
+        field_limits = {"H021": 48, "H990": 28, "H991": 36}
+
+        for raw_line in header_lines:
+            line = raw_line.rstrip("\r\n")
+            code = line[:4]
+            if code not in field_limits:
+                result.append(raw_line)
+                continue
+
+            if len(line) < 32:
+                raise ValueError(f"SPS header {code}: description must occupy columns 5-32.")
+            prefix = line[:32]
+            values, separator, suffix = line[32:].partition(";")
+            if separator and suffix.strip():
+                raise ValueError(f"SPS header {code}: unexpected content after semicolon.")
+
+            # Keep status, QC time and surveyor/operator data from the template;
+            # only the requested date changes. N/A placeholders remain N/A.
+            if code == "H021":
+                payload = stamp
+            else:
+                count = 3 if code == "H990" else 4
+                fields = [value.strip() or "N/A"
+                          for value in values.split(",", count - 1)]
+                fields += ["N/A"] * (count - len(fields))
+                fields[0 if code == "H990" else 1] = stamp
+                payload = ",".join(fields)
+
+            payload += ";"
+            if len(payload) > field_limits[code]:
+                raise ValueError(f"SPS header {code}: updated parameters exceed "
+                                 f"{field_limits[code]} characters. Shorten header metadata.")
+            # SPS header values start at column 33. Keep the 80-column record.
+            newline = raw_line[len(line):] or "\n"
+            result.append((prefix + payload).ljust(80) + newline)
+
+        return result
+
     def export_dsr_lines_to_sps(
             self,
             export_dir,
@@ -3525,6 +3557,9 @@ WHERE Area IS NOT NULL
             coord_unit=None,
             timestamp_source="deployment",
             sps_start_year=None,
+            tide_scope="none",
+            tide_time_source="deployment",
+            tide_confirm=False,
     ):
         """
         Export selected DSR lines to SPS R-file.
@@ -3542,6 +3577,11 @@ WHERE Area IS NOT NULL
         from .sps_timestamp import (
             SPSTimestampError, parse_utc, resolve_sps_timestamps, sps_time_fields,
         )
+
+        from .tides import TideError, correct_sps_depths
+
+        if tide_scope != "none" and not tide_confirm:
+            return {"ok": False, "message": "Confirm that the selected depths are water-surface referenced, not already MSL-corrected.", "files": [], "errors": {}}
 
         if not selected_lines:
             return {"ok": False, "message": "No lines selected.", "files": [], "errors": {}}
@@ -3566,6 +3606,11 @@ WHERE Area IS NOT NULL
 
         if export_header:
             header_lines = self._read_header_lines(header_file_path)
+            if header_lines:
+                try:
+                    header_lines = self._stamp_sps_header_dates(header_lines)
+                except ValueError as exc:
+                    return {"ok": False, "message": str(exc), "files": [], "errors": {}}
 
             if not header_lines or not any(
                     line.strip() for line in header_lines
@@ -3697,6 +3742,8 @@ WHERE Area IS NOT NULL
         df["RPI"] = pd.to_numeric(df.get("RPI"), errors="coerce").fillna(0).astype("int64")
 
 
+        df["DepthFromDSR"] = True
+
         if int(kind) == 0:
             df["X"] = pd.to_numeric(df["PrimaryEasting"], errors="coerce")
             df["Y"] = pd.to_numeric(df["PrimaryNorthing"], errors="coerce")
@@ -3761,6 +3808,7 @@ WHERE Area IS NOT NULL
             df.loc[no_rec, "PointCode"] = "KL"
 
             fallback = df["X"].isna() | df["Y"].isna() | df["Z"].isna()
+            df["DepthFromDSR"] = fallback
 
             df.loc[fallback, "X"] = pd.to_numeric(
                 df.loc[fallback, "PrimaryEasting"],
@@ -3792,7 +3840,6 @@ WHERE Area IS NOT NULL
 
         df["X"] = pd.to_numeric(df["X"], errors="coerce") * xy_factor
         df["Y"] = pd.to_numeric(df["Y"], errors="coerce") * xy_factor
-        df["Z"] = pd.to_numeric(df["Z"], errors="coerce") * z_factor
 
         df = df.dropna(subset=["X", "Y"])
 
@@ -3804,7 +3851,6 @@ WHERE Area IS NOT NULL
                 "errors": {},
             }
 
-        df["Z"] = pd.to_numeric(df["Z"], errors="coerce").fillna(0).abs().round(1)
 
         try:
             df["SPS_TS"] = resolve_sps_timestamps(self.db_path, df, timestamp_source)
@@ -3813,6 +3859,18 @@ WHERE Area IS NOT NULL
             )
         except SPSTimestampError as exc:
             return {"ok": False, "message": str(exc), "files": [], "errors": {}}
+
+        tide_meta = {"scope": "none", "corrected_count": 0}
+        if tide_scope != "none":
+            try:
+                df["Z"], tide_meta = correct_sps_depths(
+                    self.db_path, df, scope=tide_scope,
+                    tide_time_source=tide_time_source, timestamp_source=timestamp_source,
+                )
+            except (TideError, SPSTimestampError, sqlite3.Error, OSError) as exc:
+                return {"ok": False, "message": str(exc), "files": [], "errors": {}}
+
+        df["Z"] = (pd.to_numeric(df["Z"], errors="coerce") * z_factor).fillna(0).abs().round(1)
 
         def format_z(val):
             if pd.isna(val):
@@ -3919,7 +3977,12 @@ WHERE Area IS NOT NULL
 
         return {
             "ok": True,
-            "message": f"Exported {len(created_files)} file(s).",
+            "message": (f"Exported {len(created_files)} file(s). " +
+                        (f"MSL tide correction: {tide_meta['corrected_count']} corrected, "
+                         f"{tide_meta['uncorrected_count']} unchanged; "
+                         f"tide {tide_meta['min_tide_m']:+.3f} to {tide_meta['max_tide_m']:+.3f} m."
+                         if tide_meta["scope"] != "none" else "")),
+            "tide": tide_meta,
             "files": created_files,
             "errors": {},
             "kind": kind,
@@ -4319,8 +4382,8 @@ WHERE Area IS NOT NULL
         sql = """
         WITH dsr_time AS (
             SELECT
-                MIN(TimeStamp) AS ts_min,
-                MAX(TimeStamp) AS ts_max
+                MIN(swl_iso_time(TimeStamp)) AS ts_min,
+                MAX(swl_iso_time(TimeStamp)) AS ts_max
             FROM DSR
             WHERE Line = ?
               AND TimeStamp IS NOT NULL
@@ -4328,7 +4391,7 @@ WHERE Area IS NOT NULL
         )
         SELECT
             bb.ID,
-            bb.TimeStamp,
+            swl_iso_time(bb.TimeStamp) AS TimeStamp,
             bb.VesselEasting,
             bb.VesselNorthing,
             bb.VesselHDG,
@@ -4344,15 +4407,15 @@ WHERE Area IS NOT NULL
             bf.Config_FK
         FROM BlackBox bb
         JOIN dsr_time dt
-          ON bb.TimeStamp >= dt.ts_min
-         AND bb.TimeStamp <= dt.ts_max
+          ON swl_iso_time(bb.TimeStamp) >= dt.ts_min
+         AND swl_iso_time(bb.TimeStamp) <= dt.ts_max
         JOIN BlackBox_Files bf
           ON bb.File_FK = bf.ID
         WHERE dt.ts_min IS NOT NULL
           AND dt.ts_max IS NOT NULL
           AND bf.Config_FK = ?
           AND (bb.ID % ?) = 0
-        ORDER BY bb.TimeStamp, bb.ID
+        ORDER BY swl_iso_time(bb.TimeStamp), bb.ID
         """
 
         try:
@@ -4566,6 +4629,8 @@ WHERE Area IS NOT NULL
         try:
             conn.execute("PRAGMA foreign_keys = ON;")
             conn.create_function("sqrt", 1, lambda x: None if x is None else math.sqrt(x))
+            from rov.survey_time import register_survey_time
+            register_survey_time(conn)
             self.ensure_blackbox_file_stats_schema()
 
             cur = conn.cursor()
@@ -4668,16 +4733,16 @@ WHERE Area IS NOT NULL
             )
             WITH
             bb AS (
-                SELECT *
+                SELECT *, swl_iso_time(TimeStamp) AS QC_TimeStamp
                 FROM BlackBox
                 WHERE File_FK = :file_fk
             ),
             gap_cte AS (
                 SELECT
-                    CAST(strftime('%s', TimeStamp) AS REAL)
-                    - CAST(strftime('%s', LAG(TimeStamp) OVER (ORDER BY TimeStamp)) AS REAL) AS gap_sec
+                    swl_epoch_time(QC_TimeStamp)
+                    - swl_epoch_time(LAG(QC_TimeStamp) OVER (ORDER BY QC_TimeStamp)) AS gap_sec
                 FROM bb
-                WHERE TimeStamp IS NOT NULL AND TimeStamp != ''
+                WHERE QC_TimeStamp IS NOT NULL
             ),
             pos_cte AS (
                 SELECT
@@ -4707,15 +4772,14 @@ WHERE Area IS NOT NULL
                 SELECT
                     :file_fk AS File_FK,
 
-                    MIN(TimeStamp) AS StartTime,
-                    MAX(TimeStamp) AS EndTime,
+                    MIN(QC_TimeStamp) AS StartTime,
+                    MAX(QC_TimeStamp) AS EndTime,
                     COUNT(*) AS RowCount,
                     CASE
                         WHEN COUNT(*) > 0
-                         AND MIN(TimeStamp) IS NOT NULL
-                         AND MAX(TimeStamp) IS NOT NULL
-                        THEN CAST(strftime('%s', MAX(TimeStamp)) AS INTEGER)
-                           - CAST(strftime('%s', MIN(TimeStamp)) AS INTEGER)
+                         AND MIN(QC_TimeStamp) IS NOT NULL
+                         AND MAX(QC_TimeStamp) IS NOT NULL
+                        THEN CAST(swl_epoch_time(MAX(QC_TimeStamp)) - swl_epoch_time(MIN(QC_TimeStamp)) AS INTEGER)
                     END AS DurationSec,
 
                     MIN(VesselEasting) AS VesselEasting_Min,
@@ -5578,3 +5642,5 @@ WHERE Area IS NOT NULL
         return [row[0] for row in rows]
 
 
+
+# SWL_BBOX_TIMESTAMP_FIX_v1

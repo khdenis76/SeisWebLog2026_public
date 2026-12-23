@@ -1945,6 +1945,9 @@ def export_dsr_to_sps(request):
         elif rov_export == "2":
             export_dir = f"{export_dir}/fb/"
 
+        if not project.can_view(request.user):
+            return JsonResponse({"ok": False, "message": "Permission denied."}, status=403)
+
         result = dsrdb.export_dsr_lines_to_sps(
             export_dir=export_dir,
             selected_lines=selected_lines,
@@ -1963,6 +1966,9 @@ def export_dsr_to_sps(request):
             z_unit=z_unit,
             timestamp_source=(request.POST.get("timestamp_source") or "deployment").strip(),
             sps_start_year=(request.POST.get("sps_start_year") or "").strip(),
+            tide_scope=(request.POST.get("tide_scope") or "none").strip(),
+            tide_time_source=(request.POST.get("tide_time_source") or "deployment").strip(),
+            tide_confirm=request.POST.get("tide_confirm") in ("1", "true", "on"),
         )
 
         if not result.get("ok"):
@@ -1972,6 +1978,7 @@ def export_dsr_to_sps(request):
             "ok": True,
             "message": result.get("message", "SPS export completed."),
             "files": result.get("files", []),
+            "tide": result.get("tide", {}),
             "meta": {
                 "export_header": export_header,
                 "use_seq": use_seq,
@@ -2167,6 +2174,16 @@ def bbox_plot_item(request):
         file_name = (payload.get("file_name") or "").strip()
         plot_key = (payload.get("plot_key") or "").strip()
 
+        # SWL_BBOX_DEPTH_FILTER_v1
+        rov_qc_options = {}
+        if plot_key in ("rov1_ins_usbl", "rov2_ins_usbl", "rov_ins_usbl_time"):
+            from rov.bbox_depth_filter import options_from_payload
+            try:
+                epsg = ProjectDB(project.db_path).get_main().epsg if payload.get("reject_invalid_utm") else None
+                rov_qc_options = options_from_payload(payload, epsg)
+            except ValueError as exc:
+                return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+
         if not plot_key:
             return JsonResponse({"ok": False, "error": "Missing plot_key"}, status=400)
 
@@ -2223,6 +2240,7 @@ def bbox_plot_item(request):
             fig = bbgr.bokeh_rov_ins_usbl_dxdy_ellipse(
                 data=data,
                 pair="rov1",
+                **rov_qc_options,
                 title="ROV1 INS vs USBL Difference",
                 color_by="range",
                 hist_bins=80,
@@ -2235,6 +2253,7 @@ def bbox_plot_item(request):
             fig = bbgr.bokeh_rov_ins_usbl_dxdy_ellipse(
                 data=data,
                 pair="rov2",
+                **rov_qc_options,
                 title="ROV2 INS vs USBL Difference",
                 color_by="range",
                 hist_bins=80,
@@ -2242,6 +2261,11 @@ def bbox_plot_item(request):
                 is_show=False,
                 return_json=False,
             )
+
+        # SWL_BBOX_INS_USBL_TIME_v1
+        elif plot_key == "rov_ins_usbl_time":
+            from rov.bbox_ins_usbl_timeseries import build_ins_usbl_time_series
+            fig = build_ins_usbl_time_series(data, **rov_qc_options)
 
         elif plot_key == "hdop":
             fig = bbgr.bokeh_bbox_gnss_hdop_timeseries(
@@ -2686,6 +2710,8 @@ def recalc_all_bbox_file_stats(request):
         dsrdb = DSRDB(project.db_path)
 
         result = dsrdb.refresh_all_blackbox_file_stats()
+        if isinstance(result, int):
+            result = {"total_files": result, "recalculated": result, "skipped": 0, "errors": []}
         bbox_file_tbody = dsrdb.get_bbox_file_table()
 
         return JsonResponse({

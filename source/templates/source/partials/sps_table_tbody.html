@@ -9,6 +9,8 @@
            data-sailline="{{ r.SailLine }}"
            data-line="{{ r.Line }}"
            data-attempt="{{ r.Attempt }}"
+           data-fsp="{{ r.FSP|default_if_none:'' }}"
+           data-lsp="{{ r.LSP|default_if_none:'' }}"
            data-purpose="{{ r.purpose }}"
            data-maxspi ="{{ r.MaxSPI }}"
            {% if r.MinProdWaterDepth > 0 %}data-wd="Ok"{% else %}data-wd="Error"{% endif %}

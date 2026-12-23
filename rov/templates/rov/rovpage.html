@@ -26,6 +26,11 @@
                       ROV DATA
                       <small class="text-muted">/ {{ project.name }}</small>
                   </h4>
+                  <button type="button" id="rov-tides-button"
+                          class="btn btn-outline-primary float-end me-2"
+                          data-bs-toggle="modal" data-bs-target="#rov-tides-modal">
+                      <i class="fas fa-water me-2"></i>Tides
+                  </button>
         <!-- ICON BUTTON: OPEN MODAL -->
                   <button type="button"
                           class="btn  btn-warning float-end me-2"
@@ -172,6 +177,7 @@
     </div><!--End of row-->
 </div><!-- End of container fluid-->
 {% include "rov/modals/rov_upload_modal.html" %}
+{% include "rov/modals/tides_modal.html" %}
 {% include "rov/modals/dsr_line_filter_modal.html" %}
 {% include "rov/modals/bbox_config_modal.html" %}
 {% include "rov/modals/export_to_sm_modal.html" %}

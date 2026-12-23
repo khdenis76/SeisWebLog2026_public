@@ -34,7 +34,27 @@ export function initExportSpsModal() {
             : `<i class="fas fa-file-export me-2"></i>Export SPS`;
     };
 
+    const tideScope = document.getElementById("sps-tide-scope");
+    const tideTime = document.getElementById("sps-tide-time-source");
+    const tideConfirm = document.getElementById("sps-tide-confirm");
+    function updateTideUI() {
+        const enabled = tideScope && tideScope.value !== "none";
+        if (tideTime) tideTime.disabled = !enabled;
+        if (tideConfirm) {
+            tideConfirm.disabled = !enabled;
+            tideConfirm.required = !!enabled;
+            tideConfirm.checked = false;
+        }
+    }
+    tideScope?.addEventListener("change", updateTideUI);
+    modalEl.addEventListener("show.bs.modal", updateTideUI);
+    updateTideUI();
+
     exportBtn.addEventListener("click", async () => {
+        if (tideScope && tideScope.value !== "none" && !tideConfirm?.checked) {
+            tideConfirm?.reportValidity();
+            return;
+        }
         const url = exportBtn.dataset.url;
         if (!url) return;
 

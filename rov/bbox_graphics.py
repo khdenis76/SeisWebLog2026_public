@@ -32,6 +32,8 @@ class BlackBoxGraphics(object):
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON;")
+        from rov.survey_time import register_survey_time
+        register_survey_time(conn)
         return conn
 
     # ---------------------------------------------------------------------
@@ -146,7 +148,7 @@ class BlackBoxGraphics(object):
             file_ids = list(set(list(file_ids) + list(found.values())))
 
         # WHERE
-        where = ["bb.TimeStamp IS NOT NULL"]
+        where = ["swl_iso_time(bb.TimeStamp) IS NOT NULL"]
         params: list = []
 
         if file_ids:
@@ -159,15 +161,19 @@ class BlackBoxGraphics(object):
             params.append(int(config_fk))
 
         if day:
-            where.append("bb.TimeStamp >= ? AND bb.TimeStamp < ?")
-            params.append(f"{day} 00:00:00")
-            params.append(f"{day} 23:59:59")
+            from datetime import timedelta
+            from rov.survey_time import parse_survey_timestamp
+            selected_day = parse_survey_timestamp(f"{day} 00:00:00")
+            if selected_day is None:
+                raise ValueError(f"Invalid BlackBox day: {day}")
+            where.append("swl_iso_time(bb.TimeStamp) >= swl_iso_time(?) AND swl_iso_time(bb.TimeStamp) < swl_iso_time(?)")
+            params.extend([selected_day.isoformat(sep=" "), (selected_day + timedelta(days=1)).isoformat(sep=" ")])
 
         if start_ts:
-            where.append("bb.TimeStamp >= ?")
+            where.append("swl_iso_time(bb.TimeStamp) >= swl_iso_time(?)")
             params.append(start_ts)
         if end_ts:
-            where.append("bb.TimeStamp <= ?")
+            where.append("swl_iso_time(bb.TimeStamp) <= swl_iso_time(?)")
             params.append(end_ts)
 
         sql = f"""
@@ -177,7 +183,7 @@ class BlackBoxGraphics(object):
             JOIN BlackBox_Files bf ON bf.ID = bb.File_FK
             LEFT JOIN BBox_Configs_List cfg ON cfg.ID = bf.Config_FK
             WHERE {" AND ".join(where)}
-            ORDER BY bb.TimeStamp
+            ORDER BY swl_iso_time(bb.TimeStamp), bb.ID
         """
 
         with self._connect() as conn:
@@ -185,7 +191,8 @@ class BlackBoxGraphics(object):
 
         # normalize timestamps if present
         if "T" in df.columns:
-            df["T"] = pd.to_datetime(df["T"], errors="coerce")
+            from rov.survey_time import normalize_timestamp
+            df["T"] = pd.to_datetime(df["T"].map(normalize_timestamp), format="%Y-%m-%d %H:%M:%S.%f", errors="coerce")
             df = df.dropna(subset=["T"])
 
         if use_cache:
@@ -2575,7 +2582,8 @@ class BlackBoxGraphics(object):
         # --- normalize bbox time ---
         bb = bbox_df.copy()
         if not pd.api.types.is_datetime64_any_dtype(bb[bbox_time_col]):
-            bb[bbox_time_col] = pd.to_datetime(bb[bbox_time_col], errors="coerce")
+            from rov.survey_time import normalize_timestamp
+            bb[bbox_time_col] = pd.to_datetime(bb[bbox_time_col].map(normalize_timestamp), format="%Y-%m-%d %H:%M:%S.%f", errors="coerce")
         bb = bb.dropna(subset=[bbox_time_col])
         if bb.empty:
             return pd.DataFrame(columns=[linepoint_col, rov_col, dsr_time_col])
@@ -2588,11 +2596,11 @@ class BlackBoxGraphics(object):
             tmax = tmax + pd.Timedelta(seconds=int(buffer_seconds))
 
         # SQLite-friendly strings
-        start_ts = tmin.strftime("%Y-%m-%d %H:%M:%S")
-        end_ts = tmax.strftime("%Y-%m-%d %H:%M:%S")
+        start_ts = tmin.isoformat(sep=" ")
+        end_ts = tmax.isoformat(sep=" ")
 
         # --- build SQL ---
-        where = [f"{dsr_time_col} IS NOT NULL", f"{dsr_time_col} >= ? AND {dsr_time_col} <= ?"]
+        where = [f"{dsr_time_col} IS NOT NULL", f"swl_iso_time({dsr_time_col}) >= swl_iso_time(?) AND swl_iso_time({dsr_time_col}) <= swl_iso_time(?)"]
         params = [start_ts, end_ts]
 
         if rovs:
@@ -2608,7 +2616,7 @@ class BlackBoxGraphics(object):
                 Line,Station 
             FROM {dsr_table}
             WHERE {" AND ".join(where)}
-            ORDER BY {dsr_time_col}
+            ORDER BY swl_iso_time({dsr_time_col})
         """
 
         with self._connect() as conn:
@@ -2616,7 +2624,8 @@ class BlackBoxGraphics(object):
 
         # normalize DSR timestamp to datetime
         if "TimeStamp" in dsr_df.columns:
-            dsr_df["TimeStamp"] = pd.to_datetime(dsr_df["TimeStamp"], errors="coerce")
+            from rov.survey_time import normalize_timestamp
+            dsr_df["TimeStamp"] = pd.to_datetime(dsr_df["TimeStamp"].map(normalize_timestamp), format="%Y-%m-%d %H:%M:%S.%f", errors="coerce")
             dsr_df = dsr_df.dropna(subset=["TimeStamp"]).copy()
         self.dsr_df =dsr_df
         return dsr_df
@@ -3629,6 +3638,10 @@ class BlackBoxGraphics(object):
             fixed_axis_limit: float | None = None,
             hist_bins: int = 60,
             hist_height: int = 170,
+            min_depth_m: float | None = None,
+            depth_convention: str = "elevation",
+            reject_invalid_utm: bool = False,
+            utm_filter_requested: bool = False,
 
             is_show: bool = False,
             return_json: bool = False,
@@ -3754,15 +3767,65 @@ class BlackBoxGraphics(object):
             if c in df.columns:
                 df[c] = pd.to_numeric(df[c], errors="coerce")
 
-        df = df.dropna(subset=required_cols).copy()
+        # SWL_INS_USBL_VALID_COORDINATE_PAIRS_v1
+        # A horizontal comparison needs all four raw coordinates.
+        # Zero is a missing-position sentinel on these projected surveys.
+        # Do NOT filter zero calculated offsets: equal valid positions are good data.
+        total_points = len(df)
+        coordinates = df[required_cols].to_numpy(dtype=float, na_value=np.nan)
+        valid_coordinates = (
+            np.isfinite(coordinates).all(axis=1)
+            & (coordinates != 0.0).all(axis=1)
+            & (np.abs(coordinates) < 1e20).all(axis=1)
+        )
+        df = df.loc[valid_coordinates].copy()
+        excluded_points = total_points - len(df)
 
-        # Remove impossible / dummy coordinate values
-        for c in required_cols:
-            df = df[df[c].abs() < 1e20]
+        # SWL_BBOX_DEPTH_FILTER_v1 — never discard based on offset magnitude.
+        utm_excluded = 0
+        if reject_invalid_utm:
+            utm_valid = (
+                df[ins_e_col].between(100000, 900000)
+                & df[usbl_e_col].between(100000, 900000)
+                & df[ins_n_col].between(0, 10000000)
+                & df[usbl_n_col].between(0, 10000000)
+            )
+            utm_excluded = len(df) - int(utm_valid.sum())
+            df = df.loc[utm_valid].copy()
+
+        depth_excluded = 0
+        depth_missing = 0
+        scope_text = "All depths"
+        depth_notice = ""
+        if min_depth_m is not None:
+            minimum = float(min_depth_m)
+            if not np.isfinite(minimum) or not 0 < minimum <= 12000:
+                raise ValueError("Invalid minimum depth.")
+            if depth_convention not in ("elevation", "positive_depth"):
+                raise ValueError("Invalid depth convention.")
+            scope_text = f"Depth ≥ {minimum:g} m"
+            scope_text += " (negative elevation)" if depth_convention == "elevation" else " (positive depth)"
+            if main_depth_col not in df.columns:
+                depth_notice = f" — missing {main_depth_col}"
+                depth_missing = len(df)
+                df = df.iloc[0:0].copy()
+            else:
+                depth = pd.to_numeric(df[main_depth_col], errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+                if depth_convention == "elevation":
+                    depth = -depth
+                finite_depth = np.isfinite(depth) & (np.abs(depth) <= 12000)
+                depth_missing = int((~finite_depth).sum())
+                keep = finite_depth & (depth >= minimum)
+                depth_excluded = int((finite_depth & ~keep).sum())
+                df = df.loc[keep].copy()
+
+        utm_text = "Applied" if reject_invalid_utm else (
+            "Skipped (not WGS84 UTM)" if utm_filter_requested else "Off"
+        )
 
         if df.empty:
             p = figure(
-                title=f"{fallback_name} INS vs USBL — no valid coordinate pairs",
+                title=f"{fallback_name} INS vs USBL — no valid data for {scope_text}{depth_notice} ({total_points:,} excluded)",
                 sizing_mode="stretch_both",
                 tools="pan,wheel_zoom,box_zoom,reset,save",
                 active_scroll="wheel_zoom",
@@ -3919,7 +3982,7 @@ class BlackBoxGraphics(object):
 
         plot_title = (
             f"{title}: ΔE vs ΔN | "
-            f"2D RMS={rms_2d:.3f} m, P95={p95_range:.3f} m"
+            f"2D RMS={rms_2d:.3f} m, P95={p95_range:.3f} m | {scope_text}"
         )
 
         p = figure(
@@ -4144,7 +4207,13 @@ class BlackBoxGraphics(object):
         ">
             <b>{rov_name} INS vs USBL Statistics</b><br><br>
             <b>Delta:</b> USBL − INS<br>
-            Points: {len(df):,}<br>
+            <b>Scope:</b> {scope_text}<br>
+            Records: {total_points:,}<br>
+            Excluded coordinates: {excluded_points:,}<br>
+            UTM bounds: {utm_text} ({utm_excluded:,} excluded)<br>
+            Excluded shallow: {depth_excluded:,}<br>
+            Invalid / missing depth: {depth_missing:,}<br>
+            Points: {len(df):,} (used)<br>
             Plotted: {len(plot_df):,}<br><br>
 
             Mean ΔE: {mean_de:.3f} m<br>
@@ -4190,3 +4259,5 @@ class BlackBoxGraphics(object):
 
 
 
+
+# SWL_BBOX_TIMESTAMP_FIX_v1

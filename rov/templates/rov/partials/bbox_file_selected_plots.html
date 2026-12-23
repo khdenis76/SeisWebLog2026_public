@@ -42,6 +42,14 @@
     ROV2 INS/USBL
   </button>
 </li>
+<!-- SWL_BBOX_INS_USBL_TIME_v1 -->
+<li class="nav-item">
+  <button class="qc-tab-btn" id="tab-rov-ins-usbl-time"
+          data-bs-toggle="tab" data-bs-target="#pane-rov-ins-usbl-time"
+          type="button" role="tab" aria-controls="pane-rov-ins-usbl-time">
+    INS/USBL vs Time
+  </button>
+</li>
   <li class="nav-item">
     <button class="qc-tab-btn qc-depths"
             data-bs-toggle="tab"
@@ -80,6 +88,29 @@
 
 </ul>
 
+<!-- SWL_BBOX_DEPTH_FILTER_v1 -->
+<form id="bbox-ins-depth-form" class="d-none border rounded p-2 mb-2" autocomplete="off">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="form-check mb-0">
+      <input type="checkbox" id="bbox-ins-depth-enabled" class="form-check-input" checked>
+      <label class="form-check-label" for="bbox-ins-depth-enabled">Submerged only</label>
+    </div>
+    <label class="small" for="bbox-ins-min-depth">Min depth (m)</label>
+    <input id="bbox-ins-min-depth" class="form-control form-control-sm" type="number" min="0.1" max="12000" step="any" value="20" required style="width:95px">
+    <label class="visually-hidden" for="bbox-ins-depth-convention">Depth convention</label>
+    <select id="bbox-ins-depth-convention" class="form-select form-select-sm" style="width:auto">
+      <option value="elevation" selected>Negative elevation</option>
+      <option value="positive_depth">Positive depth</option>
+    </select>
+    <div class="form-check mb-0">
+      <input type="checkbox" id="bbox-ins-utm" class="form-check-input" checked>
+      <label class="form-check-label" for="bbox-ins-utm">Reject invalid WGS84 UTM</label>
+    </div>
+    <button type="submit" class="btn btn-sm btn-primary">Apply</button>
+  </div>
+  <div id="bbox-ins-depth-status" class="small text-muted mt-1" aria-live="polite">Depth ≥ 20 m (negative elevation)</div>
+</form>
+
 <div class="tab-content border border-top-0 p-2 rounded-bottom" id="bboxPlotsTabsContent">
   <div class="tab-pane fade show active" id="pane-gnss" role="tabpanel" aria-labelledby="tab-gnss">
     <div id="gnss-qc-plot" style="height: 70vh" class="w-100 bbox-plot-slot text-muted p-2">Select file…</div>
@@ -89,6 +120,11 @@
     <div id="gnss-hdop-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: 70vh" >Open tab to load…</div>
   </div>
 
+  <div class="tab-pane fade" id="pane-rov-ins-usbl-time" role="tabpanel" aria-labelledby="tab-rov-ins-usbl-time">
+    <div id="rov-ins-usbl-time-plot" class="w-100 bbox-plot-slot text-muted p-2">
+      Open tab to load…
+    </div>
+  </div>
   <div class="tab-pane fade" id="pane-depths" role="tabpanel" aria-labelledby="tab-depths">
     <div id="rov-depth-qc-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: 70vh">Open tab to load…</div>
   </div>

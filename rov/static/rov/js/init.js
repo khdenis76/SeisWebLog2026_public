@@ -21,6 +21,7 @@ import {initDsrExportSmModal} from "./dsrExportSm.js";
 import {initDsrRovListAutoReload} from "./dsrExportRovs.js";
 import {initDailyProdDaySelect} from "./dailyProdDaySelect.js";
 import {initExportSpsModal} from "./initExportSpsModal.js";
+import {initTideModal} from "./initTideModal.js";
 // import {initDsrLineClick} from "./initDSRLineClick.js";
 import {initBatteryLifeMap,initBatteryLifeRestMap} from "./initBatteryLifeButton.js";
 import {initDSRHistogram} from "./initDSRHistogram.js";
@@ -70,6 +71,7 @@ export function initAllJSForRovUpload() {
   initDailySMDaySelect();
   initSMLineSelect();
   initExportSpsModal();
+  initTideModal();
   initDsrExportSmModal({ rovNames: window.DSR_ROV_NAMES || [] });
   initBBoxFileTable();
   initRecalcAllBBoxStats();

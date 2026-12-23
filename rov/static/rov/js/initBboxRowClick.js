@@ -10,6 +10,19 @@ export function initBboxPlotClick() {
   let currentController = null;
   let selectedFilePayload = null;
   let loadedPlots = new Set();
+  // SWL_BBOX_DEPTH_FILTER_v1
+  const loadTokens = new Map();
+  let renderId = 0;
+  // SWL_BBOX_INS_USBL_TIME_v1
+  const insKeys = new Set(["rov1_ins_usbl", "rov2_ins_usbl", "rov_ins_usbl_time"]);
+  const scopeForm = document.getElementById("bbox-ins-depth-form");
+  const enabled = document.getElementById("bbox-ins-depth-enabled");
+  const minDepth = document.getElementById("bbox-ins-min-depth");
+  const convention = document.getElementById("bbox-ins-depth-convention");
+  const utm = document.getElementById("bbox-ins-utm");
+  const status = document.getElementById("bbox-ins-depth-status");
+  let qcScope = {depth_filter_enabled:true, min_depth_m:20, depth_convention:"elevation", reject_invalid_utm:true};
+
 
   const plots = [
   {
@@ -35,6 +48,12 @@ export function initBboxPlotClick() {
     divId: "rov2-ins-usbl-plot",
     paneId: "pane-rov2-ins-usbl",
     label: "ROV2 INS/USBL",
+  },
+  {
+    key: "rov_ins_usbl_time",
+    divId: "rov-ins-usbl-time-plot",
+    paneId: "pane-rov-ins-usbl-time",
+    label: "INS/USBL vs Time",
   },
   {
     key: "hdop",
@@ -69,6 +88,45 @@ export function initBboxPlotClick() {
     return plots.find((p) => p.paneId === activePane.id) || plots[0];
   }
 
+  function syncScopeVisibility() {
+    scopeForm?.classList.toggle("d-none", !insKeys.has(getActivePlot().key));
+  }
+
+  function syncDepthInputs() {
+    if (minDepth && enabled) {
+      minDepth.disabled = !enabled.checked;
+      convention.disabled = !enabled.checked;
+    }
+  }
+  enabled?.addEventListener("change", syncDepthInputs);
+  syncDepthInputs();
+  syncScopeVisibility();
+
+  scopeForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!scopeForm.reportValidity()) return;
+    const next = {
+      depth_filter_enabled: enabled.checked,
+      min_depth_m: enabled.checked ? Number(minDepth.value) : null,
+      depth_convention: convention.value,
+      reject_invalid_utm: utm.checked,
+    };
+    if (next.depth_filter_enabled && (!Number.isFinite(next.min_depth_m) || next.min_depth_m <= 0)) return;
+    qcScope = next;
+    status.textContent = next.depth_filter_enabled
+      ? `Depth ≥ ${next.min_depth_m} m (${next.depth_convention === "elevation" ? "negative elevation" : "positive depth"})`
+      : "All depths";
+    for (const p of plots) {
+      if (!insKeys.has(p.key)) continue;
+      // Invalidate only the INS/USBL plots. Ignore stale asynchronous responses.
+      loadTokens.delete(p.key);
+      loadedPlots.delete(p.key);
+      const slot = document.getElementById(p.divId);
+      if (slot) slot.textContent = "Open tab to load the updated filter…";
+    }
+    if (insKeys.has(getActivePlot().key)) loadPlot(getActivePlot());
+  });
+
   function resetPlotSlots() {
     for (const p of plots) {
       const el = document.getElementById(p.divId);
@@ -102,6 +160,9 @@ export function initBboxPlotClick() {
     if (!el) return;
 
     loadedPlots.add(plot.key);
+    const token = {};
+    loadTokens.set(plot.key, token);
+    const isCurrent = () => loadTokens.get(plot.key) === token;
 
     el.innerHTML = `<div class="text-muted p-2">Loading ${plot.label}…</div>`;
 
@@ -115,11 +176,13 @@ export function initBboxPlotClick() {
         body: JSON.stringify({
           ...selectedFilePayload,
           plot_key: plot.key,
+          ...(insKeys.has(plot.key) ? qcScope : {}),
         }),
         signal: currentController?.signal,
       });
 
       const data = await resp.json();
+      if (!isCurrent()) return;
 
       if (!resp.ok || !data.ok) {
         loadedPlots.delete(plot.key);
@@ -144,9 +207,15 @@ export function initBboxPlotClick() {
       }
 
       el.innerHTML = "";
-      renderBokehInto(plot.divId, data.item);
+      // A unique render target protects against an older asynchronous Bokeh embed.
+      const host = document.createElement("div");
+      host.id = `bbox-plot-render-${++renderId}`;
+      host.style.height = plot.key === "rov_ins_usbl_time" ? "auto" : "100%";
+      host.style.width = "100%";
+      el.appendChild(host);
+      renderBokehInto(host.id, data.item);
     } catch (err) {
-      if (err?.name === "AbortError") return;
+      if (!isCurrent() || err?.name === "AbortError") return;
 
       loadedPlots.delete(plot.key);
       console.error(err);
@@ -178,6 +247,7 @@ export function initBboxPlotClick() {
     currentController = new AbortController();
 
     loadedPlots = new Set();
+    loadTokens.clear();
 
     selectedFilePayload = {
       file_id: fileId ? Number(fileId) : null,
@@ -191,6 +261,7 @@ export function initBboxPlotClick() {
 
   document.querySelectorAll('#bboxPlotsTabs button[data-bs-toggle="tab"]').forEach((btn) => {
     btn.addEventListener("shown.bs.tab", (e) => {
+      syncScopeVisibility();
       if (!selectedFilePayload) return;
 
       const targetPaneId = (e.target.dataset.bsTarget || "").replace("#", "");

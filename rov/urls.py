@@ -3,7 +3,10 @@ from django.urls import path
 from rov.eol.views import eol_generate_reports
 from .views import *
 from .views import rov_progress_map_item
+from .tide_views import rov_tide_prediction
+
 urlpatterns = [
+    path("tides/", rov_tide_prediction, name="rov_tide_prediction"),
     path("", rov_main_view, name="rov_main_view"),
     path("load/drs", rov_upload_dsr,name="rov_upload_dsr"),
     path("load/sm", rov_upload_survey_manager, name="rov_upload_survey_manager"),
