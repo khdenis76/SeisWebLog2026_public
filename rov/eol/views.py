@@ -250,7 +250,24 @@ def eol_generate_reports(request):
     if not lines:
         return JsonResponse({"error": "No lines selected"}, status=400)
 
-    sections = _clean_sections(payload.get("sections") or [])
+    # SWL_UNIFIED_EOL_V2: validate engine-specific selection and options.
+    engine = str(payload.get("pdf_engine") or "latex").lower().strip()
+    if engine not in {"reportlab", "latex", "html"}:
+        return JsonResponse({"error": "Unsupported PDF engine"}, status=400)
+    extra_options = {}
+    if engine in {"reportlab", "html"}:
+        try:
+            from rov.eol.unified_reportlab import clean_selection, parse_options
+            sections = clean_selection(payload.get("sections") or [])
+            extra_options = parse_options(payload)
+        except ModuleNotFoundError as exc:
+            if exc.name == "reportlab":
+                return JsonResponse({"error": "Install ReportLab in the SeisWebLog Python environment."}, status=500)
+            raise
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+    else:
+        sections = _clean_sections(payload.get("sections") or [])
     if not sections:
         return JsonResponse({"error": "No report sections selected"}, status=400)
 
@@ -267,22 +284,47 @@ def eol_generate_reports(request):
 
 
     options = _build_generator_options(project, payload)
-    generator = EOLReportGenerator(
-        db_path=project.db_path,
-        request_user=request.user,
-        options=options,
-    )
-
+    if engine in {"reportlab", "html"}:
+        options.update(extra_options)
+        options["sections"] = sections
+        options["report_sections"] = sections
+    # SWL_EOL_REPORTLAB_v1: lazy import keeps the original LaTeX option working.
+    engine = str(payload.get("pdf_engine") or "latex").lower().strip()
+    if engine not in {"reportlab", "latex", "html"}:
+        return JsonResponse({"error": "Unsupported PDF engine"}, status=400)
     output_mode = options["output_mode"]
 
     try:
+        # SWL_EOL_HTML_V3
+        generator_class = EOLReportGenerator
+        if engine == "html":
+            try:
+                from rov.eol.html_report import EOLHTMLReportGenerator
+            except ModuleNotFoundError as exc:
+                if exc.name in {"plotly", "narwhals"}:
+                    return JsonResponse({"error": "Install Plotly in the SeisWebLog Python environment."}, status=500)
+                raise
+            generator_class = EOLHTMLReportGenerator
+        elif engine == "reportlab":
+            try:
+                from rov.eol.unified_reportlab import EOLUnifiedReportGenerator
+            except ModuleNotFoundError as exc:
+                if exc.name == "reportlab":
+                    return JsonResponse({"error": "ReportLab not installed. Run python -m pip install reportlab in the SeisWebLog environment."}, status=500)
+                raise
+            generator_class = EOLUnifiedReportGenerator
+        generator = generator_class(
+            db_path=project.db_path,
+            request_user=request.user,
+            options=options,
+        )
         if len(lines) == 1 and output_mode == "single_pdf":
             pdf_path = generator.build_line_report(line=lines[0])
             return FileResponse(
                 open(pdf_path, "rb"),
                 as_attachment=True,
                 filename=Path(pdf_path).name,
-                content_type="application/pdf",
+                content_type="text/html; charset=utf-8" if engine == "html" else "application/pdf",
             )
 
         zip_path = generator.build_zip_for_lines(lines)

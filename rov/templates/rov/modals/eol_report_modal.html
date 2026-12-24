@@ -50,6 +50,17 @@
                       placeholder="Optional report comments"></textarea>
                   </div>
 
+                  <!-- SWL_EOL_REPORTLAB_v1 -->
+                  <div class="mb-3">
+                    <label for="eol-pdf-engine" class="form-label fw-semibold">Report format / engine</label>
+                    <select id="eol-pdf-engine" name="pdf_engine" class="form-select">
+                      <option value="reportlab" selected>ReportLab - Unified EOL (no MiKTeX)</option>
+                      <option value="html">Interactive HTML (offline)</option>
+                      <option value="latex">LaTeX (existing generator)</option>
+                    </select>
+                    <div class="form-text">The unified EOL includes PDF and self-contained HTML with interactive charts. <!-- SWL_EOL_HTML_V3 --></div>
+                  </div>
+
                   <div class="row g-3">
                     <div class="col-12 col-md-6">
                       <label class="form-label d-block">Output Mode</label>
@@ -70,7 +81,7 @@
                           id="eol-output-pdf"
                           value="single_pdf"
                           checked>
-                        <label class="btn btn-outline-primary" for="eol-output-pdf">Single PDF</label>
+                        <label class="btn btn-outline-primary" for="eol-output-pdf">Single file</label>
 
                         <input
                           type="radio"
@@ -82,7 +93,7 @@
                       </div>
                     </div>
 
-                    <div class="col-12 col-md-6">
+                    <div class="col-12 col-md-6" data-pdf-only>
                       <label class="form-label d-block">Page Size</label>
                       <div class="btn-group w-100" role="group" aria-label="Page size">
                         <input
@@ -121,7 +132,7 @@
                       </label>
                     </div>
 
-                    <div class="form-check form-switch">
+                    <div class="form-check form-switch" data-pdf-only>
                       <input
                         class="form-check-input"
                         type="checkbox"
@@ -134,7 +145,7 @@
                       </label>
                     </div>
 
-                    <div class="form-check form-switch">
+                    <div class="form-check form-switch" data-pdf-only>
                       <input
                         class="form-check-input"
                         type="checkbox"
@@ -143,13 +154,38 @@
                         name="auto_orientation"
                         checked>
                       <label class="form-check-label" for="eol-auto-orientation">
-                        Auto portrait / landscape
+                        Legacy LaTeX auto portrait / landscape
                       </label>
                     </div>
                   </div>
 
                   <hr class="my-4">
 
+                  <!-- SWL_UNIFIED_EOL_V2 -->
+                  <div data-unified-only>
+                    <h6 class="text-uppercase fw-bold mb-3">Unified report options</h6>
+                    <div data-pdf-only>
+                    <label for="eol-report-layout" class="form-label">Page orientation</label>
+                    <select class="form-select mb-3" name="report_layout" id="eol-report-layout">
+                      <option value="auto" selected>Auto (landscape + portrait node maps)</option>
+                      <option value="landscape">Landscape only</option>
+                      <option value="portrait">Portrait only (wide tables split)</option>
+                    </select>
+                    <label for="eol-table-rows" class="form-label">Maximum table rows per page</label>
+                    <input type="number" class="form-control mb-3" id="eol-table-rows" name="table_rows_per_page" min="10" max="40" value="30">
+                    </div>
+                    <label for="eol-radial-limit" class="form-label">Radial QC limit override (m)</label>
+                    <input type="number" class="form-control" id="eol-radial-limit" name="radial_limit_override" min="0.001" step="any" placeholder="Use project QC setting">
+                    <div class="form-text mb-3">Only for this report. Does not change project settings.</div>
+                    <label for="eol-fb-z" class="form-label">REC_DB vertical convention</label>
+                    <select name="fb_vertical_mode" id="eol-fb-z" class="form-select">
+                      <option value="omit" selected>Not verified - omit cross-source ΔZ</option>
+                      <option value="depth">REC_Z = positive depth</option>
+                      <option value="elevation">REC_Z = negative elevation</option>
+                    </select>
+                    <div class="form-text">Enable depth comparison only if DSR and REC_DB share the vertical datum.</div>
+                    <hr class="my-4">
+                  </div>
                   <h6 class="text-uppercase fw-bold mb-3">Paging</h6>
 
                   <div class="row g-3">
@@ -169,7 +205,7 @@
                   </div>
 
                   <div class="form-text mt-2">
-                    Front Page and Table of Contents are always included. Single Node Maps use a fixed 6 stations per page. BBox page count should be calculated from total line time divided by selected hours per page.
+                    Front page and contents are always included. HTML uses one interactive receiver line map with station selection and BlackBox time windows; PDF uses six node maps per page.
                   </div>
 
                   <hr class="my-4">
@@ -201,267 +237,49 @@
                     </div>
                   </div>
 
+                  <div class="d-flex flex-wrap gap-2 mb-3" data-unified-only>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="eol-preset-full">Full EOL</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="eol-preset-compact">Compact EOL</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="eol-preset-position">Position QC</button>
+                  </div>
                   <div class="eol-sections">
-
-                    <div class="form-check mb-2">
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        value="line_summary"
-                        id="eol-sec-line-summary"
-                        name="sections"
-                        checked>
-                      <label class="form-check-label fw-semibold" for="eol-sec-line-summary">
-                        1. Line Summary
-                      </label>
-                    </div>
-
-                    <div class="form-check mb-2">
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        value="project_map"
-                        id="eol-sec-project-map"
-                        name="sections"
-                        checked>
-                      <label class="form-check-label fw-semibold" for="eol-sec-project-map">
-                        2. Project Map
-                      </label>
-                    </div>
-
-                    <div class="form-check mb-3">
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        value="dsr_info_table"
-                        id="eol-sec-dsr-info"
-                        name="sections"
-                        checked>
-                      <label class="form-check-label fw-semibold" for="eol-sec-dsr-info">
-                        3. Info Table from DSR
-                      </label>
-                    </div>
-
-                    <div class="form-check mb-2">
-                      <input
-                        class="form-check-input eol-parent"
-                        type="checkbox"
-                        value="deployment"
-                        id="eol-sec-deployment"
-                        name="sections"
-                        checked
-                        data-children=".eol-child-deployment">
-                      <label class="form-check-label fw-semibold" for="eol-sec-deployment">
-                        4. Deployment
-                      </label>
-                    </div>
-
-                    <div class="ms-4 mb-3 d-flex flex-column gap-2">
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-deployment"
-                          type="checkbox"
-                          value="deployment_summary_statistic"
-                          id="eol-sec-deploy-summary"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-deploy-summary">
-                          4.1 Summary Statistic
-                        </label>
-                      </div>
-
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-deployment"
-                          type="checkbox"
-                          value="deployment_primary_secondary"
-                          id="eol-sec-deploy-ps"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-deploy-ps">
-                          4.2 Primary vs Secondary
-                        </label>
-                      </div>
-
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-deployment"
-                          type="checkbox"
-                          value="deployment_preplot"
-                          id="eol-sec-deploy-preplot"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-deploy-preplot">
-                          4.3 Primary and Secondary vs Preplot
-                        </label>
-                      </div>
-
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-deployment"
-                          type="checkbox"
-                          value="deployment_single_node_map"
-                          id="eol-sec-deploy-single-node-map"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-deploy-single-node-map">
-                          4.4 Single Node Maps (pages = stations / 6)
-                        </label>
-                      </div>
-
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-deployment"
-                          type="checkbox"
-                          value="deployment_water_depth"
-                          id="eol-sec-deploy-water"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-deploy-water">
-                          4.5 Water Depth QC
-                        </label>
-                      </div>
-                    </div>
-
-                    <div class="form-check mb-2">
-                      <input
-                        class="form-check-input eol-parent"
-                        type="checkbox"
-                        value="bbox_qc"
-                        id="eol-sec-bbox"
-                        name="sections"
-                        checked
-                        data-children=".eol-child-bbox">
-                      <label class="form-check-label fw-semibold" for="eol-sec-bbox">
-                        5. Black Box QC
-                      </label>
-                    </div>
-
-                    <div class="ms-4 mb-3 d-flex flex-column gap-2">
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-bbox"
-                          type="checkbox"
-                          value="bbox_qc_gnss"
-                          id="eol-sec-bbox-gnss"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-bbox-gnss">
-                          5.1 GNSS QC (pages = total line time / BBox hours per page)
-                        </label>
-                      </div>
-
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-bbox"
-                          type="checkbox"
-                          value="bbox_qc_motion"
-                          id="eol-sec-bbox-motion"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-bbox-motion">
-                          5.2 Motion QC (pages = total line time / BBox hours per page)
-                        </label>
-                      </div>
-
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-bbox"
-                          type="checkbox"
-                          value="deployment_vs_bbox"
-                          id="eol-sec-deploy-vs-bbox"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-deploy-vs-bbox">
-                          5.3 Deployment vs BBox
-                        </label>
-                      </div>
-                    </div>
-
-                    <div class="form-check mb-2">
-                      <input
-                        class="form-check-input eol-parent"
-                        type="checkbox"
-                        value="source"
-                        id="eol-sec-source"
-                        name="sections"
-                        checked
-                        data-children=".eol-child-source">
-                      <label class="form-check-label fw-semibold" for="eol-sec-source">
-                        6. Source
-                      </label>
-                    </div>
-
-                    <div class="ms-4 mb-3 d-flex flex-column gap-2">
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-source"
-                          type="checkbox"
-                          value="source_summary"
-                          id="eol-sec-source-summary"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-source-summary">
-                          6.1 Source Summary
-                        </label>
-                      </div>
-                    </div>
-
-                    <div class="form-check mb-2">
-                      <input
-                        class="form-check-input eol-parent"
-                        type="checkbox"
-                        value="recovery"
-                        id="eol-sec-recovery"
-                        name="sections"
-                        checked
-                        data-children=".eol-child-recovery">
-                      <label class="form-check-label fw-semibold" for="eol-sec-recovery">
-                        7. Recovery
-                      </label>
-                    </div>
-
-                    <div class="ms-4 mb-3 d-flex flex-column gap-2">
-                      <div class="form-check">
-                        <input
-                          class="form-check-input eol-child-recovery"
-                          type="checkbox"
-                          value="recovery_qc_package"
-                          id="eol-sec-recovery-package"
-                          name="sections"
-                          checked>
-                        <label class="form-check-label" for="eol-sec-recovery-package">
-                          7.1 Recovery QC package
-                        </label>
-                      </div>
-                    </div>
-
-                    <div class="form-check mb-2">
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        value="final_comparison"
-                        id="eol-sec-final-comparison"
-                        name="sections"
-                        checked>
-                      <label class="form-check-label fw-semibold" for="eol-sec-final-comparison">
-                        8. Final Comparison
-                      </label>
-                    </div>
-
-                    <div class="form-check">
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        value="comments"
-                        id="eol-sec-comments"
-                        name="sections"
-                        checked>
-                      <label class="form-check-label fw-semibold" for="eol-sec-comments">
-                        9. Comments
-                      </label>
-                    </div>
-
+<fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto px-2 fs-6 fw-semibold">Line overview</legend>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-line_summary" value="line_summary" checked><label class="form-check-label" for="eol-line_summary">1. Line Summary</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-executive_summary" value="executive_summary" checked><label class="form-check-label" for="eol-executive_summary">1.1 Executive Summary</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-qc_dashboard" value="qc_dashboard" checked><label class="form-check-label" for="eol-qc_dashboard">1.2 QC Dashboard</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-project_map" value="project_map" checked><label class="form-check-label" for="eol-project_map">2. Project Map</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-dsr_info_table" value="dsr_info_table" checked><label class="form-check-label" for="eol-dsr_info_table">3. DSR Information</label></div>
+</fieldset>
+<fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto px-2 fs-6 fw-semibold">Deployment</legend>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-deployment_summary_statistic" value="deployment_summary_statistic" checked><label class="form-check-label" for="eol-deployment_summary_statistic">4. Deployment Summary Statistics</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-deployment_primary_secondary" value="deployment_primary_secondary" checked><label class="form-check-label" for="eol-deployment_primary_secondary">5. Primary vs Secondary</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-deployment_preplot" value="deployment_preplot" checked><label class="form-check-label" for="eol-deployment_preplot">6. Deployment vs Preplot</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-deployment_single_node_map" value="deployment_single_node_map" checked><label class="form-check-label" for="eol-deployment_single_node_map">7. Node Maps (HTML: line map; PDF: 6 stations/page)</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-deployment_water_depth" value="deployment_water_depth" checked><label class="form-check-label" for="eol-deployment_water_depth">8. Deployment Water Depth</label></div>
+</fieldset>
+<fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto px-2 fs-6 fw-semibold">BlackBox</legend>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-bbox_qc_gnss" value="bbox_qc_gnss" checked><label class="form-check-label" for="eol-bbox_qc_gnss">9. GNSS QC</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-bbox_qc_motion" value="bbox_qc_motion" checked><label class="form-check-label" for="eol-bbox_qc_motion">10. Motion QC</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-deployment_vs_bbox" value="deployment_vs_bbox" checked><label class="form-check-label" for="eol-deployment_vs_bbox">11. Deployment vs BlackBox</label></div>
+</fieldset>
+<fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto px-2 fs-6 fw-semibold">Source and recovery</legend>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-source_summary" value="source_summary" checked><label class="form-check-label" for="eol-source_summary">12. Source Summary</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-recovery_qc_package" value="recovery_qc_package" checked><label class="form-check-label" for="eol-recovery_qc_package">13. Recovery QC Package</label></div>
+</fieldset>
+<fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto px-2 fs-6 fw-semibold">Final positioning comparisons</legend>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-final_comparison" value="final_comparison" checked><label class="form-check-label" for="eol-final_comparison">14. Final Comparison</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-position_table" value="position_table" checked><label class="form-check-label" for="eol-position_table">14.1 Node Position Comparison Table</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-xy_preplot" value="xy_preplot" checked><label class="form-check-label" for="eol-xy_preplot">14.2 XY offsets vs preplot</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-xy_cross" value="xy_cross" checked><label class="form-check-label" for="eol-xy_cross">14.3 Inter-coordinate XY offsets</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-station_offsets" value="station_offsets" checked><label class="form-check-label" for="eol-station_offsets">14.4 Station offsets and depth profile</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-il_xl_radial" value="il_xl_radial" checked><label class="form-check-label" for="eol-il_xl_radial">14.5 In-line, cross-line and radial</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-recdb_cross" value="recdb_cross" checked><label class="form-check-label" for="eol-recdb_cross">14.6 First Break vs deployment / recovery</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-cdf_boxplots" value="cdf_boxplots" checked><label class="form-check-label" for="eol-cdf_boxplots">14.7 CDF and boxplots</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-heatmaps" value="heatmaps" checked><label class="form-check-label" for="eol-heatmaps">14.8 Radial heatmaps and depth profile</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-directional" value="directional" checked><label class="form-check-label" for="eol-directional">14.9 Directional analysis</label></div>
+<div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-polar" value="polar" checked><label class="form-check-label" for="eol-polar">14.10 Polar offsets and statistics</label></div>
+<div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-comments" value="comments" checked><label class="form-check-label" for="eol-comments">15. Comments</label></div>
+</fieldset>
                   </div>
                 </div>
               </div>

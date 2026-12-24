@@ -383,6 +383,37 @@
 
                                 </select>
                             </div>
+                            <!-- SWL_SPS21_DEPTH_v1 -->
+                            <div class="col-12" id="sps21-point-depth-group">
+                                <!-- SWL_SPS21_INTEGER_DEPTH_v2 -->
+                                <label for="sps21-point-depth-mode" class="form-label fw-semibold">
+                                    SPS 2.1 Point Depth format
+                                </label>
+                                <select id="sps21-point-depth-mode" class="form-select mb-2"
+                                        name="sps_point_depth_mode" disabled>
+                                    <option value="standard" selected>Standard F4.1 — independent point depth</option>
+                                    <option value="integer_total">Automatic — decimal up to 99, integer above 99 (project-specific)</option>
+                                </select>
+                                <div id="sps21-point-depth-warning" class="alert alert-warning py-2 d-none" role="note">
+                                    Automatic mode writes the full water depth into columns 31–34,
+                                    with one decimal up to 99 and a rounded integer above 99.
+                                    This deviates from the SEG F4.1 definition; confirm support with the client.
+                                    Water depth in columns 41–46 always retains one decimal.
+                                </div>
+                                <div id="sps21-point-depth-value-group">
+                                <label for="sps21-point-depth" class="form-label fw-semibold">
+                                    SPS 2.1 Point Depth (selected Z units)
+                                </label>
+                                <input type="number" class="form-control" id="sps21-point-depth"
+                                       name="sps_point_depth" value="0.0" min="0" max="99.9" step="0.1"
+                                       disabled>
+                                <div class="form-text">
+                                    Default 0.0 for receivers referenced to the seabed.
+                                    Water depth is exported separately with one decimal place
+                                    (up to 9999.9). Standard point depth accepts 0–99.9 only.
+                                </div>
+                                </div>
+                            </div>
 
                         </div>
 

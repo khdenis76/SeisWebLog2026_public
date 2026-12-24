@@ -50,7 +50,33 @@ export function initExportSpsModal() {
     modalEl.addEventListener("show.bs.modal", updateTideUI);
     updateTideUI();
 
+    // SWL_SPS21_DEPTH_v1
+    const sps21Version = form.querySelector('[name="sps_ver"]');
+    const sps21PointDepth = document.getElementById("sps21-point-depth");
+    const sps21PointGroup = document.getElementById("sps21-point-depth-group");
+    // SWL_SPS21_INTEGER_DEPTH_v2
+    const sps21Mode = document.getElementById("sps21-point-depth-mode");
+    const sps21ValueGroup = document.getElementById("sps21-point-depth-value-group");
+    const sps21Warning = document.getElementById("sps21-point-depth-warning");
+    function syncSps21Depth() {
+        const enabled = sps21Version?.value === "2";
+        const integer = enabled && sps21Mode?.value === "integer_total";
+        if (sps21Mode) sps21Mode.disabled = !enabled;
+        if (sps21PointDepth) {
+            sps21PointDepth.disabled = !enabled || integer;
+            sps21PointDepth.required = !!enabled && !integer;
+        }
+        sps21PointGroup?.classList.toggle("d-none", !enabled);
+        sps21ValueGroup?.classList.toggle("d-none", integer);
+        sps21Warning?.classList.toggle("d-none", !integer);
+    }
+    sps21Mode?.addEventListener("change", syncSps21Depth);
+    sps21Version?.addEventListener("change", syncSps21Depth);
+    modalEl.addEventListener("show.bs.modal", syncSps21Depth);
+    syncSps21Depth();
+
     exportBtn.addEventListener("click", async () => {
+        if (sps21PointDepth && !sps21PointDepth.disabled && !sps21PointDepth.reportValidity()) return;
         if (tideScope && tideScope.value !== "none" && !tideConfirm?.checked) {
             tideConfirm?.reportValidity();
             return;

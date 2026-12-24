@@ -1,4 +1,5 @@
 from django.urls import path
+from .relocate_views import project_relocate_view  # SWL_PROJECT_RELOCATION_V1
 from .views_version import version_status
 from .views import (
     dashboard_view,
@@ -15,6 +16,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path("projects/<int:pk>/relocate/", project_relocate_view, name="project_relocate"),
     path("", dashboard_view, name="dashboard"),
     path("projects/", project_list_view, name="projects"),
     path("projects/new/", project_create_view, name="project_create"),

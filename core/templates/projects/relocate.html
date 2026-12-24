@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Relocate project{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 900px;">
+    <a class="btn btn-sm btn-outline-secondary mb-3" href="{% url 'projects' %}">
+        <i class="fa-solid fa-arrow-left me-1"></i> Your projects
+    </a>
+    <div class="card shadow-sm rounded-4">
+        <div class="card-body p-4">
+            <h2 class="h5 mb-3"><i class="fa-solid fa-link me-2"></i>Relocate project – {{ project.name }}</h2>
+            <div class="mb-3 p-3 border rounded">
+                <div class="d-flex gap-2 align-items-center flex-wrap">
+                    <span class="fw-semibold">Current database location</span>
+                    {% if old_available %}
+                    <span class="badge text-bg-success">File found</span>
+                    {% else %}
+                    <span class="badge text-bg-warning">Database not found or empty</span>
+                    {% endif %}
+                </div>
+                <div class="small text-body-secondary text-break mt-2">{{ old_db_path }}</div>
+            </div>
+            {% if error %}
+            <div class="alert alert-danger" role="alert">{{ error }}</div>
+            {% endif %}
+            <form method="post" class="mb-3">
+                {% csrf_token %}
+                <label for="newLocation" class="form-label fw-semibold">New project location</label>
+                <div class="input-group">
+                    <input id="newLocation" name="location" type="text" required
+                           class="form-control" value="{{ location }}"
+                           placeholder="D:\Projects\Mopane" autocomplete="off" spellcheck="false">
+                    <button class="btn btn-outline-primary" name="action" value="check" type="submit">
+                        <i class="fa-solid fa-magnifying-glass me-1"></i> Check location
+                    </button>
+                </div>
+                <div class="form-text">Paste the full project folder, its data folder, or the path to data\project.sqlite3 from Windows Explorer on the SeisWebLog server.</div>
+            </form>
+            {% if candidate %}
+            <div class="border border-success rounded p-3 mb-3">
+                <h3 class="h6 text-success"><i class="fa-solid fa-circle-check me-1"></i> SeisWebLog database found</h3>
+                <dl class="row small mb-2">
+                    <dt class="col-sm-4">Database</dt><dd class="col-sm-8 text-break">{{ candidate.db_path }}</dd>
+                    <dt class="col-sm-4">Project name in database</dt><dd class="col-sm-8">{{ candidate.name|default:"—" }}</dd>
+                    <dt class="col-sm-4">Client</dt><dd class="col-sm-8">{{ candidate.client|default:"—" }}</dd>
+                    <dt class="col-sm-4">Client project ID</dt><dd class="col-sm-8">{{ candidate.project_client_id|default:"—" }}</dd>
+                    <dt class="col-sm-4">Contractor project ID</dt><dd class="col-sm-8">{{ candidate.project_contractor_id|default:"—" }}</dd>
+                    <dt class="col-sm-4">EPSG</dt><dd class="col-sm-8">{{ candidate.epsg|default:"—" }}</dd>
+                    <dt class="col-sm-4">Database size</dt><dd class="col-sm-8">{{ candidate.size|filesizeformat }}</dd>
+                </dl>
+                {% if candidate.name != project.name %}
+                <div class="alert alert-warning py-2 small">The name stored in this database differs from the project card name. This can be normal, but check that it is the intended project.</div>
+                {% endif %}
+                {% if old_available %}
+                <div class="alert alert-warning py-2 small">The original database file still exists. Reconnecting will switch all project users to the new location; the old file will not be deleted.</div>
+                {% endif %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="confirm">
+                    <input type="hidden" name="token" value="{{ token }}">
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="confirm_database" value="yes" id="confirmDb" required>
+                        <label class="form-check-label" for="confirmDb">I confirm this is the correct database for {{ project.name }}.</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-link me-1"></i> Reconnect project</button>
+                    <a href="{% url 'projects' %}" class="btn btn-outline-secondary">Cancel</a>
+                </form>
+            </div>
+            {% endif %}
+            <p class="small text-body-secondary mb-0">
+                Reconnection changes only the saved project path. The project name, ID, members and active-project selection stay unchanged. Existing database contents are not imported, overwritten or deleted. Any separately configured absolute paths may still need updating.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

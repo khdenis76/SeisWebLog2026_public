@@ -31,7 +31,7 @@ function normalizeKey(s) {
 function ensureSelectedOption(selectEl, value) {
   if (!selectEl) return;
 
-  const v = normalizeKey(value);
+  const v = String(value ?? "");
 
   if (!selectEl.querySelector('option[value=""]')) {
     const opt0 = document.createElement("option");
@@ -46,7 +46,7 @@ function ensureSelectedOption(selectEl, value) {
   }
 
   const has = Array.from(selectEl.options).some(
-    (o) => normalizeKey(o.value) === v
+    (o) => o.value === v
   );
 
   if (!has) {
@@ -57,33 +57,21 @@ function ensureSelectedOption(selectEl, value) {
   }
 
   const found = Array.from(selectEl.options).find(
-    (o) => normalizeKey(o.value) === v
+    (o) => o.value === v
   );
   selectEl.value = found ? found.value : v;
 }
 
 function applyMappingToSelectors(mapping = null) {
   const map = mapping || window.__bboxCurrentMapping || {};
-  const norm = (s) => normalizeKey(s).toLowerCase();
-
+  const fields = new Map(Object.entries(map).map(([k, v]) => [k.toLowerCase(), v]));
   document.querySelectorAll(".bbox-config-selector").forEach((sel) => {
     const field = sel.dataset.fieldname;
     if (!field) return;
-
-    const wantedRaw = map[field];
-    if (wantedRaw == null) return;
-
-    const wanted = norm(wantedRaw);
-
-    const found = Array.from(sel.options).find(
-      (o) => norm(o.value) === wanted
-    );
-
-    if (found) {
-      sel.value = found.value;
-    } else {
-      ensureSelectedOption(sel, wantedRaw);
-    }
+    // Clear unmapped fields so switching configurations cannot retain old assignments.
+    const key = field.toLowerCase();
+    if (fields.has(key)) ensureSelectedOption(sel, fields.get(key) ?? "");
+    else if (mapping !== null) ensureSelectedOption(sel, "");
   });
 }
 
@@ -150,6 +138,8 @@ export function initBBoxConfigDatalist() {
   const nameInput = document.getElementById("layer-name");
   const datalist = document.getElementById("bbox-config-names");
   if (!nameInput || !datalist) return;
+  if (nameInput.dataset.bboxJsonBound === "1") return;
+  nameInput.dataset.bboxJsonBound = "1";
 
   const listUrl = nameInput.dataset.configsUrl;
   const detailTpl = nameInput.dataset.configDetailUrlTemplate;
@@ -219,12 +209,25 @@ export function initBBoxConfigDatalist() {
 
     configsCache = Array.isArray(data.configs) ? data.configs : [];
 
-    datalist.innerHTML = configsCache
-      .map((c) => {
-        const label = c.is_default ? `${c.name} (default)` : c.name;
-        return `<option value="${c.name}">${label}</option>`;
-      })
-      .join("");
+    datalist.replaceChildren(...configsCache.map((c) => {
+      const opt = document.createElement("option");
+      opt.value = c.name;
+      opt.textContent = c.is_default ? `${c.name} (default)` : c.name;
+      return opt;
+    }));
+    const uploadSelect = document.getElementById("bblog-config-select");
+    if (uploadSelect) {
+      const previous = uploadSelect.value;
+      uploadSelect.replaceChildren(...configsCache.map((c) => {
+        const opt = document.createElement("option");
+        opt.value = String(c.id);
+        opt.textContent = c.is_default ? `⭐ ${c.name}` : c.name;
+        return opt;
+      }));
+      const chosen = configsCache.find(c => String(c.id) === previous)
+        || configsCache.find(c => c.is_default) || configsCache[0];
+      if (chosen) uploadSelect.value = String(chosen.id);
+    }
   }
 
   async function fetchDetailById(id) {
@@ -332,131 +335,62 @@ export function initBBoxConfigDatalist() {
     }
 
     const fnDate = new Date().toISOString().slice(0, 10);
-    downloadJson(`BBox_Configs_${fnDate}.json`, data);
+    if (!Array.isArray(data.BBox_Configs_List) || !Array.isArray(data.BBox_Config)) {
+      throw new Error("Server did not return configuration data. Apply the BlackBox JSON server fix.");
+    }
+    downloadJson(`BBox_Configs_${fnDate}.json`, {
+      BBox_Configs_List: data.BBox_Configs_List,
+      BBox_Config: data.BBox_Config,
+    });
     setAlert(msgWrap, msgEl, "success", "Exported all configs to JSON.");
   }
 
-  async function upsertOneConfigToDb(cfg, mapping) {
-    if (!importUrl) {
-      return { ok: false, error: "Import URL is not configured." };
-    }
-
-    const payload = {
-      config: {
-        name: normalizeKey(cfg?.name) || "Imported",
-        vessel_name: normalizeKey(cfg?.vessel_name || cfg?.Vessel_name || ""),
-        rov1_name: normalizeKey(cfg?.rov1_name || ""),
-        rov2_name: normalizeKey(cfg?.rov2_name || ""),
-        gnss1_name: normalizeKey(cfg?.gnss1_name || ""),
-        gnss2_name: normalizeKey(cfg?.gnss2_name || ""),
-        mru1_name: normalizeKey(cfg?.mru1_name || ""),
-        mru2_name: normalizeKey(cfg?.mru2_name || ""),
-        mru3_name: normalizeKey(cfg?.mru3_name || ""),
-        depth1_name: normalizeKey(cfg?.depth1_name || cfg?.Depth1_name || ""),
-        depth2_name: normalizeKey(cfg?.depth2_name || cfg?.Depth2_name || ""),
-        is_default: !!cfg?.is_default,
-      },
-      mapping: mapping || {},
-    };
-
-    const res = await fetch(importUrl, {
-      method: "POST",
-      headers: {
-        "X-CSRFToken": getCSRFToken(),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok || !data.ok) {
-      return {
-        ok: false,
-        error: data.error || `Import failed (${res.status})`,
-      };
-    }
-
-    return { ok: true, config_id: data.config_id };
-  }
-
   async function importJsonFile(file) {
-  clearAlert(msgWrap);
-  if (!file) return;
-
-  let obj;
-  try {
-    obj = JSON.parse(await file.text());
-  } catch {
-    setAlert(msgWrap, msgEl, "danger", "Invalid JSON file.");
-    return;
-  }
-
-  // -----------------------------------------
-  // case 1: full exported DB JSON
-  // -----------------------------------------
-  if (
-    obj &&
-    Array.isArray(obj.BBox_Configs_List) &&
-    Array.isArray(obj.BBox_Config)
-  ) {
+    clearAlert(msgWrap);
+    if (!file) return;
+    if (!importUrl) throw new Error("Import URL is not configured.");
+    let obj;
+    try {
+      obj = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+    } catch {
+      throw new Error("Invalid JSON file.");
+    }
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+      throw new Error("Expected a BlackBox configuration JSON object.");
+    }
+    // Send original data so names and mappings remain unmodified and validation is server-side.
+    const full = Array.isArray(obj.BBox_Configs_List) && Array.isArray(obj.BBox_Config);
+    if (!full && !(obj.config || obj.Config)) {
+      throw new Error("No configuration data found. Old export files containing only counts cannot be imported. Use bbox_configs.json from the project export folder.");
+    }
     const res = await fetch(importUrl, {
       method: "POST",
-      headers: {
-        "X-CSRFToken": getCSRFToken(),
-        "Content-Type": "application/json",
-      },
+      headers: {"X-CSRFToken": getCSRFToken(), "Content-Type": "application/json"},
       body: JSON.stringify(obj),
     });
-
     const data = await res.json().catch(() => ({}));
-
     if (!res.ok || !data.ok) {
-      setAlert(
-        msgWrap,
-        msgEl,
-        "danger",
-        data.error || `Import failed (${res.status})`
-      );
-      return;
+      throw new Error(data.error || `Import failed (${res.status})`);
     }
-
     await loadConfigs();
-    clearForm();
-
-    setAlert(
-      msgWrap,
-      msgEl,
-      "success",
-      `Imported ${data.imported_parents || 0} configs and ${data.imported_children || 0} fields.`
-    );
-    return;
+    const id = data.config_id ?? data.imported_config_ids?.[0];
+    if (id != null) {
+      const detail = await fetchDetailById(id);
+      currentConfigId = id;
+      applyConfigToUI(detail.config, detail.mapping);
+      setDeleteState();
+    } else {
+      clearForm();
+    }
+    setAlert(msgWrap, msgEl, "success", full
+      ? `Imported ${data.imported_parents || 0} configs and ${data.imported_children || 0} fields. Select any imported configuration in Config Name.`
+      : "Imported config from JSON.");
   }
 
-  // -----------------------------------------
-  // case 2: single config JSON
-  // -----------------------------------------
-  const cfg = obj?.config || obj?.Config || {};
-  const mapping = obj?.mapping || obj?.Mapping || cfg?.mapping || {};
-
-  applyConfigToUI(cfg, mapping);
-
-  const r = await upsertOneConfigToDb(cfg, mapping);
-  if (!r.ok) {
-    setAlert(msgWrap, msgEl, "warning", r.error || "Imported to UI only.");
-    return;
-  }
-
-  await loadConfigs();
-
-  const nm = (cfg?.name || nameInput.value || "").toLowerCase();
-  const found = configsCache.find((c) => (c.name || "").toLowerCase() === nm);
-
-  currentConfigId = found ? found.id : null;
-  setDeleteState();
-
-  setAlert(msgWrap, msgEl, "success", "Imported config from JSON.");
-}
+  const modal = document.getElementById("bbox-config-modal");
+  modal?.addEventListener("show.bs.modal", () => {
+    loadConfigs().catch(e => setAlert(msgWrap, msgEl, "danger", e.message));
+  });
 
   nameInput.addEventListener("change", () => {
     loadAndApplyConfigByName(nameInput.value).catch((e) => {
@@ -521,3 +455,4 @@ export function initBBoxConfigDatalist() {
       setDeleteState();
     });
 }
+// SWL_BBOX_JSON_FIX_v1

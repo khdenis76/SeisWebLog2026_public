@@ -3555,6 +3555,8 @@ WHERE Area IS NOT NULL
             xy_unit="m",
             z_unit="m",
             coord_unit=None,
+            sps_point_depth=0.0,
+            sps_point_depth_mode="standard",
             timestamp_source="deployment",
             sps_start_year=None,
             tide_scope="none",
@@ -3582,6 +3584,22 @@ WHERE Area IS NOT NULL
 
         if tide_scope != "none" and not tide_confirm:
             return {"ok": False, "message": "Confirm that the selected depths are water-surface referenced, not already MSL-corrected.", "files": [], "errors": {}}
+
+        # SWL_SPS21_DEPTH_v1
+        from .sps21_records import receiver_record, point_depth_field
+        version = str(sps_format).strip()
+        is_v21 = version in ("2", "2.1", "21")
+        if not is_v21 and version not in ("1", "1.0"):
+            return {"ok": False, "message": "Unsupported SPS version.", "files": [], "errors": {}}
+        # SWL_SPS21_INTEGER_DEPTH_v2
+        if is_v21:
+            if sps_point_depth_mode not in ("standard", "integer_total"):
+                return {"ok": False, "message": "Unknown point depth mode.", "files": [], "errors": {}}
+            if sps_point_depth_mode == "standard":
+                try:
+                    point_depth_field(sps_point_depth)
+                except ValueError as exc:
+                    return {"ok": False, "message": str(exc), "files": [], "errors": {}}
 
         if not selected_lines:
             return {"ok": False, "message": "No lines selected.", "files": [], "errors": {}}
@@ -3870,7 +3888,10 @@ WHERE Area IS NOT NULL
             except (TideError, SPSTimestampError, sqlite3.Error, OSError) as exc:
                 return {"ok": False, "message": str(exc), "files": [], "errors": {}}
 
-        df["Z"] = (pd.to_numeric(df["Z"], errors="coerce") * z_factor).fillna(0).abs().round(1)
+        if is_v21:
+            df["Z"] = (pd.to_numeric(df["Z"], errors="coerce") * z_factor).abs()
+        else:
+            df["Z"] = (pd.to_numeric(df["Z"], errors="coerce") * z_factor).fillna(0).abs().round(1)
 
         def format_z(val):
             if pd.isna(val):
@@ -3880,7 +3901,8 @@ WHERE Area IS NOT NULL
                 return str(int(round(val))).rjust(4)
             return f"{val:4.1f}"
 
-        df["Zfmt"] = df["Z"].apply(format_z)
+        if not is_v21:
+            df["Zfmt"] = df["Z"].apply(format_z)
 
         def record_line_name(line):
             return f"{line}{seq}" if (use_line_seq and seq) else str(line)
@@ -3915,6 +3937,25 @@ WHERE Area IS NOT NULL
 
             return buf
 
+        def build_lines_v21(part, line_name_for_record):
+            buf = []
+            for r in part.sort_values(["Station", "DEPLOY"]).itertuples():
+                try:
+                    buf.append(receiver_record(
+                        line=line_name_for_record, station=r.Station,
+                        index=r.DEPLOY, point_code=r.PointCode,
+                        point_depth=sps_point_depth, water_depth=r.Z,
+                        point_depth_mode=sps_point_depth_mode,
+                        easting=r.X, northing=r.Y, elevation=r.Elevation,
+                        datum=r.Datum, jday=r.JDay, hour=r.Hour,
+                        minute=r.Minute, second=r.Second,
+                    ) + "\n")
+                except ValueError as exc:
+                    raise ValueError(
+                        f"SPS 2.1 line {line_name_for_record}, station {r.Station}: {exc}"
+                    ) from None
+            return buf
+
         def write_file(path, blocks):
             with open(path, "w", encoding="utf-8") as out:
                 if header_lines and export_header:
@@ -3927,6 +3968,12 @@ WHERE Area IS NOT NULL
 
         try:
             selected_lines_int = [int(x) for x in selected_lines]
+            v21_blocks = {}
+            if is_v21:
+                for line in selected_lines_int:
+                    part = df[df["Line"] == line]
+                    if not part.empty:
+                        v21_blocks[line] = build_lines_v21(part, record_line_name(line))
 
             if int(how_exp) == 1:
                 for line in selected_lines_int:
@@ -3940,7 +3987,7 @@ WHERE Area IS NOT NULL
                     fname = f"{line_code}{fname_line}.R01" if use_line_code else f"{fname_line}.R01"
                     fpath = export_dir / fname
 
-                    write_file(fpath, [build_lines_v1(part, rec_name)])
+                    write_file(fpath, [(v21_blocks[line] if is_v21 else build_lines_v1(part, rec_name))])
                     created_files.append(str(fpath))
 
             else:
@@ -3967,7 +4014,7 @@ WHERE Area IS NOT NULL
                         continue
 
                     rec_name = record_line_name(line)
-                    blocks.append(build_lines_v1(part, rec_name))
+                    blocks.append((v21_blocks[line] if is_v21 else build_lines_v1(part, rec_name)))
 
                 write_file(fpath, blocks)
                 created_files.append(str(fpath))
@@ -4068,12 +4115,13 @@ WHERE Area IS NOT NULL
                 "file": str(out_file),
                 "configs_count": len(cfg_list),
                 "fields_count": len(cfg_fields),
+                **payload,
             }
 
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
-    def import_all_bbox_configs(self, dir: str) -> dict:
+    def import_all_bbox_configs(self, dir: str, *, payload=None) -> dict:
         """
         Import configs from <dir>/bbox_configs.json
 
@@ -4088,14 +4136,50 @@ WHERE Area IS NOT NULL
             self.ensure_bbox_config_schema()
 
             in_file = Path(dir) / "bbox_configs.json"
-            if not in_file.exists():
-                return {"ok": False, "error": f"File not found: {in_file}"}
+            # Read uploaded data directly rather than overwriting the project's export.
+            if payload is None:
+                if not in_file.exists():
+                    return {"ok": False, "error": f"File not found: {in_file}"}
+                with open(in_file, "r", encoding="utf-8-sig") as f:
+                    payload = json.load(f)
 
-            with open(in_file, "r", encoding="utf-8") as f:
-                payload = json.load(f)
-
-            cfg_list = payload.get("BBox_Configs_List", [])
-            cfg_fields = payload.get("BBox_Config", [])
+            if not isinstance(payload, dict):
+                raise ValueError("Expected a JSON configuration object")
+            cfg_list = payload.get("BBox_Configs_List")
+            cfg_fields = payload.get("BBox_Config")
+            if not isinstance(cfg_list, list) or not isinstance(cfg_fields, list):
+                raise ValueError("Missing BBox_Configs_List / BBox_Config arrays. The file may contain only export status information.")
+            if not cfg_list:
+                raise ValueError("No configurations in JSON")
+            # Reject malformed snapshots atomically rather than importing incomplete configurations.
+            source_ids = set()
+            fields_seen = set()
+            for row in cfg_list:
+                if not isinstance(row, dict):
+                    raise ValueError("Invalid configuration row")
+                row_ci = {str(k).lower(): v for k, v in row.items()}
+                old_id = int(row_ci["id"])
+                if old_id <= 0 or old_id in source_ids:
+                    raise ValueError(f"Invalid or duplicate configuration ID: {old_id}")
+                if not isinstance(row_ci.get("name"), str) or not row_ci["name"].strip():
+                    raise ValueError("Configuration name is required")
+                source_ids.add(old_id)
+            for row in cfg_fields:
+                if not isinstance(row, dict):
+                    raise ValueError("Invalid mapping row")
+                row_ci = {str(k).lower(): v for k, v in row.items()}
+                fk = int(row_ci["config_fk"])
+                field = row_ci.get("fieldname")
+                if fk not in source_ids:
+                    raise ValueError(f"Mapping references missing configuration ID: {fk}")
+                if not isinstance(field, str) or not field.strip():
+                    raise ValueError("Mapping field name is required")
+                key = (fk, field)
+                if key in fields_seen:
+                    raise ValueError(f"Duplicate mapping: {field} in configuration {fk}")
+                fields_seen.add(key)
+            if source_ids - {fk for fk, field in fields_seen}:
+                raise ValueError("One or more configurations have no field mappings")
 
             print("IMPORT START")
             print(" parents in json :", len(cfg_list))
@@ -4177,7 +4261,7 @@ WHERE Area IS NOT NULL
                             skipped_parents_invalid += 1
                             continue
 
-                        old_id = row.get("ID", row.get("id"))
+                        old_id = {str(k).lower(): v for k, v in row.items()}.get("id")
                         if old_id is None:
                             skipped_parents_invalid += 1
                             continue
@@ -4238,7 +4322,7 @@ WHERE Area IS NOT NULL
                             skipped_children += 1
                             continue
 
-                        old_fk = row.get("CONFIG_FK", row.get("config_fk"))
+                        old_fk = {str(k).lower(): v for k, v in row.items()}.get("config_fk")
                         if old_fk is None:
                             skipped_children += 1
                             continue
@@ -4268,6 +4352,8 @@ WHERE Area IS NOT NULL
                         cur.execute(sql, vals)
                         imported_children += 1
 
+                    if not cur.execute("SELECT 1 FROM BBox_Configs_List WHERE IsDefault=1 LIMIT 1").fetchone():
+                        cur.execute("UPDATE BBox_Configs_List SET IsDefault=1 WHERE ID=?", (next(iter(fk_map.values())),))
                     conn.commit()
 
                     print(" children imported:", imported_children)
@@ -4277,6 +4363,7 @@ WHERE Area IS NOT NULL
                         "ok": True,
                         "file": str(in_file),
                         "imported_parents": imported_parents,
+                        "imported_config_ids": list(fk_map.values()),
                         "renamed_parents": renamed_parents,
                         "reused_parent_ids": reused_parent_ids,
                         "new_parent_ids": new_parent_ids,
@@ -5644,3 +5731,5 @@ WHERE Area IS NOT NULL
 
 
 # SWL_BBOX_TIMESTAMP_FIX_v1
+
+# SWL_BBOX_JSON_FIX_v1

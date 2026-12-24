@@ -16,6 +16,8 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import csrf_protect
 
 from .models import Project, ProjectMember, UserSettings
+from django.contrib import messages
+from .project_location import database_present, can_relocate  # SWL_PROJECT_RELOCATION_V1
 from .projectdb import (
     ProjectDB,
     MainSettings,
@@ -35,12 +37,15 @@ def dashboard_view(request):
         return redirect("projects")
 
     project = settings.active_project
-    pdb=ProjectDB(project.db_path)
     if not project.can_view(request.user):
         settings.active_project = None
         settings.save()
         return redirect("projects")
 
+    if getattr(project, "is_deleted", False) or not database_present(project):
+        messages.warning(request, "Active project database unavailable. Use Relocate on the Projects page.")
+        return redirect("projects")
+    pdb = ProjectDB(project.db_path)
     return render(request, "dashboard.html", {"project": project,"color_scheme":pdb.get_main().color_scheme})
 
 
@@ -139,6 +144,10 @@ def project_list_view(request):
     ).distinct().order_by("name")
 
     settings, _ = UserSettings.objects.get_or_create(user=request.user)
+    projects = list(projects)
+    for project in projects:
+        project.location_available = database_present(project)
+        project.can_relocate_location = can_relocate(project, request.user)
 
     return render(
         request,
@@ -244,6 +253,10 @@ def project_set_active_view(request, pk):
 
     if not project.can_view(request.user):
         raise PermissionDenied
+
+    if getattr(project, "is_deleted", False) or not database_present(project):
+        messages.warning(request, "Project database unavailable. Relocate it before making it active.")
+        return redirect("projects")
 
     settings, _ = UserSettings.objects.get_or_create(user=request.user)
     settings.active_project = project

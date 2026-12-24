@@ -1955,6 +1955,10 @@ def export_dsr_to_sps(request):
             export_header=export_header,
             pcode=pcode,
             sps_format=sps_ver,
+            # SWL_SPS21_DEPTH_v1
+            sps_point_depth=request.POST.get("sps_point_depth", "0.0"),
+            # SWL_SPS21_INTEGER_DEPTH_v2
+            sps_point_depth_mode=request.POST.get("sps_point_depth_mode", "standard"),
             kind=rov_export,
             use_seq=use_seq,
             use_line_seq=use_line_seq,
@@ -1976,7 +1980,9 @@ def export_dsr_to_sps(request):
 
         return JsonResponse({
             "ok": True,
-            "message": result.get("message", "SPS export completed."),
+            "message": (result.get("message", "SPS export completed.") +
+                        (" Project-specific automatic Point Depth used (decimal to 99; integer above 99)."
+                         if sps_ver == "2" and request.POST.get("sps_point_depth_mode") == "integer_total" else "")),
             "files": result.get("files", []),
             "tide": result.get("tide", {}),
             "meta": {
@@ -2602,7 +2608,7 @@ def bbox_config_delete(request, config_id: int):
 @csrf_protect
 def bbox_config_import_json(request):
     try:
-        payload = json.loads(request.body.decode("utf-8"))
+        payload = json.loads(request.body.decode("utf-8-sig"))
     except Exception:
         return JsonResponse({"ok": False, "error": "Invalid JSON body"}, status=400)
 
@@ -2616,24 +2622,26 @@ def bbox_config_import_json(request):
     dsr = DSRDB(project.db_path)
 
     try:
-        if isinstance(payload, dict) and "BBox_Configs_List" in payload and "BBox_Config" in payload:
-            export_dir = Path(project.export_dir)
-            export_dir.mkdir(parents=True, exist_ok=True)
-            json_file = export_dir / "bbox_configs.json"
+        if not isinstance(payload, dict):
+            return JsonResponse({"ok": False, "error": "Expected a JSON object"}, status=400)
+        if "BBox_Configs_List" in payload or "BBox_Config" in payload:
+            result = dsr.import_all_bbox_configs(str(project.export_dir), payload=payload)
+            return JsonResponse(result, status=200 if result.get("ok") else 400)
 
-            with open(json_file, "w", encoding="utf-8") as f:
-                json.dump(payload, f, indent=2, ensure_ascii=False)
-
-            result = dsr.import_all_bbox_configs(str(export_dir))
-            status = 200 if result.get("ok") else 400
-            return JsonResponse(result, status=status)
-
-        cfg = payload.get("config") or {}
-        mapping = payload.get("mapping") or {}
-
+        cfg = payload.get("config") or payload.get("Config")
+        mapping = payload.get("mapping") or payload.get("Mapping")
+        if not isinstance(cfg, dict):
+            return JsonResponse({"ok": False, "error": "No configuration data found. If this file came from the old Export JSON button, recover the real bbox_configs.json from the project export folder."}, status=400)
+        cfg = {str(k).lower(): v for k, v in cfg.items()}
+        if mapping is None:
+            mapping = cfg.get("mapping")
         name = (cfg.get("name") or "").strip()
         if not name:
             return JsonResponse({"ok": False, "error": "Config name is required"}, status=400)
+        if not isinstance(mapping, dict) or not any(isinstance(v, str) and v.strip() for v in mapping.values()):
+            return JsonResponse({"ok": False, "error": "No active field mappings in JSON"}, status=400)
+        if any(not isinstance(k, str) or not k.strip() or (v is not None and not isinstance(v, str)) for k, v in mapping.items()):
+            return JsonResponse({"ok": False, "error": "Invalid field mapping"}, status=400)
 
         cfg_id = dsr.save_bbox_config(
             name=name,
@@ -2648,7 +2656,7 @@ def bbox_config_import_json(request):
             depth1_name=(cfg.get("depth1_name") or cfg.get("Depth1_name") or "").strip(),
             depth2_name=(cfg.get("depth2_name") or cfg.get("Depth2_name") or "").strip(),
             mapping=mapping,
-            is_default=bool(cfg.get("is_default", cfg.get("IsDefault", False))),
+            is_default=str(cfg.get("is_default", cfg.get("isdefault", False))).lower() in ("true", "1"),
         )
 
         return JsonResponse({"ok": True, "config_id": cfg_id})
@@ -2667,7 +2675,7 @@ def bbox_config_export_all_json(request):
         raise PermissionDenied
     dsr = DSRDB(project.db_path)
     data = dsr.export_all_bbox_configs(project.export_dir)
-    return JsonResponse(data, json_dumps_params={"ensure_ascii": False, "indent": 2})
+    return JsonResponse(data, status=200 if data.get("ok") else 400, json_dumps_params={"ensure_ascii": False, "indent": 2})
 from django.views.decorators.http import require_POST
 
 @login_required
@@ -2680,9 +2688,8 @@ def bbox_config_import_from_file(request):
     if not project.can_edit(request.user):
         raise PermissionDenied
     dsr = DSRDB(project.db_path)
-    filename = request.POST.get("filename")
-    result = dsr.import_bbox_configs_from_file(filename)
-    return JsonResponse(result)
+    result = dsr.import_all_bbox_configs(str(project.export_dir))
+    return JsonResponse(result, status=200 if result.get("ok") else 400)
 @login_required
 def bbox_config_export_to_file(request):
     user_settings, _ = UserSettings.objects.get_or_create(user=request.user)
@@ -3478,3 +3485,5 @@ def load_recdb_polar_histograms_by_rov(request):
         return JsonResponse({"ok": True, "html": f'<div class="row g-2">{"".join(rov_sections)}</div>'})
     except Exception as e:
         return JsonResponse({"ok": False, "error": str(e)}, status=500)
+
+# SWL_BBOX_JSON_FIX_v1

@@ -103,7 +103,13 @@ export function initEOLReport() {
       prepared_by: fd.get("prepared_by") || "",
       comments_text: fd.get("comments_text") || "",
       output_mode: fd.get("output_mode") || "auto",
+      pdf_engine: fd.get("pdf_engine") || "latex", // SWL_EOL_REPORTLAB_v1
+      // SWL_UNIFIED_EOL_V2
       page_size: fd.get("page_size") || "A4",
+      report_layout: fd.get("report_layout") || "auto",
+      table_rows_per_page: Number(fd.get("table_rows_per_page") || 30),
+      radial_limit_override: fd.get("radial_limit_override") || "",
+      fb_vertical_mode: fd.get("fb_vertical_mode") || "omit",
       include_tgs_logo: !!form.querySelector('[name="include_tgs_logo"]')?.checked,
       include_page_numbers: !!form.querySelector('[name="include_page_numbers"]')?.checked,
       auto_orientation: !!form.querySelector('[name="auto_orientation"]')?.checked,
@@ -111,7 +117,7 @@ export function initEOLReport() {
 
       // Front Page and Table of Contents are generated automatically
       sections: getSectionInputs()
-        .filter((el) => el.checked)
+        .filter((el) => el.checked && !el.disabled)
         .map((el) => el.value),
     };
   }
@@ -171,8 +177,7 @@ export function initEOLReport() {
 
   function selectAllSections() {
     getSectionInputs().forEach((input) => {
-      input.disabled = false;
-      input.checked = true;
+      if (!input.disabled) input.checked = true;
     });
 
     getParentInputs().forEach((parent) => {
@@ -186,7 +191,6 @@ export function initEOLReport() {
   function clearAllSections() {
     getSectionInputs().forEach((input) => {
       input.checked = false;
-      input.disabled = false;
     });
 
     getParentInputs().forEach((parent) => {
@@ -246,7 +250,34 @@ export function initEOLReport() {
     });
   }
 
+  const engineInput = form.querySelector('[name="pdf_engine"]');
+  function syncEngine() {
+    const unified = engineInput.value !== "latex"; // SWL_EOL_HTML_V3
+    form.querySelectorAll("[data-unified-only]").forEach(el => {
+      el.hidden = !unified;
+      el.classList.toggle("d-none", !unified);
+      el.querySelectorAll("input,select,button").forEach(input => input.disabled = !unified);
+    });
+    const isHTML = engineInput.value === "html";
+    form.querySelectorAll("[data-pdf-only]").forEach(el => {
+      el.hidden = isHTML;
+      el.classList.toggle("d-none", isHTML);
+      const blocked = !unified && !!el.closest("[data-unified-only]");
+      el.querySelectorAll("input,select,button").forEach(input => input.disabled = isHTML || blocked);
+    });
+  }
+  engineInput.addEventListener("change", syncEngine);
+  syncEngine();
+  const compact = new Set(["line_summary","executive_summary","qc_dashboard","project_map","deployment_summary_statistic","deployment_preplot","deployment_water_depth","source_summary","recovery_qc_package","final_comparison","comments"]);
+  const position = new Set(["line_summary","executive_summary","qc_dashboard","dsr_info_table","deployment_summary_statistic","deployment_primary_secondary","deployment_preplot","deployment_water_depth","recovery_qc_package","final_comparison","position_table","xy_preplot","xy_cross","station_offsets","il_xl_radial","recdb_cross","cdf_boxplots","heatmaps","directional","polar","comments"]);
+  for (const [id, preset] of [["eol-preset-full",null],["eol-preset-compact",compact],["eol-preset-position",position]]) {
+    form.querySelector("#"+id)?.addEventListener("click", () => getSectionInputs().forEach(el => {
+      if (!el.disabled) el.checked = !preset || preset.has(el.value);
+    }));
+  }
+
   runBtn.addEventListener("click", async () => {
+    if (!form.reportValidity()) return;
     const lines = updateModalSelectedLines();
 
     if (!lines.length) {
@@ -268,9 +299,9 @@ export function initEOLReport() {
       }
 
       const blob = await postGenerate(payload);
-      const filename = lines.length === 1
-        ? `EOL_Line_${lines[0]}.pdf`
-        : "EOL_Reports.zip";
+      const filename = lines.length === 1 && payload.output_mode !== "zip"
+        ? `EOL_Line_${lines[0]}.${payload.pdf_engine === "html" ? "html" : "pdf"}`
+        : payload.pdf_engine === "html" ? "EOL_HTML_Reports.zip" : "EOL_Reports.zip";
 
       downloadBlob(blob, filename);
 

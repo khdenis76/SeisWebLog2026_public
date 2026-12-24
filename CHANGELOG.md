@@ -180,6 +180,17 @@ Upload DSR data format was fixed  now the export SM is working
 ### Changed
 dataviewer is not in the project any more  
 Dataviewer desktop opens with last edited project and ocr studio do the same 
+## [2026.1.09.00] - 2026-12-22
+### Added
+SPS 2.1 export 
+Tide file import and export to sps 
+BBox Coordinates vs time  QC 2D plots 
+### Fixed
+Sail Line mask settings fixed
+Export to SPS2.1 and SPS1.0 fixed
+Line node map fixed
+BlackBox config fixed
+### Changed
 
 
 

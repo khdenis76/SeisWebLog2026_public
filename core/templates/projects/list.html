@@ -102,6 +102,14 @@
     </div>
 </div>
 
+<!-- SWL_PROJECT_RELOCATION_V1 -->
+{% for message in messages %}
+<div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show" role="alert">
+    {{ message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endfor %}
+
 <!-- Projects grid -->
 <div class="row g-3" id="projectsGrid">
 
@@ -111,7 +119,8 @@
 
         <div class="card h-100 project-card
                     {% if active_project and active_project.pk == p.pk %}active{% endif %}"
-             data-project-id="{{ p.pk }}">
+             data-project-id="{{ p.pk }}"
+             data-project-available="{{ p.location_available|yesno:'yes,no' }}">
 
             <div class="card-body d-flex flex-column justify-content-between">
 
@@ -149,22 +158,40 @@
                             <i class="fa-solid fa-folder me-1"></i>
                             {{ p.folder_name }}
                         </div>
+                        {% if not p.location_available %}
+                        <div class="mt-2">
+                            <span class="badge text-bg-warning"><i class="fa-solid fa-triangle-exclamation me-1"></i>Database unavailable</span>
+                        </div>
+                        {% endif %}
                     </div>
                 </div>
 
                 <!-- Bottom: buttons -->
-                <div class="d-flex justify-content-between align-items-center mt-auto">
+                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mt-auto">
 
-                    <!-- Open -->
-                    <a href="{% url 'project_detail' p.pk %}"
-                       class="btn btn-sm btn-outline-primary">
-                        <i class="fa-regular fa-folder-open me-1"></i>
-                        Open
-                    </a>
+                    <div class="d-flex flex-wrap gap-1">
+                        {% if p.location_available %}
+                        <a href="{% url 'project_detail' p.pk %}" class="btn btn-sm btn-outline-primary">
+                            <i class="fa-regular fa-folder-open me-1"></i> Open
+                        </a>
+                        {% else %}
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="Database unavailable">
+                            <i class="fa-regular fa-folder-open me-1"></i> Open
+                        </button>
+                        {% endif %}
+                        {% if p.can_relocate_location %}
+                        <a href="{% url 'project_relocate' p.pk %}"
+                           class="btn btn-sm {% if p.location_available %}btn-outline-secondary{% else %}btn-warning{% endif %}"
+                           title="Reconnect the existing project at a new location">
+                            <i class="fa-solid fa-link me-1"></i> Relocate
+                        </a>
+                        {% endif %}
+                    </div>
 
                     <div class="btn-group">
 
                         <!-- Set active -->
+                        {% if p.location_available %}
                         <a href="{% url 'project_set_active' p.pk %}"
                            class="btn btn-sm btn-outline-success">
                             {% if active_project and active_project.pk == p.pk %}
@@ -175,6 +202,12 @@
                                 Set active
                             {% endif %}
                         </a>
+
+                        {% else %}
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="Reconnect this database first">
+                            {% if active_project and active_project.pk == p.pk %}Active (offline){% else %}Set active{% endif %}
+                        </button>
+                        {% endif %}
 
                         <!-- Delete (owner only) -->
                         {% if p.owner == request.user %}
@@ -256,8 +289,9 @@ document.addEventListener('DOMContentLoaded', function () {
     cards.forEach(card => {
         card.addEventListener('click', function (event) {
 
-            // Ignore delete button clicks
-            if (event.target.closest('.btn-outline-danger')) return;
+            // Ignore buttons and do not open a missing database.
+            if (event.target.closest('button')) return;
+            if (this.dataset.projectAvailable !== 'yes') return;
 
             // Ignore clicks on any links (Open, Set active)
             if (event.target.closest('a')) return;

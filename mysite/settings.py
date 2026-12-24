@@ -43,7 +43,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    "core.middleware.ActiveProjectMiddleware",
+    "core.project_location_middleware.ActiveProjectMiddleware",  # SWL_PROJECT_RELOCATION_V1
     "baseproject.middleware.request_id.RequestIDMiddleware",
     "baseproject.middleware.audit_middleware.AuditRequestMiddleware",
 ]
