@@ -46,6 +46,8 @@ import {initSMLineSelect} from "./initSMLineSelect.js";
 
 
 
+// SWL_BBOX_QC_REPORT_V1
+import {initBBoxQCReport} from "./initBBoxQCReport.js";
 export function initAllJSForRovUpload() {
   initRovUploadModal();
   initDSRLinesSelectAll();
@@ -62,6 +64,7 @@ export function initAllJSForRovUpload() {
   initDeleteBBoxFiles();
   initBboxPlotClick();
   initBBoxFilter();
+  initBBoxQCReport();
   initEOLReport();
   initHoverDivs();
   initHoverTabPopups();

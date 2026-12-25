@@ -110,6 +110,22 @@ export function initEOLReport() {
       table_rows_per_page: Number(fd.get("table_rows_per_page") || 30),
       radial_limit_override: fd.get("radial_limit_override") || "",
       fb_vertical_mode: fd.get("fb_vertical_mode") || "omit",
+      // SWL_EOL_GRAPHICS_V8
+      html_graphics_engine: fd.get("html_graphics_engine") || "plotly",
+      html_webgl: !!form.querySelector('[name="html_webgl"]')?.checked,
+      html_lazy_charts: !!form.querySelector('[name="html_lazy_charts"]')?.checked,
+      qc_inter_limit: fd.get("qc_inter_limit") || "",
+      qc_nav_limit: fd.get("qc_nav_limit") || "",
+      qc_depth_limit: fd.get("qc_depth_limit") || "",
+      qc_gnss_limit: fd.get("qc_gnss_limit") || "",
+      qc_gap_limit: fd.get("qc_gap_limit") || "",
+      qc_min_depth: fd.get("qc_min_depth") || "",
+      qc_max_depth: fd.get("qc_max_depth") || "",
+      qc_event_window: fd.get("qc_event_window") || "60",
+      qc_rolling_window: fd.get("qc_rolling_window") || "60",
+      qc_depth_sign: fd.get("qc_depth_sign") || "positive",
+      qc_depth_reference: fd.get("qc_depth_reference") || "unverified",
+      qc_gnss_reference: fd.get("qc_gnss_reference") || "antenna",
       include_tgs_logo: !!form.querySelector('[name="include_tgs_logo"]')?.checked,
       include_page_numbers: !!form.querySelector('[name="include_page_numbers"]')?.checked,
       auto_orientation: !!form.querySelector('[name="auto_orientation"]')?.checked,
@@ -258,7 +274,12 @@ export function initEOLReport() {
       el.classList.toggle("d-none", !unified);
       el.querySelectorAll("input,select,button").forEach(input => input.disabled = !unified);
     });
-    const isHTML = engineInput.value === "html";
+    const isHTML = engineInput.value === "html"; // SWL_EOL_ADVANCED_HTML_V6
+    form.querySelectorAll("[data-html-only]").forEach(el => {
+      el.hidden = !isHTML;
+      el.classList.toggle("d-none", !isHTML);
+      el.querySelectorAll("input,select,button").forEach(input => input.disabled = !isHTML);
+    });
     form.querySelectorAll("[data-pdf-only]").forEach(el => {
       el.hidden = isHTML;
       el.classList.toggle("d-none", isHTML);
@@ -268,8 +289,8 @@ export function initEOLReport() {
   }
   engineInput.addEventListener("change", syncEngine);
   syncEngine();
-  const compact = new Set(["line_summary","executive_summary","qc_dashboard","project_map","deployment_summary_statistic","deployment_preplot","deployment_water_depth","source_summary","recovery_qc_package","final_comparison","comments"]);
-  const position = new Set(["line_summary","executive_summary","qc_dashboard","dsr_info_table","deployment_summary_statistic","deployment_primary_secondary","deployment_preplot","deployment_water_depth","recovery_qc_package","final_comparison","position_table","xy_preplot","xy_cross","station_offsets","il_xl_radial","recdb_cross","cdf_boxplots","heatmaps","directional","polar","comments"]);
+  const compact = new Set(["qc_compliance","position_statistics","node_event_qc","rov_ins_usbl","qc_exceptions","line_summary","executive_summary","qc_dashboard","project_map","deployment_summary_statistic","deployment_preplot","deployment_water_depth","source_summary","recovery_qc_package","final_comparison","comments"]);
+  const position = new Set(["qc_compliance","position_statistics","position_diagnostics","qc_exceptions","line_summary","executive_summary","qc_dashboard","dsr_info_table","deployment_summary_statistic","deployment_primary_secondary","deployment_preplot","deployment_water_depth","recovery_qc_package","final_comparison","position_table","xy_preplot","xy_cross","station_offsets","il_xl_radial","recdb_cross","cdf_boxplots","heatmaps","directional","polar","comments"]);
   for (const [id, preset] of [["eol-preset-full",null],["eol-preset-compact",compact],["eol-preset-position",position]]) {
     form.querySelector("#"+id)?.addEventListener("click", () => getSectionInputs().forEach(el => {
       if (!el.disabled) el.checked = !preset || preset.has(el.value);

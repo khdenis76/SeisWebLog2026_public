@@ -186,6 +186,34 @@
                     <div class="form-text">Enable depth comparison only if DSR and REC_DB share the vertical datum.</div>
                     <hr class="my-4">
                   </div>
+<!-- SWL_EOL_GRAPHICS_V8 -->
+<div data-html-only class="border rounded p-3 mb-3">
+  <div class="fw-semibold mb-2">Interactive graphics</div>
+  <label for="eol-html-graphics-engine" class="form-label">Graphics engine</label>
+  <select class="form-select" name="html_graphics_engine" id="eol-html-graphics-engine">
+    <option value="bokeh" selected>Bokeh preferred (Plotly for specialized plots)</option>
+    <option value="hybrid">Hybrid — Bokeh for navigation / time series</option>
+    <option value="plotly">Plotly (V7 renderer)</option>
+  </select>
+  <div class="form-text">All engines use the same full-resolution QC statistics and the same sampled plot data. Reports work offline.</div>
+  <div class="form-check mt-2"><input type="checkbox" class="form-check-input" name="html_webgl" id="eol-html-webgl" checked><label class="form-check-label" for="eol-html-webgl">Allow GPU acceleration for large Bokeh plots</label></div>
+  <div class="form-check"><input type="checkbox" class="form-check-input" name="html_lazy_charts" id="eol-html-lazy-charts" checked><label class="form-check-label" for="eol-html-lazy-charts">Load plots on demand (recommended)</label></div>
+</div>
+<div data-html-only class="border rounded p-3 mb-3">
+<h6 class="fw-bold">Advanced HTML QC settings</h6><p class="form-text">Report-only limits. Blank = not evaluated; large valid residuals are never removed. The radial override above applies to preplot comparisons.</p>
+<label class="form-label mt-2" for="eol-qc_inter_limit">Inter-solution radial limit (m)</label><input type="number" class="form-control" name="qc_inter_limit" id="eol-qc_inter_limit" min=".001" max="100000" step="any" value="" placeholder="Not configured">
+<label class="form-label mt-2" for="eol-qc_nav_limit">INS / USBL radial limit (m)</label><input type="number" class="form-control" name="qc_nav_limit" id="eol-qc_nav_limit" min=".001" max="100000" step="any" value="" placeholder="Not configured">
+<label class="form-label mt-2" for="eol-qc_depth_limit">Absolute depth-difference limit (m)</label><input type="number" class="form-control" name="qc_depth_limit" id="eol-qc_depth_limit" min=".001" max="100000" step="any" value="" placeholder="Not configured">
+<label class="form-label mt-2" for="eol-qc_gnss_limit">GNSS radial limit (m; common reference only)</label><input type="number" class="form-control" name="qc_gnss_limit" id="eol-qc_gnss_limit" min=".001" max="100000" step="any" value="" placeholder="Not configured">
+<label class="form-label mt-2" for="eol-qc_gap_limit">Maximum observation gap (s)</label><input type="number" class="form-control" name="qc_gap_limit" id="eol-qc_gap_limit" min=".001" max="3600" step="any" value="" placeholder="Not configured">
+<label class="form-label mt-2" for="eol-qc_min_depth">Minimum ROV depth (m)</label><input type="number" class="form-control" name="qc_min_depth" id="eol-qc_min_depth" min="0" max="15000" step="any" value="" placeholder="No minimum">
+<label class="form-label mt-2" for="eol-qc_max_depth">Maximum ROV depth (m)</label><input type="number" class="form-control" name="qc_max_depth" id="eol-qc_max_depth" min="0" max="15000" step="any" value="" placeholder="No maximum">
+<label class="form-label mt-2" for="eol-qc_event_window">Event comparison half-window (s)</label><input type="number" class="form-control" name="qc_event_window" id="eol-qc_event_window" min="5" max="600" step="1" value="60" placeholder="">
+<label class="form-label mt-2" for="eol-qc_rolling_window">Rolling QC time window (s)</label><input type="number" class="form-control" name="qc_rolling_window" id="eol-qc_rolling_window" min="5" max="600" step="1" value="60" placeholder="">
+<label class="form-label mt-2" for="eol-qc_depth_sign">BlackBox depth sign</label><select id="eol-qc_depth_sign" name="qc_depth_sign" class="form-select"><option value="positive">Positive depth below surface</option><option value="negative">Negative elevation below surface</option></select>
+<label class="form-label mt-2" for="eol-qc_depth_reference">BlackBox Depth1 / Depth2 reference</label><select id="eol-qc_depth_reference" name="qc_depth_reference" class="form-select"><option value="unverified">Unverified — diagnostics only</option><option value="common">Verified common vertical reference</option></select>
+<label class="form-label mt-2" for="eol-qc_gnss_reference">GNSS position reference</label><select id="eol-qc_gnss_reference" name="qc_gnss_reference" class="form-select"><option value="antenna">Raw antenna positions — diagnostics only</option><option value="common">Verified common vessel reference point</option></select>
+<p class="form-text mt-2">Depth filter uses the configured ROV_Depth channel, positive down. Confirm the same vertical datum before enabling depth compliance. BlackBox names come from the project configuration.</p></div>
                   <h6 class="text-uppercase fw-bold mb-3">Paging</h6>
 
                   <div class="row g-3">
@@ -242,7 +270,9 @@
                     <button type="button" class="btn btn-sm btn-outline-primary" id="eol-preset-compact">Compact EOL</button>
                     <button type="button" class="btn btn-sm btn-outline-primary" id="eol-preset-position">Position QC</button>
                   </div>
+                  <!-- SWL_EOL_ADVANCED_HTML_V6 -->
                   <div class="eol-sections">
+<fieldset data-html-only class="border rounded p-3 mb-3"><legend class="float-none w-auto px-2 fs-6 fw-semibold">Advanced HTML QC</legend><div class="form-check"><input class="form-check-input" type="checkbox" name="sections" id="eol-qc_compliance" value="qc_compliance" checked><label class="form-check-label" for="eol-qc_compliance">QC compliance summary</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="sections" id="eol-position_statistics" value="position_statistics" checked><label class="form-check-label" for="eol-position_statistics">Full position comparison statistics</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="sections" id="eol-position_diagnostics" value="position_diagnostics" checked><label class="form-check-label" for="eol-position_diagnostics">Depth, histograms and offset diagnostics</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="sections" id="eol-node_event_qc" value="node_event_qc" checked><label class="form-check-label" for="eol-node_event_qc">Per-node deployment / recovery navigation QC</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="sections" id="eol-rov_ins_usbl" value="rov_ins_usbl" checked><label class="form-check-label" for="eol-rov_ins_usbl">INS / USBL time series and rolling statistics</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="sections" id="eol-rov_depth_motion" value="rov_depth_motion" checked><label class="form-check-label" for="eol-rov_depth_motion">ROV depth and motion time series</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="sections" id="eol-vessel_sensor_qc" value="vessel_sensor_qc" checked><label class="form-check-label" for="eol-vessel_sensor_qc">Vessel GNSS differences and MRU sensor QC</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="sections" id="eol-bbox_continuity" value="bbox_continuity" checked><label class="form-check-label" for="eol-bbox_continuity">BlackBox availability and data gaps</label></div><div class="form-check"><input class="form-check-input" type="checkbox" name="sections" id="eol-qc_exceptions" value="qc_exceptions" checked><label class="form-check-label" for="eol-qc_exceptions">QC exceptions and incomplete checks</label></div></fieldset>
 <fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto px-2 fs-6 fw-semibold">Line overview</legend>
 <div class="form-check mb-1" ><input class="form-check-input" type="checkbox" name="sections" id="eol-line_summary" value="line_summary" checked><label class="form-check-label" for="eol-line_summary">1. Line Summary</label></div>
 <div class="form-check mb-1" data-unified-only><input class="form-check-input" type="checkbox" name="sections" id="eol-executive_summary" value="executive_summary" checked><label class="form-check-label" for="eol-executive_summary">1.1 Executive Summary</label></div>

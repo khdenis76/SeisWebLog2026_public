@@ -8,10 +8,10 @@ from . import reportlab_base_v1 as b
 
 PP=("PreplotEasting","PreplotNorthing")
 SOURCES=[
-    ("Primary deployment",("PrimaryEasting","PrimaryNorthing"),"ROV","TimeStamp","#553d98","square"),
-    ("Secondary deployment",("SecondaryEasting","SecondaryNorthing"),"ROV","TimeStamp","#488cde","circle-open"),
-    ("Primary recovery",("PrimaryEasting1","PrimaryNorthing1"),"ROV1","TimeStamp1","#e07b28","diamond"),
-    ("Secondary recovery",("SecondaryEasting1","SecondaryNorthing1"),"ROV1","TimeStamp1","#df9a48","diamond-open"),
+    ("Primary deployment",("PrimaryEasting","PrimaryNorthing"),"ROV","TimeStamp","#2563eb","square"),
+    ("Secondary deployment",("SecondaryEasting","SecondaryNorthing"),"ROV","TimeStamp","#9333ea","circle-open"),
+    ("Primary recovery",("PrimaryEasting1","PrimaryNorthing1"),"ROV1","TimeStamp1","#e67e22","diamond"),
+    ("Secondary recovery",("SecondaryEasting1","SecondaryNorthing1"),"ROV1","TimeStamp1","#16a34a","diamond-open"),
 ]
 ROV_COLORS=[("#31884e","#c44349"),("#79b548","#e98b98"),("#00858c","#a85bc2"),("#5674b9","#c78a25")]
 
@@ -98,7 +98,7 @@ def build_line_map(line,df,preplot,fb,groups,limit):
         fig.add_trace(go.Scatter(x=x,y=y,name=html.escape(name),mode="markers",visible=visible,
             marker=dict(color=color,size=size,symbol=symbol,line=dict(width=1)),customdata=meta,
             meta={"kind":kind},hovertemplate="Station %{customdata[0]}<br>E %{x:.3f} m<br>N %{y:.3f} m<br>%{customdata[1]}<extra>%{fullData.name}</extra>"))
-    markers("Preplot stations",px,py,[[k,"Planned position"] for k in pk],"#596675",size=6,kind="preplot")
+    markers("Preplot stations",px,py,[[k,"Planned position"] for k in pk],"#808080",size=6,kind="preplot")
     if preplot_centres:
         r=float(limit) if limit and math.isfinite(float(limit)) and float(limit)>0 else 5.0
         # User-adjustable measurement aid, not a change to project QC.
@@ -173,7 +173,7 @@ def build_line_map(line,df,preplot,fb,groups,limit):
         if k is None or pd.isna(e) or pd.isna(n):continue
         pp=preplot_centres.get(k)
         xx.append(float(e));yy.append(float(n));fm.append([k,"Offset to preplot: %.3f m"%math.hypot(e-pp[0],n-pp[1]) if pp else "First break"])
-    markers("First break",xx,yy,fm,"#ac4d55","cross",9,kind="dsr")
+    markers("First break",xx,yy,fm,"#dc2626","cross",9,kind="dsr")
     for label,ia,ib,color,dash in (("Deployment primary ↔ secondary",0,1,"#7a82c1","solid"),
                                    ("Preplot ↔ primary deployment",None,0,"#755daa","dash"),
                                    ("Preplot ↔ secondary deployment",None,1,"#488cde","dot")):
@@ -251,6 +251,9 @@ q('labels').addEventListener('click',()=>{labels=!labels;for(const i of inds('pr
 q('legend').addEventListener('click',()=>{legend=!legend;Plotly.relayout(plot,{showlegend:legend});toggle(q('legend'),legend,legend?'Hide legend':'Show legend')});
 plot.on('plotly_restyle',()=>{const i=inds('circles')[0];if(i!==undefined){circles=plot.data[i].visible!==false&&plot.data[i].visible!=='legendonly';toggle(q('circles'),circles,circles?'Hide circles':'Show circles')}});
 plot.on('plotly_click',e=>{const p=e.points?.[0],id=p?.customdata?.[0];if(id&&byId.has(id)){if(!filtered.some(s=>s.id===id)){search.value='';refresh()}zoom(id);const opt=list.options[list.selectedIndex];if(opt)opt.scrollIntoView({block:'nearest',inline:'nearest'})}});
+// SWL_EOL_ADVANCED_HTML_V6
+plot.swlSelectStation=id=>{if(!filtered.some(s=>s.id===id)){search.value='';refresh()}zoom(id);};
 list.disabled=false;refresh();status.textContent=stations.length+' stations · select a station or click a map point to zoom.';
+if(plot.dataset.pendingStation)plot.swlSelectStation(plot.dataset.pendingStation);
 }};
 """

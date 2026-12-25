@@ -5,7 +5,10 @@ from .views import *
 from .views import rov_progress_map_item
 from .tide_views import rov_tide_prediction
 
+from .bbox_qc_report_views import bbox_qc_report
+# SWL_BBOX_QC_REPORT_V1
 urlpatterns = [
+    path('bbox/qc-report/', bbox_qc_report, name='bbox_qc_report'),
     path("tides/", rov_tide_prediction, name="rov_tide_prediction"),
     path("", rov_main_view, name="rov_main_view"),
     path("load/drs", rov_upload_dsr,name="rov_upload_dsr"),

@@ -633,9 +633,9 @@ class EOLReportLabGenerator:
                             paths.extend(p)
                         result=images(title,paths,"portrait" if key=="deployment_single_node_map" else "landscape")
                 elif key=="source_summary":
-                    t=self.optional("SELECT FirstSL,LastSL,LNum,Tier FROM project_template WHERE RLine=? ORDER BY Tier,FirstSL",(int(line),))
-                    result=table(title,["First source line","Last source line","Planned source lines","Tier"],t.values.tolist(),
-                                 notes=["Planned receiver/source associations from Project Template. Source completion and shot QC are not calculated in this pilot."])
+                    # SWL_EOL_SOURCE_SUMMARY_V9
+                    from .source_summary import build_source_summary
+                    result=build_source_summary(self.db_path,line,df,title)
                 elif key=="recovery_qc_package":
                     result=table(title,["Metric (m)","N","Mean","Median","P95","Max"],
                                  [["Recovery vs preplot radial",*stats(rrad)],["Recovery vs deployment radial",*stats(shift)]],

@@ -1,0 +1,58 @@
+<div class="modal fade" id="bboxQCReportModal" tabindex="-1" aria-labelledby="bboxQCReportTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <form class="modal-content" id="bbox-qc-report-form">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h5 class="modal-title" id="bboxQCReportTitle"><i class="fas fa-file-lines me-2"></i>Black Box QC Report</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-light border mb-3"><strong id="bbox-report-selection"></strong>
+          <div id="bbox-report-file-list" class="small mt-1 overflow-auto" style="max-height:110px"></div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+            <label for="bbox-report-mode" class="form-label">Report grouping</label>
+            <select id="bbox-report-mode" class="form-select">
+              <option value="combined">One combined report</option>
+              <option value="individual">Separate report for each file</option>
+            </select>
+            <div class="form-text">Different equipment configurations have separate sections.</div>
+          </div>
+          <div class="col-sm-6">
+            <label for="bbox-report-format" class="form-label">Output format</label>
+            <select id="bbox-report-format" class="form-select">
+              <option value="html">Interactive HTML (Bokeh)</option>
+              <option value="pdf">PDF (ReportLab)</option>
+              <option value="both">HTML + PDF</option>
+            </select>
+            <div class="form-text">Multiple reports download together as a ZIP.</div>
+          </div>
+        </div>
+        <fieldset class="border rounded p-3 mb-3">
+          <legend class="float-none w-auto fs-6 px-2 mb-0">QC sections</legend>
+          <div class="small text-muted mb-2">File coverage, timestamp validity and time gaps are always included.</div>
+          <div class="row g-2">
+            <div class="col-sm-6 form-check ps-4"><input class="form-check-input bbox-report-section" type="checkbox" value="gnss" id="bbox-report-gnss" checked><label class="form-check-label" for="bbox-report-gnss">GNSS positioning and quality</label></div>
+            <div class="col-sm-6 form-check ps-4"><input class="form-check-input bbox-report-section" type="checkbox" value="rov" id="bbox-report-rov" checked><label class="form-check-label" for="bbox-report-rov">ROV INS / USBL ΔE, ΔN and range</label></div>
+            <div class="col-sm-6 form-check ps-4"><input class="form-check-input bbox-report-section" type="checkbox" value="depth" id="bbox-report-depth" checked><label class="form-check-label" for="bbox-report-depth">ROV depth and sensor differences</label></div>
+            <div class="col-sm-6 form-check ps-4"><input class="form-check-input bbox-report-section" type="checkbox" value="motion" id="bbox-report-motion" checked><label class="form-check-label" for="bbox-report-motion">Vessel / ROV motion and MRU</label></div>
+          </div>
+        </fieldset>
+        <fieldset class="border rounded p-3">
+          <legend class="float-none w-auto fs-6 px-2 mb-0">QC filters and references</legend>
+          <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="bbox-report-depth-filter" checked><label class="form-check-label" for="bbox-report-depth-filter">Submerged ROV positioning only</label></div>
+          <div class="row g-3">
+            <div class="col-sm-4"><label class="form-label" for="bbox-report-min-depth">Minimum depth (m)</label><input id="bbox-report-min-depth" type="number" min="0.01" max="12000" step="any" class="form-control" value="20" required></div>
+            <div class="col-sm-8"><label class="form-label" for="bbox-report-convention">Depth sign convention</label><select id="bbox-report-convention" class="form-select"><option value="elevation">Negative elevation (Mopane)</option><option value="positive_depth">Positive-down depth</option></select></div>
+            <div class="col-sm-6"><label class="form-label" for="bbox-report-radial">ROV radial reference (m)</label><input id="bbox-report-radial" type="number" min="0.01" max="100000" step="any" class="form-control" value="3" required></div>
+            <div class="col-sm-6"><label class="form-label" for="bbox-report-gap">Time-gap reference (s)</label><input id="bbox-report-gap" type="number" min="0.01" max="86400" step="any" class="form-control" value="2" required></div>
+          </div>
+          <div class="form-text mt-2">Zero and missing coordinate components are excluded. No outlier clipping. Depth plots retain all valid depths. References are adjustable QC indicators.</div>
+        </fieldset>
+        <div id="bbox-report-status" class="mt-3 small" role="status" aria-live="polite"></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button><button type="submit" class="btn btn-primary" id="bbox-report-run"><i class="fas fa-file-export me-2"></i>Generate report</button></div>
+    </form>
+  </div>
+</div>

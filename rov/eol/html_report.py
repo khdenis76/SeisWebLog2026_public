@@ -21,6 +21,14 @@ from . import reportlab_base_v1 as b
 from .line_map import build_line_map, wrap_map, CSS_LINE_MAP, SCRIPT_LINE_MAP
 
 # SWL_EOL_LINE_MAP_V4
+# SWL_EOL_ADVANCED_HTML_V6
+# SWL_EOL_HTML_PERFORMANCE_V7
+# SWL_EOL_GRAPHICS_V8
+from .html_graphics import graphics_options, check_bokeh, pick_backend, bokeh_scripts, graphics_script
+from time import perf_counter
+from .html_qc_performance import sample_time_series, add_event_markers
+from . import html_qc as qc
+from .html_qc_ui import CSS_QC, SCRIPT_QC
 
 COLORS=u.COLORS
 BLUE="#002060"
@@ -52,26 +60,14 @@ def line_trace(fig,x,y,name,row=1,col=1,group=None,show=True,stations=None,mode=
     if len(y)==0 or not y.notna().any():return
     name=html.escape(str(name));group=html.escape(str(group or name))
     if time:
-        # Preserve peak/trough in each display bin. Mark downsampling in name.
-        if limit_points and len(y)>limit_points:
-            step=math.ceil(len(y)/(limit_points//2))
-            ids={0,len(y)-1}
-            for start in range(0,len(y),step):
-                q=y.iloc[start:start+step].dropna()
-                if len(q):ids.update([int(q.idxmin()),int(q.idxmax())])
-                else:ids.add(start)
-            ids=sorted(ids);x=x.iloc[ids].reset_index(drop=True);y=y.iloc[ids].reset_index(drop=True)
-            name+=" (min/max sampled)"
-        # Never draw a continuous track across hours with absent data.
-        secs=x.diff().dt.total_seconds();positive=secs[secs>0]
-        threshold=max(60,float(positive.median())*6) if len(positive) else 60
-        xx=[];yy=[]
-        for j,(t,v) in enumerate(zip(x,y)):
-            if j and secs.iloc[j]>threshold:xx.append(t);yy.append(None)
-            xx.append(t);yy.append(v if pd.notna(v) else None)
-        x=xx;y=yy
+        x,y,sampled=sample_time_series(x,y,limit_points)
+        # Keep compact ISO timestamps and the V6 JSON list format for offline Plotly.
+        x=np.char.rstrip(np.char.rstrip(np.datetime_as_string(x,unit="ns"),"0"),".").tolist()
+        y=y.tolist()
+        if sampled:name+=" (min/max sampled)"
+    source_color={"Preplot":"#808080","Primary":"#2563eb","Deployment":"#2563eb","Primary deployment":"#2563eb","Secondary":"#9333ea","Secondary deployment":"#9333ea","Recovery":"#e67e22","Primary recovery":"#e67e22","Secondary recovery":"#16a34a","First break":"#dc2626","First Break":"#dc2626"}
     matching=next((t for t in fig.data if t.legendgroup==group and hasattr(t,"line") and t.line.color),None)
-    color=matching.line.color if matching is not None else COLORS[len({t.legendgroup for t in fig.data})%len(COLORS)]
+    color=matching.line.color if matching is not None else source_color.get(name,COLORS[len({t.legendgroup for t in fig.data})%len(COLORS)])
     fig.add_trace(go.Scatter(x=x,y=y,name=name,legendgroup=group,showlegend=show,
         mode=mode,marker=dict(size=5,color=color),line=dict(width=1.5,color=color),
         connectgaps=False,customdata=stations,hovertemplate="%{x}<br>%{y:.3f}<extra>%{fullData.name}</extra>"),row=row,col=col)
@@ -156,6 +152,7 @@ class EOLHTMLReportGenerator(u.EOLUnifiedReportGenerator):
         super().__init__(db_path,request_user,options)
         old=self.run_dir;self.run_dir=old.parent.parent/"EOL_HTML"/old.name;self.run_dir.mkdir(parents=True,exist_ok=False)
         old.rmdir()
+    def selected(self):return qc.clean_selection(self.options.get('sections',[]))
     def build_zip_for_lines(self,lines):
         out=self.run_dir/"EOL_HTML_Reports.zip"
         with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as z:
@@ -170,10 +167,12 @@ class EOLHTMLReportGenerator(u.EOLUnifiedReportGenerator):
         prefixes=sorted({d.strftime(fmt) for d in days for fmt in ("%Y-%m-%d","%d/%m/%Y","%d-%m-%Y")})
         if self.read("SELECT name FROM sqlite_master WHERE type='table' AND name='BlackBox'").empty:return []
         chunks=[]
+        cfg_columns={str(v).casefold() for v in self.read("PRAGMA table_info(BBox_Configs_List)")["name"]}
+        depth_select="".join(", cfg."+k if k.casefold() in cfg_columns else ", NULL AS "+k for k in ("Depth1_name","Depth2_name"))
         for i in range(0,len(prefixes),75):
             pp=prefixes[i:i+75];where=" OR ".join("bb.TimeStamp >= ? AND bb.TimeStamp < ?" for _ in pp)
             args=[x for prefix in pp for x in (prefix,prefix+"~")]
-            chunks.append(self.read("SELECT bb.*, bf.Config_FK AS SWL_Config_FK, cfg.Vessel_name, cfg.rov1_name, cfg.rov2_name, cfg.gnss1_name, cfg.gnss2_name FROM BlackBox bb LEFT JOIN BlackBox_Files bf ON bf.ID=bb.File_FK LEFT JOIN BBox_Configs_List cfg ON cfg.ID=bf.Config_FK WHERE "+where,args))
+            chunks.append(self.read("SELECT bb.*, bf.Config_FK AS SWL_Config_FK, cfg.Vessel_name, cfg.rov1_name, cfg.rov2_name, cfg.gnss1_name, cfg.gnss2_name"+depth_select+" FROM BlackBox bb LEFT JOIN BlackBox_Files bf ON bf.ID=bb.File_FK LEFT JOIN BBox_Configs_List cfg ON cfg.ID=bf.Config_FK WHERE "+where,args))
         bb=pd.concat(chunks,ignore_index=True);bb["T"]=b.times(bb,"TimeStamp").dt.tz_localize(None);bb=bb.dropna(subset=["T"]).sort_values("T")
         from rov.reports.dsr_line_graphics_matplotlib import DSRLineGraphicsMatplotlib
         g=DSRLineGraphicsMatplotlib(str(self.db_path));d=df.copy();d["TimeStamp"]=dep;d["TimeStamp1"]=rec
@@ -181,12 +180,15 @@ class EOLHTMLReportGenerator(u.EOLUnifiedReportGenerator):
         for cid,part in bb.groupby("SWL_Config_FK",dropna=False):
             if part.empty:continue
             cfg=part.iloc[0].to_dict()
-            for key in ("Vessel_name","rov1_name","rov2_name","gnss1_name","gnss2_name"):
+            for key in ("Vessel_name","rov1_name","rov2_name","gnss1_name","gnss2_name","Depth1_name","Depth2_name"):
                 if pd.isna(cfg.get(key)):cfg[key]=None
-            lo=part["T"].min()-pd.Timedelta(seconds=2);hi=part["T"].max()+pd.Timedelta(seconds=2)
-            avail=set(part["T"].dt.floor("D"))
-            active=(dep.between(lo,hi)&dep.dt.floor("D").isin(avail))|(rec.between(lo,hi)&rec.dt.floor("D").isin(avail))
-            if active.any():groups.append((cid,g._prepare_bbox_common_dataset(part,d.loc[active],cfg)))
+            pad=pd.Timedelta(seconds=max(120,int(self.options.get("qc_event_window") or 60)))
+            lo=part["T"].min()-pad;hi=part["T"].max()+pad
+            active=dep.between(lo,hi)|rec.between(lo,hi)
+            if active.any():
+                common=g._prepare_bbox_common_dataset(part,d.loc[active],cfg)
+                common["qc_raw"]=part
+                groups.append((cid,common))
         return groups
     def bbox_matches(self,df,groups):
         dep=b.times(df,"TimeStamp").dt.tz_localize(None);candidates=[]
@@ -229,19 +231,31 @@ class EOLHTMLReportGenerator(u.EOLUnifiedReportGenerator):
                     z.update_yaxes(title_text=label,row=row,col=1)
                 # Add labelled events to first panel, with no implication of a GNSS fix.
                 ev=d.loc[d.TimeStamp.between(start,end,inclusive="left")]
-                for t,st in zip(ev.TimeStamp,ev.Station):
-                    z.add_vline(x=t,line_width=.6,line_color="#bcc8d4",row="all",col=1)
+                add_event_markers(z,({"t":t,"color":"#bcc8d4"} for t in ev.TimeStamp))
                 z.update_xaxes(title_text="UTC timestamp",row=len(specs),col=1);z.update_layout(hovermode="x unified")
                 if len(z.data):out.append(z)
         return out
     def build_line_report(self,line):
         line=str(line).strip()
         if not re.fullmatch(r"-?\d+",line):raise ValueError("Receiver line must be an integer")
+        started=perf_counter();timings={}
         chosen=self.selected()
         if not chosen:raise ValueError("No EOL sections selected.")
         df=self.read("SELECT * FROM DSR WHERE Line=? ORDER BY Station",(int(line),))
         for cols in (PP,DEP,SEC,REC,("SecondaryEasting1","SecondaryNorthing1")):df[cols[0]],df[cols[1]]=pair(df,cols)
         df["Station"]=b.numeric(df,"Station")
+        # Current project preplot is authoritative when available. Do not silently
+        # mix updated coordinates with stale/ambiguous DSR copies.
+        pp_current=self.optional("SELECT Point,X,Y FROM RPPreplot WHERE Line=?",(int(line),))
+        if not pp_current.empty:
+            pp_current["Point"]=b.numeric(pp_current,"Point")
+            good=pp_current.loc[pp_current.Point.notna()&~pp_current.Point.duplicated(keep=False)].copy()
+            good["X"],good["Y"]=pair(good,("X","Y"))
+            good=good.set_index("Point")
+            df[PP[0]]=df.Station.map(good.X);df[PP[1]]=df.Station.map(good.Y)
+            pp_source="Current RPPreplot by unique station; absent/ambiguous points omitted."
+        else:
+            pp_source="No current RPPreplot rows for the line; using DSR-stored preplot coordinates."
         fb=self.optional("SELECT * FROM REC_DB WHERE Line=?",(int(line),))
         f=u.position_frame(df,fb,self.options.get("fb_vertical_mode","omit"))
         limit=self.options.get("radial_limit_override")
@@ -250,36 +264,49 @@ class EOLHTMLReportGenerator(u.EOLUnifiedReportGenerator):
             if not q.empty:
                 val=b.numeric(q,"max_radial_offset").iloc[0]
                 if pd.notna(val) and val>0:limit=float(val)
+        inter_limit=qc.parse_options(self.options)["qc_inter_limit"]
         # Use identical PDF native table builders, with no PNG-producing section.
         table_keys=[k for k in chosen if k in {"line_summary","dsr_info_table","deployment_summary_statistic","source_summary","position_table","final_comparison","comments"}]
+        tick=perf_counter()
         with tempfile.TemporaryDirectory() as t:
             native={s["key"]:s for s in super().build_content(line,df,table_keys,Path(t))} if table_keys else {}
+        timings["native tables"]=perf_counter()-tick
+        tick=perf_counter()
         groups=[];bb_error=""
-        if set(chosen)&{"bbox_qc_gnss","bbox_qc_motion","deployment_single_node_map","deployment_vs_bbox"}:
+        if set(chosen)&({"bbox_qc_gnss","bbox_qc_motion","deployment_single_node_map","deployment_vs_bbox"}|qc.BBOX_KEYS):
             try:groups=self.bbox_groups(df)
             except Exception as e:
                 b.LOG.exception("BlackBox unavailable");bb_error=str(e)
-        plan=self.optional("SELECT Point FROM RPPreplot WHERE Line=?",(int(line),));planned=plan.Point.nunique() if "Point" in plan else 0
+        timings["BlackBox read"]=perf_counter()-tick
+        tick=perf_counter()
+        plan=pp_current;planned=b.numeric(plan,"Point").nunique() if "Point" in plan else 0
         dp=b.times(df,"TimeStamp");rp=b.times(df,"TimeStamp1")
         counts=[("Planned",planned),("Deployed",df.loc[dp.notna(),"Station"].nunique()),("Recovered",df.loc[rp.notna(),"Station"].nunique())]
         fx,fy=pair(fb,("REC_X","REC_Y"));counts.append(("First break",fb.loc[fx.notna()&fy.notna(),"Point"].nunique() if "Point" in fb else 0))
+        advanced=qc.AdvancedQC(self,f,df,groups,limit,chart,line_trace,pair,planned,need_bbox=bool(set(chosen)&qc.BBOX_KEYS)) if set(chosen)&qc.ADVANCED_KEYS else None
+        timings["full-resolution QC"]=perf_counter()-tick
         sections=[]
         for key in chosen:
-            s=native.get(key,{"key":key,"title":u.SECTIONS[key][1]});s["figures"]=[]
+            tick=perf_counter()
+            s=native.get(key,{"key":key,"title":qc.HTML_SECTIONS[key][1]});s["figures"]=[]
             try:
                 charts=s["figures"]
-                if key=="executive_summary":
+                if key in qc.ADVANCED_KEYS:
+                    s.update(advanced.section(key))
+                    charts=s["figures"]
+                    if bb_error and key in qc.BBOX_KEYS:s["notes"].append("BlackBox load failed: "+bb_error)
+                elif key=="executive_summary":
                     s["cards"]=counts
                     s["notes"]=["Counts of unique receiver stations; deployment/recovery require valid timestamps. First break requires valid XY."]
-                    s["headers"]=["Comparison (m)","Valid N","Mean","P50","P95","Max","Above limit"];s["rows"]=u.radial_stats(f,limit)
+                    s["headers"]=["Comparison (m)","Valid N","Mean","P50","P95","Max","Above limit"];s["rows"]=qc.radial_summary(f,limit,inter_limit)
                 elif key in ("qc_dashboard","final_comparison"):
                     if key=="qc_dashboard":
-                        s["headers"]=["Comparison (m)","Valid N","Mean","P50","P95","Max","Above limit"];s["rows"]=u.radial_stats(f,limit)
+                        s["headers"]=["Comparison (m)","Valid N","Mean","P50","P95","Max","Above limit"];s["rows"]=qc.radial_summary(f,limit,inter_limit)
                     z=chart("Radial positioning statistics",height=420);labels=[a[1] for a in u.SPEC]
                     for stat,fn in (("Mean",lambda s:s.mean()),("P95",lambda s:s.quantile(.95)),("Maximum",lambda s:s.max())):
                         z.add_trace(go.Bar(x=labels,y=[fn(f[k+"_dr"].dropna()) for k,_,_ in u.SPEC],name=stat),row=1,col=1)
                     z.update_layout(barmode="group");z.update_yaxes(title_text="Radial (m)")
-                    if limit:z.add_hline(y=limit,line_dash="dash",line_color="#b33847")
+                    # Mixed comparisons use different limits; report these in the table, not one misleading reference line.
                     charts.append(z)
                 elif key=="project_map":
                     p=self.optional("SELECT Line,Point,X,Y FROM RPPreplot WHERE X IS NOT NULL AND Y IS NOT NULL")
@@ -336,7 +363,7 @@ class EOLHTMLReportGenerator(u.EOLUnifiedReportGenerator):
                     z=chart("Recovery radial offsets");line_trace(z,df.Station,a,"Recovery vs preplot");line_trace(z,df.Station,v,"Recovery vs deployment")
                     z.update_xaxes(title="Station");z.update_yaxes(title="Radial (m)");charts.append(z)
                 elif key in ("xy_preplot","xy_cross"):
-                    charts.extend(scatter_comparison(f,k,title,rov,limit) for k,title,rov in (u.SPEC[:3] if key=="xy_preplot" else u.SPEC[3:]) if f[k+"_dr"].notna().any())
+                    charts.extend(scatter_comparison(f,k,title,rov,limit if key=="xy_preplot" else inter_limit) for k,title,rov in (u.SPEC[:3] if key=="xy_preplot" else u.SPEC[3:]) if f[k+"_dr"].notna().any())
                 elif key=="station_offsets":
                     z=station_panels(f,u.SPEC[:3],METRICS[:2],"Station coordinate offsets",limit);charts.append(z)
                     z=chart("Water depth (magnitude; no tidal correction)")
@@ -344,17 +371,17 @@ class EOLHTMLReportGenerator(u.EOLUnifiedReportGenerator):
                     z.update_yaxes(title="Depth (m)");z.update_xaxes(title="Station");charts.append(z)
                 elif key=="il_xl_radial":charts.append(station_panels(f,u.SPEC[:3],METRICS[2:],"In-line, cross-line and radial offsets",limit))
                 elif key=="recdb_cross":
-                    charts.append(station_panels(f,u.SPEC[4:],(METRICS[0],METRICS[1],METRICS[-1]),"First break vs deployment and recovery",limit))
+                    charts.append(station_panels(f,u.SPEC[4:],(METRICS[0],METRICS[1],METRICS[-1]),"First break vs deployment and recovery",inter_limit))
                     if f.fb_z.notna().any():
                         z=chart("First-break elevation differences");line_trace(z,f.Station,f.fb_z-f.dep_z,"FB − deployment");line_trace(z,f.Station,f.fb_z-f.rcv_z,"FB − recovery");z.update_yaxes(title="ΔZ (m)");z.update_xaxes(title="Station");charts.append(z)
-                elif key=="cdf_boxplots":charts.extend(cdf_box(f,k,title,limit) for k,title,_ in u.SPEC if f[k+"_dr"].notna().any())
+                elif key=="cdf_boxplots":charts.extend(cdf_box(f,k,title,limit if k in ("dep_pp","rcv_pp","rec_pp") else inter_limit) for k,title,_ in u.SPEC if f[k+"_dr"].notna().any())
                 elif key=="heatmaps":
                     z=chart("Radial offset by station",height=400)
                     z.add_trace(go.Heatmap(x=f.Station,y=[title for _,title,_ in u.SPEC],z=[f[k+"_dr"].tolist() for k,_,_ in u.SPEC],
-                        colorscale="RdYlGn_r",zmin=0,zmax=limit,colorbar=dict(title="m"),hovertemplate="Station %{x}<br>%{y}<br>%{z:.3f} m<extra></extra>"),row=1,col=1)
+                        colorscale="Viridis",zmin=0,colorbar=dict(title="m"),hovertemplate="Station %{x}<br>%{y}<br>%{z:.3f} m<extra></extra>"),row=1,col=1)
                     charts.append(z)
                     z=chart("Water depth profile");line_trace(z,f.Station,f.dep_z.abs(),"Deployment");line_trace(z,f.Station,f.rcv_z.abs(),"Recovery");line_trace(z,f.Station,f.fb_z.abs(),"First break");z.update_yaxes(title="Depth (m)");charts.append(z)
-                    s["notes"]=[f"Heatmap color saturates at the radial QC limit of {limit:g} m; hover shows full values." if limit else "No project limit configured; heatmap automatically scales."]
+                    s["notes"]=["Heatmap uses the observed range, not one shared tolerance across different comparisons. Hover shows the original values."]
                 elif key=="directional":charts.extend(directional(f,k,title) for k,title,_ in u.SPEC if f[k+"_az"].notna().any())
                 elif key=="polar":charts.extend(polar_plot(f,k,title,rov) for k,title,rov in u.SPEC if f[k+"_az"].notna().any())
                 # Don't display empty Plotly frames as if data existed.
@@ -364,13 +391,20 @@ class EOLHTMLReportGenerator(u.EOLUnifiedReportGenerator):
             except Exception as e:
                 b.LOG.exception("HTML EOL section %s failed",key);s["notes"]=[f"Section generation failed: {type(e).__name__}: {e}"];s["figures"]=[]
             sections.append(s)
+            timings[key]=perf_counter()-tick
+        tick=perf_counter()
         out=self.run_dir/f"EOL_Line_{line}.html"
-        temp=out.with_suffix(".tmp");temp.write_text(render_html(self.metadata(line),sections,limit),encoding="utf-8");temp.replace(out)
+        temp=out.with_suffix(".tmp");temp.write_text(render_html({**self.metadata(line),"qc_options":qc.parse_options(self.options),"preplot_source":pp_source,"graphics_options":graphics_options(self.options)},sections,limit),encoding="utf-8");temp.replace(out)
+        timings["HTML render/write"]=perf_counter()-tick
+        total=perf_counter()-started
+        slow=", ".join(f"{k}={v:.2f}s" for k,v in sorted(timings.items(),key=lambda i:-i[1])[:8])
+        b.LOG.info("EOL HTML line %s generated in %.2fs (%s)",line,total,slow)
+        print(f"[EOL HTML] Line {line}: {total:.2f}s; {slow}",flush=True)
         return str(out)
 
 def trace_has_data(t):
     # Ignore all-NaN arrays; preserve numeric zero offsets.
-    for attr in ("y","r","z"):
+    for attr in (("x",) if t.type=="histogram" else ("y","r","z")):
         v=getattr(t,attr,None)
         if v is not None:
             try:return bool(pd.notna(np.asarray(v,dtype=object)).any())
@@ -382,14 +416,42 @@ CSS="""
 """
 SCRIPT=r"""
 (()=>{const cfg={responsive:true,displaylogo:false,scrollZoom:true,toImageButtonOptions:{format:'svg',filename:'EOL_plot'}};
-function draw(el){if(el.dataset.state)return;el.dataset.state='pending';try{const p=JSON.parse(el.nextElementSibling.textContent);el.innerHTML='';Plotly.newPlot(el,p.data,p.layout,cfg).then(()=>{el.dataset.state='ready';el.dataset.originalHeight=String(p.layout.height||400);if(window.SWLLineMap)window.SWLLineMap.bind(el);if(el.closest('.plotwrap')===document.fullscreenElement)Plotly.relayout(el,{height:Math.max(400,innerHeight-95)})}).catch(e=>{el.textContent='Chart could not render: '+e.message;el.dataset.state='error'})}catch(e){el.textContent='Chart could not render: '+e.message;el.dataset.state='error'}}
-const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){draw(e.target);io.unobserve(e.target)}}),{rootMargin:'350px'});
-document.querySelectorAll('.plot').forEach(e=>io.observe(e));
-document.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){const p=d.querySelector('.plot');if(p){draw(p);if(p.dataset.state==='ready')Plotly.Plots.resize(p)}}}));
+function ensurePlotly(){if(window.Plotly)return;const inert=document.getElementById('swl-plotly-source');if(!inert)throw Error('Plotly runtime unavailable');const script=document.createElement('script');script.textContent=inert.textContent;document.head.appendChild(script);inert.remove();if(!window.Plotly)throw Error('Plotly runtime failed to initialize')}
+async function draw(el){
+ if(el.dataset.state)return;el.dataset.state='pending';const started=performance.now();
+ try{
+   const p=JSON.parse(el.nextElementSibling.textContent);el.dataset.originalHeight=String(p.layout.height||400);
+   if(el.dataset.backend==='bokeh'){
+     try{if(!window.SWLBokeh)throw Error('BokehJS unavailable');await window.SWLBokeh.draw(el,p,window.SWLGraphicsSettings.html_webgl);}
+     catch(e){console.warn('Bokeh fallback: '+e.message);el.dataset.fallback=e.message;el.dataset.backend='plotly';delete el.swlBokeh;delete el.closest('.plotwrap').dataset.bound;el.style.minHeight=el.dataset.originalHeight+'px';}
+   }
+   if(el.dataset.backend!=='bokeh'){ensurePlotly();el.innerHTML='';await Plotly.newPlot(el,p.data,p.layout,cfg);}
+   el.dataset.state='ready';el.dataset.renderMs=String(Math.round(performance.now()-started));
+   if(window.SWLLineMap&&!el.swlBokeh)window.SWLLineMap.bind(el);
+   if(window.SWLQC)window.SWLQC.bind(el);
+   if(el.closest('.plotwrap')===document.fullscreenElement){if(el.swlBokeh)window.SWLBokeh.resize(el,true);else Plotly.relayout(el,{height:Math.max(400,innerHeight-95)});}
+ }catch(e){el.textContent='Chart could not render: '+e.message;el.dataset.state='error';console.error(e);}
+}
+window.SWLDraw=draw;
+window.SWLChartTimings=()=>Array.from(document.querySelectorAll('.plot[data-state="ready"]')).map(p=>({plot:p.id,title:p.swlBokeh?.layout.title?.text||p.layout?.title?.text||'',renderer:p.dataset.backend,render_ms:Number(p.dataset.renderMs),bokeh_backend:p.swlBokeh?[...new Set(p.swlBokeh.panels.map(z=>z.f.output_backend))].join(', '):'',fallback:p.dataset.fallback||''}));
+const resizePlot=p=>{if(p.swlBokeh)window.SWLBokeh.resize(p,p.closest('.plotwrap')===document.fullscreenElement);else if(window.Plotly)Plotly.Plots.resize(p)};
+if(window.SWLGraphicsSettings.html_lazy_charts!==false){
+ const visible=new Set();let draining=false;
+ async function drain(){if(draining)return;draining=true;try{while(visible.size){
+   const el=[...visible].filter(p=>!p.dataset.state).sort((a,b)=>Math.abs(a.getBoundingClientRect().top)-Math.abs(b.getBoundingClientRect().top))[0];
+   if(!el){visible.clear();break;}visible.delete(el);io.unobserve(el);await draw(el);await new Promise(r=>setTimeout(r,0));
+ }}finally{draining=false;}}
+ const io=new IntersectionObserver(entries=>{for(const e of entries){if(e.isIntersecting&&!e.target.dataset.state)visible.add(e.target);else visible.delete(e.target);}drain();},{rootMargin:'150px'});
+ document.querySelectorAll('.plot').forEach(e=>io.observe(e));
+}else{
+ // Yield between charts so the browser can paint and handle user input.
+ (async()=>{for(const el of document.querySelectorAll('.plot')){await draw(el);await new Promise(resolve=>setTimeout(resolve,0));}})();
+}
+document.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){const p=d.querySelector('.plot');if(p){draw(p);if(p.dataset.state==='ready')resizePlot(p)}}}));
 document.querySelectorAll('[data-expand]').forEach(b=>b.addEventListener('click',async()=>{const w=b.closest('.plotwrap'),p=w.querySelector('.plot');draw(p);try{if(document.fullscreenElement)await document.exitFullscreen();else if(w.requestFullscreen)await w.requestFullscreen();else w.classList.toggle('expanded')}catch(e){p.scrollIntoView({block:'center'})}}));
-function resize(){document.querySelectorAll('.plot[data-state="ready"]').forEach(p=>{if(p.offsetWidth)Plotly.Plots.resize(p)})}
+function resize(){document.querySelectorAll('.plot[data-state="ready"]').forEach(p=>{if(p.offsetWidth)resizePlot(p)})}
 document.addEventListener('fullscreenchange',()=>setTimeout(()=>{
- document.querySelectorAll('.plot[data-state="ready"]').forEach(p=>{const w=p.closest('.plotwrap'),height=w===document.fullscreenElement?Math.max(400,innerHeight-(w.hasAttribute('data-line-map')?145:95)):Number(p.dataset.originalHeight||400);if(p.layout.height!==height)Plotly.relayout(p,{height});});resize()
+ document.querySelectorAll('.plot[data-state="ready"]').forEach(p=>{const w=p.closest('.plotwrap'),height=w===document.fullscreenElement?Math.max(400,innerHeight-(w.hasAttribute('data-line-map')?145:95)):Number(p.dataset.originalHeight||400);if(p.swlBokeh)window.SWLBokeh.resize(p,w===document.fullscreenElement);else if(p.layout.height!==height)Plotly.relayout(p,{height});});resize()
 },80));document.getElementById('wide').addEventListener('click',()=>{document.body.classList.toggle('wide');setTimeout(resize,80)});
 document.getElementById('menu').addEventListener('click',()=>document.querySelector('.nav').classList.toggle('open'));document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',()=>document.querySelector('.nav').classList.remove('open')));
 document.querySelectorAll('.tablebox').forEach(box=>{const table=box.querySelector('table'),body=table.tBodies[0],input=box.querySelector('input'),count=box.querySelector('small');
@@ -407,18 +469,34 @@ def html_table(headers,rows,groups=None,title=None):
     return (f"<h3>{esc(title)}</h3>" if title else "")+'<div class="tablebox"><div class="tablebar"><input type="search" aria-label="Filter table" placeholder="Filter rows…"><button data-csv>Export visible CSV</button><small></small></div><div class="tblwrap"><table><thead><tr>'+''.join(f'<th title="Click to sort">{esc(h)}</th>' for h in hs)+'</tr></thead><tbody>'+''.join('<tr>'+''.join(f'<td>{esc(v)}</td>' for v in row)+'</tr>' for row in rows)+'</tbody></table></div></div>'
 
 def render_html(meta,sections,limit):
-    nav=[];parts=[];n=0
+    opts_graphics=graphics_options(meta.get("graphics_options",{}));check_bokeh(opts_graphics)
+    nav=[];parts=[];n=0;last_chapter=-1;nbokeh=0
+    plotly_source=get_plotlyjs()
+    # In Bokeh mode delay parsing the large Plotly runtime until first use.
+    # Code is already bundled locally, there is no network request.
+    plotly_tag='<script id="swl-plotly-source" type="text/plain">'+plotly_source+'</script>' if opts_graphics["html_graphics_engine"]!="plotly" else '<script>'+plotly_source+'</script>'
+    settings_js='window.SWLGraphicsSettings='+js(opts_graphics)+';'
+    
     for s in sections:
-        key=s["key"];num,title=u.SECTIONS[key];title="Receiver Line Map" if key=="deployment_single_node_map" else title;heading=f"{num}{'.' if '.' not in num else ''} {title}"
+        key=s["key"];num,title=qc.HTML_SECTIONS[key];heading=f"{num} {title}"
+        chapter_idx=int(num.split(".")[0])-1
+        if chapter_idx!=last_chapter:
+            nav.append(f'<div class="chapter">{chapter_idx+1}. {esc(qc.CHAPTERS[chapter_idx][1])}</div>')
+            last_chapter=chapter_idx
         nav.append(f'<a href="#{key}" class="{"sub" if "." in num else ""}">{esc(heading)}</a>')
         chunks=[f'<section class="section" id="{key}"><h2>{esc(heading)}</h2>']
         for note in s.get("notes",[]):chunks.append(f'<p class="note">{esc(note)}</p>')
         if s.get("cards"):chunks.append('<div class="cards">'+''.join(f'<div class="metric"><strong>{esc(v)}</strong><span>{esc(k)}</span></div>' for k,v in s["cards"])+'</div>')
+        if s.get("event_data"):
+            chunks.append('<div class="qc-focusbar"><span id="qc-event-status">Select a station to focus its line map and BlackBox time plots.</span><button id="qc-go-map" disabled>Go to map</button><button id="qc-go-nav" disabled>Go to time plots</button><button id="qc-reset-time">Reset time zoom</button></div><script type="application/json" class="qc-event-data">'+js(s["event_data"])+'</script>')
         if s.get("headers"):chunks.append(html_table(s["headers"],s.get("rows",[])))
         for table in s.get("tables",[]):chunks.append(html_table(table["headers"],table.get("rows",[]),table.get("groups"),table.get("title")))
         for figure in s.get("figures",[]):
             n+=1;payload=safe_plot_json(figure);title=figure.layout.title.text or f"Plot {n}"
-            content=f'<div class="plot" id="plot-{n}" style="min-height:{int(figure.layout.height or 400)}px"><div class="placeholder">Loading interactive plot…</div></div><script type="application/json">{payload}</script>'
+            backend=pick_backend(figure,key,opts_graphics);nbokeh+=backend=="bokeh"
+            plot_meta=html.escape(js(figure.layout.meta or {}),quote=True)
+            content=f'<div class="plot" id="plot-{n}" data-backend="{backend}" data-plot-meta="{plot_meta}" style="min-height:{int(figure.layout.height or 400)}px"><div class="placeholder">Loading interactive plot…</div></div><script type="application/json">{payload}</script>'
+            
             if s.get("line_map"):
                 chunks.append(wrap_map(content,s["line_map"],js))
             else:
@@ -435,5 +513,15 @@ def render_html(meta,sections,limit):
         value=esc(v or "—")
         return value.replace("\n","<br>") if k=="Vessels" else value
     info=''.join(f'<div><span>{esc(k)}</span>{cover_value(k,v)}</div>' for k,v in metadata)
-    # Plotly.js is embedded once; no CDN, external CSS/fonts or fetch calls.
-    return f'<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EOL Report – Line {esc(meta["line"])}</title><style>{CSS}{CSS_LINE_MAP}</style><script>{get_plotlyjs()}</script></head><body><header class="top"><button class="menu" id="menu">Contents</button><strong>EOL REPORT</strong><span class="project">{esc(meta["project"])} · Line {esc(meta["line"])}</span><div class="right"><button id="wide">Toggle wide view</button></div></header><div class="shell"><nav class="nav"><h2>Contents</h2><a href="#cover">Report overview</a>{"".join(nav)}</nav><main><section class="cover" id="cover">{logo}<h1>END OF LINE REPORT</h1><p>Receiver positioning, deployment, source and recovery QC</p><div class="meta">{info}</div></section><p class="note">Interactive offline report. Zoom / pan with the plot toolbar, hover to inspect values, click legends to hide series, and expand individual plots. Horizontal comparisons use first coordinate source minus second; missing/zero XY and ambiguous duplicate stations excluded from advanced positioning comparisons. No automatic tidal correction.</p>{"".join(parts)}<div class="foot">SeisWebLog · EOL Report · {n} interactive plots</div></main></div><noscript>Enable JavaScript in your browser to view interactive charts. Tables remain available.</noscript><script>{SCRIPT_LINE_MAP}{SCRIPT}</script></body></html>'
+    info+=f'<div><span>Preplot reference</span>{esc(meta.get("preplot_source","—"))}</div>'
+    opts=meta.get("qc_options",{})
+    settings=[("Inter-solution radial limit",opts.get("qc_inter_limit"),"m"),("INS / USBL radial limit",opts.get("qc_nav_limit"),"m"),("Depth difference limit",opts.get("qc_depth_limit"),"m"),("GNSS limit (verified reference only)",opts.get("qc_gnss_limit"),"m"),("Maximum observation gap",opts.get("qc_gap_limit"),"s"),("ROV minimum depth",opts.get("qc_min_depth"),"m"),("ROV maximum depth",opts.get("qc_max_depth"),"m"),("Event half-window",opts.get("qc_event_window"),"s")]
+    for k,v,unit in settings:info+=f'<div><span>{esc(k)}</span>{esc(f"{v:g} {unit}" if v is not None else "Not configured")}</div>'
+    # Inline BokehJS only when at least one compatible plot is requested.
+    library_tags=plotly_tag+(bokeh_scripts(opts_graphics["html_webgl"]) if nbokeh else "")
+    renderers=graphics_script() if nbokeh else ""
+    info+=f'<div><span>Graphics engine</span>{esc(opts_graphics["html_graphics_engine"].title())} · {nbokeh} Bokeh / {n-nbokeh} Plotly plots</div>'
+    info+=f'<div><span>WebGL allowed / load on demand</span>{"On" if opts_graphics["html_webgl"] and nbokeh else "Off"} / {"On" if opts_graphics["html_lazy_charts"] else "Off"}</div>'
+    # Plotly and BokehJS are local inline bundles; no CDN.
+    
+    return f'<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EOL Report – Line {esc(meta["line"])}</title><style>{CSS}{CSS_LINE_MAP}{CSS_QC}.swl-bokeh-title{{font-size:16px;font-weight:600;color:#002060;margin:8px 14px}}.swl-bokeh-target{{width:100%;min-width:0}}.plot[data-backend="bokeh"]{{padding:8px;min-height:0}}.plotwrap:fullscreen .plot[data-backend="bokeh"]{{height:auto!important}}</style>{library_tags}</head><body><header class="top"><button class="menu" id="menu">Contents</button><strong>EOL REPORT</strong><span class="project">{esc(meta["project"])} · Line {esc(meta["line"])}</span><div class="right"><button id="wide">Toggle wide view</button></div></header><div class="shell"><nav class="nav"><h2>Contents</h2><a href="#cover">Report overview</a>{"".join(nav)}</nav><main><section class="cover" id="cover">{logo}<h1>END OF LINE REPORT</h1><p>Receiver positioning, deployment, source and recovery QC</p><div class="meta">{info}</div></section><p class="note">Interactive offline report. Zoom / pan with the plot toolbar, hover to inspect values, click legends to hide series, and expand individual plots. Horizontal comparisons use first coordinate source minus second; missing/zero XY and ambiguous duplicate stations excluded from advanced positioning comparisons. No automatic tidal correction.</p>{"".join(parts)}<div class="foot">SeisWebLog · EOL Report · {n} interactive plots</div></main></div><noscript>Enable JavaScript in your browser to view interactive charts. Tables remain available.</noscript><script>{settings_js}{renderers}{SCRIPT_LINE_MAP}{SCRIPT_QC}{SCRIPT}window.SWLQC.init();</script></body></html>'

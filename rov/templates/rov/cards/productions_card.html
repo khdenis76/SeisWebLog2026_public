@@ -113,6 +113,13 @@
                </div>
                <div class="tab-pane fade" id="pills-bbox-list" role="tabpanel" aria-labelledby="pills-bbox-list-tab" tabindex="0">
                    <div class="clearfix mb-2">
+                        <!-- SWL_BBOX_QC_REPORT_V1 -->
+                        <button type="button" class="btn btn-primary float-start me-2"
+                                id="btn-bbox-qc-report"
+                                data-url="{% url 'bbox_qc_report' %}"
+                                data-project-id="{{ project.id }}" disabled>
+                            <i class="fas fa-file-export me-2"></i>Black Box QC Report
+                        </button>
                         <button type="button"
                                 class="btn btn-success float-end me-2"
                                 id="bbox-filter-button"

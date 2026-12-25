@@ -258,11 +258,23 @@ def eol_generate_reports(request):
     if engine in {"reportlab", "html"}:
         try:
             from rov.eol.unified_reportlab import clean_selection, parse_options
-            sections = clean_selection(payload.get("sections") or [])
             extra_options = parse_options(payload)
+            if engine == "html":
+                # SWL_EOL_ADVANCED_HTML_V6
+                from rov.eol.html_qc import clean_selection as html_selection, parse_options as html_options
+                sections = html_selection(payload.get("sections") or [])
+                extra_options.update(html_options(payload))
+                # SWL_EOL_GRAPHICS_V8
+                from rov.eol.html_graphics import graphics_options, check_bokeh
+                extra_options.update(graphics_options(payload))
+                check_bokeh(extra_options)
+            else:
+                sections = clean_selection(payload.get("sections") or [])
         except ModuleNotFoundError as exc:
             if exc.name == "reportlab":
                 return JsonResponse({"error": "Install ReportLab in the SeisWebLog Python environment."}, status=500)
+            if engine == "html" and exc.name in {"plotly", "narwhals"}:
+                return JsonResponse({"error": "Install Plotly in the SeisWebLog Python environment."}, status=500)
             raise
         except ValueError as exc:
             return JsonResponse({"error": str(exc)}, status=400)

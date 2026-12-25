@@ -3536,6 +3536,98 @@ WHERE Area IS NOT NULL
 
         return result
 
+    @staticmethod
+    def _set_sps_header_coordinate_status(header_lines, kind, rows, export_date=None):
+        """Describe the coordinates actually present in this exported R file."""
+        # SWL_SPS_H991_COORD_STATUS_V1
+        from datetime import datetime, timezone
+        import math
+        import pandas as pd
+
+        kind = int(kind)
+        stamp = (export_date or datetime.now(timezone.utc).date()).strftime("%d.%m.%Y")
+        status = "Provisional"
+        if kind == 0:
+            source = "DSR deployment"
+        elif kind == 1:
+            source = "DSR recovery"
+            if "ROV1" in rows:
+                missing = rows["ROV1"].isna() | rows["ROV1"].astype(str).str.strip().eq("")
+                if missing.any():
+                    source += f"; deployment fallback={int(missing.sum())}"
+        elif kind == 2:
+            # The existing FB exporter substitutes deployment coordinates if any
+            # REC_X/Y/Z are missing. Check the retained rows, not the chosen mode
+            # alone, so a mixed file is never incorrectly called entirely final.
+            valid = pd.Series(True, index=rows.index)
+            if "REC_ID" in rows:
+                valid &= rows["REC_ID"].notna() & rows["REC_ID"].astype(str).str.strip().ne("")
+            else:
+                valid &= False
+            for field in ("REC_X", "REC_Y", "REC_Z"):
+                if field not in rows:
+                    valid &= False
+                    continue
+                x = pd.to_numeric(rows[field], errors="coerce")
+                valid &= x.notna() & x.map(lambda v: math.isfinite(float(v)) if pd.notna(v) else False)
+                if field in ("REC_X", "REC_Y"):
+                    valid &= x.ne(0)
+            incomplete = len(rows) - int(valid.sum())
+            if incomplete == 0 and len(rows):
+                status = "Final"
+                source = "First-break solution (REC_DB)"
+            else:
+                source = f"First-break/DSR fallback or invalid FB={incomplete}"
+        else:
+            raise ValueError("Unsupported receiver coordinate source.")
+        comment = "H26 Coordinate source: " + source + ";"
+        if len(comment) > 80:
+            raise ValueError("SPS coordinate source comment exceeds 80 columns.")
+
+        # Preserve all other header records and the existing time/surveyor.
+        # Replace a previous source comment instead of accumulating duplicates.
+        result = []
+        matches = sum(str(raw).startswith("H991") for raw in header_lines)
+        if matches > 1:
+            raise ValueError("SPS template contains duplicate H991 records.")
+        newline = next(("\r\n" if raw.endswith("\r\n") else "\n"
+                        for raw in header_lines if raw.endswith("\n")), "\n")
+        def make_status(prefix, fields, eol):
+            fields = [v.strip() or "N/A" for v in fields]
+            fields += ["N/A"] * (4-len(fields))
+            fields[0], fields[1] = status, stamp
+            payload = ",".join(fields) + ";"
+            if len(payload) > 36 or not payload.isascii():
+                raise ValueError("H991 parameters exceed columns 33–68 or contain non-ASCII text. Shorten the surveyor name in the header template.")
+            return [(prefix + payload).ljust(80) + eol, comment.ljust(80) + eol]
+
+        for raw in header_lines:
+            line = raw.rstrip("\r\n")
+            eol = raw[len(line):] or newline
+            if line.startswith("H26 Coordinate source: "):
+                continue
+            if line.startswith("H991"):
+                if len(line) < 32:
+                    raise ValueError("H991 description must occupy columns 5–32.")
+                value, sep, tail = line[32:].partition(";")
+                if sep and tail.strip():
+                    raise ValueError("Unexpected text after H991 semicolon.")
+                result.extend(make_status(line[:32], value.split(",", 3), eol))
+            else:
+                result.append(raw)
+                if not matches and line.startswith("H990"):
+                    # Insert immediately after H990 when no H991 exists.
+                    if not raw.endswith(("\r", "\n")):
+                        result[-1] += eol
+                    result.extend(make_status("H991" + "Coord. status final/prov".ljust(28), [], eol))
+                    matches = 1
+        if not matches:
+            # Missing H990 as well: append the standard metadata record.
+            if result and not result[-1].endswith(("\r", "\n")):
+                result[-1] += newline
+            result.extend(make_status("H991" + "Coord. status final/prov".ljust(28), [], newline))
+        return result
+
     def export_dsr_lines_to_sps(
             self,
             export_dir,
@@ -3956,10 +4048,18 @@ WHERE Area IS NOT NULL
                     ) from None
             return buf
 
-        def write_file(path, blocks):
+        from datetime import datetime as _swl_datetime, timezone as _swl_timezone
+        _swl_export_date = _swl_datetime.now(_swl_timezone.utc).date()
+
+        def write_file(path, blocks, status_rows):
+            file_header = None
+            if header_lines and export_header:
+                # Validate before opening/truncating any existing output.
+                file_header = self._set_sps_header_coordinate_status(
+                    header_lines, kind, status_rows, _swl_export_date)
             with open(path, "w", encoding="utf-8") as out:
-                if header_lines and export_header:
-                    out.writelines(header_lines)
+                if file_header:
+                    out.writelines(file_header)
 
                 for block in blocks:
                     out.writelines(block)
@@ -3987,7 +4087,7 @@ WHERE Area IS NOT NULL
                     fname = f"{line_code}{fname_line}.R01" if use_line_code else f"{fname_line}.R01"
                     fpath = export_dir / fname
 
-                    write_file(fpath, [(v21_blocks[line] if is_v21 else build_lines_v1(part, rec_name))])
+                    write_file(fpath, [(v21_blocks[line] if is_v21 else build_lines_v1(part, rec_name))], part)
                     created_files.append(str(fpath))
 
             else:
@@ -4016,7 +4116,7 @@ WHERE Area IS NOT NULL
                     rec_name = record_line_name(line)
                     blocks.append((v21_blocks[line] if is_v21 else build_lines_v1(part, rec_name)))
 
-                write_file(fpath, blocks)
+                write_file(fpath, blocks, df[df["Line"].isin(selected_lines_int)])
                 created_files.append(str(fpath))
 
         except Exception as e:
