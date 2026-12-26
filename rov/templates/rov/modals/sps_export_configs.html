@@ -1,0 +1,42 @@
+<!-- SWL_SPS_EXPORT_CONFIGS_v1 -->
+<section id="sps-config-manager" data-url="{% url 'sps_export_config_api' %}"
+         class="p-3 rounded border mb-4" style="background: var(--bs-tertiary-bg);">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <h6 class="mb-0 fw-semibold"><i class="fas fa-sliders me-2"></i>Export Configuration</h6>
+        <button type="button" id="sps-config-refresh" class="btn btn-sm btn-outline-secondary"
+                title="Refresh saved configurations" aria-label="Refresh saved configurations">
+            <i class="fas fa-rotate"></i>
+        </button>
+    </div>
+    <label class="form-label" for="sps-config-select">Saved configuration</label>
+    <select id="sps-config-select" class="form-select mb-3" disabled>
+        <option value="">Manual settings</option>
+    </select>
+    <div class="row g-2 align-items-end">
+        <div class="col-md-6">
+            <label for="sps-config-name" class="form-label">Configuration name</label>
+            <input id="sps-config-name" class="form-control" type="text" maxlength="80"
+                   placeholder="e.g. Deployment – SPS 2.1" disabled>
+        </div>
+        <div class="col-md-6 d-flex flex-wrap gap-2">
+            <button type="button" id="sps-config-save" class="btn btn-primary btn-sm" disabled>
+                <i class="fas fa-plus me-1"></i>Save new
+            </button>
+            <button type="button" id="sps-config-update" class="btn btn-outline-primary btn-sm" disabled>Update</button>
+            <button type="button" id="sps-config-delete" class="btn btn-outline-danger btn-sm" disabled>Delete</button>
+        </div>
+    </div>
+    <div class="mt-3 d-flex flex-wrap gap-2">
+        <button type="button" id="sps-config-download" class="btn btn-outline-secondary btn-sm" disabled>
+            <i class="fas fa-download me-1"></i>Download JSON
+        </button>
+        <button type="button" id="sps-config-import" class="btn btn-outline-secondary btn-sm" disabled>
+            <i class="fas fa-file-import me-1"></i>Import JSON
+        </button>
+        <input id="sps-config-file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div id="sps-config-status" class="form-text mt-2" role="status" aria-live="polite">
+        Choose a saved configuration to apply its settings.
+    </div>
+    <div class="form-text">Receiver line selection and tide-correction confirmation are never saved.</div>
+</section>

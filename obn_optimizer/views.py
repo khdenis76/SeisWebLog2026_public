@@ -8,6 +8,7 @@ from core.models import UserSettings
 from .engine import layouts,read
 from .fleet import schedule
 from . import source
+from .map_preview import receiver_preview, source_preview
 
 def workbook(result,c,project):
     from openpyxl import Workbook
@@ -61,6 +62,11 @@ def planner(request):
         return redirect('projects') if request.method=='GET' else JsonResponse({'error':'Select a project first.'},status=409)
     if p.is_deleted or not p.can_view(request.user):raise PermissionDenied
     try:
+        if request.method=='POST' and 'preview' in request.GET:
+            c=json.loads(request.body)
+            if str(p.pk)!=c['project']:raise ValueError('Active project changed. Reload.')
+            preview=source_preview if 'source' in request.GET else receiver_preview
+            return JsonResponse(preview(p.db_path,c['layout']))
         if 'source' in request.GET:
             if request.method=='GET':
                 try:

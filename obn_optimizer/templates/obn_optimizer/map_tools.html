@@ -1,0 +1,83 @@
+<script>
+/* Common projected-metre map interactions; no additional browser library. */
+window.ObnMapTools = {
+  fit(points, width, height, margin=56) {
+    let minE=Infinity,maxE=-Infinity,minN=Infinity,maxN=-Infinity;
+    for(const p of points) {
+      if(!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+      minE=Math.min(minE,p[0]);maxE=Math.max(maxE,p[0]);
+      minN=Math.min(minN,p[1]);maxN=Math.max(maxN,p[1]);
+    }
+    if(!Number.isFinite(minE))return null;
+    return {x:(minE+maxE)/2,y:(minN+maxN)/2,
+      z:Math.min(Math.max(1,width-margin)/Math.max(10,maxE-minE),
+                 Math.max(1,height-margin)/Math.max(10,maxN-minN))};
+  },
+  start(value) {
+    if(!value.trim())return null;
+    const parts=value.split(',');
+    if(parts.length!==2||parts.some(x=>!x.trim()))return null;
+    const p=parts.map(Number);
+    return p.every(Number.isFinite)?p:null;
+  },
+  bind(canvas,{view,change,ready,picking,pick,hover,cancel}) {
+    let pointer=null;
+    const local=e=>{
+      const r=canvas.getBoundingClientRect();
+      return [e.clientX-r.left,e.clientY-r.top];
+    };
+    const world=(u,v)=>{
+      const {x,y,z}=view();
+      return [x+(u-canvas.clientWidth/2)/z,y-(v-canvas.clientHeight/2)/z];
+    };
+    canvas.onwheel=e=>{
+      if(!ready())return;
+      e.preventDefault();
+      const [u,v]=local(e),[a,b]=world(u,v),old=view();
+      const z=Math.min(100,Math.max(1e-9,old.z*(e.deltaY>0?.8:1.25)));
+      change({x:a-(u-canvas.clientWidth/2)/z,y:b+(v-canvas.clientHeight/2)/z,z});
+    };
+    canvas.onpointerdown=e=>{
+      if(!ready()||e.button!==0||pointer)return;
+      const [u,v]=local(e);pointer={id:e.pointerId,u,v,prevU:u,prevV:v,drag:false};
+      canvas.setPointerCapture(e.pointerId);
+    };
+    canvas.onpointermove=e=>{
+      if(!ready())return;
+      const [u,v]=local(e);
+      if(pointer&&pointer.id===e.pointerId){
+        if(!pointer.drag&&Math.hypot(u-pointer.u,v-pointer.v)>4){
+          pointer.drag=true;canvas.style.cursor='grabbing';
+        }
+        if(pointer.drag){
+          const {x,y,z}=view();
+          change({x:x-(u-pointer.prevU)/z,y:y+(v-pointer.prevV)/z,z});
+          pointer.prevU=u;pointer.prevV=v;
+        }
+      }else if(hover){hover(u,v,world(u,v));}
+    };
+    function release(e,accept){
+      if(!pointer||pointer.id!==e.pointerId)return;
+      const [u,v]=local(e);
+      const wasDrag=pointer.drag||Math.hypot(u-pointer.u,v-pointer.v)>4;pointer=null;
+      if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+      canvas.style.cursor=picking()?'crosshair':'grab';
+      if(accept&&!wasDrag&&picking()&&ready()&&u>=0&&v>=0&&u<=canvas.clientWidth&&v<=canvas.clientHeight)pick(world(u,v));
+    }
+    canvas.onpointerup=e=>release(e,true);
+    canvas.onpointercancel=e=>release(e,false);
+    canvas.onlostpointercapture=e=>{if(pointer?.id===e.pointerId){pointer=null;canvas.style.cursor=picking()?'crosshair':'grab';}};
+    canvas.onpointerleave=()=>{if(hover&&!pointer)hover(null,null,null)};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&picking())cancel()});
+  },
+  marker(ctx,point,name,xy) {
+    const [u,v]=xy(point);
+    if(u<-25||v<-25||u>ctx.canvas.width+25||v>ctx.canvas.height+25)return;
+    ctx.save();ctx.globalAlpha=1;ctx.setLineDash([]);ctx.lineWidth=2;
+    ctx.strokeStyle='#ffe081';ctx.fillStyle='#ffe081';
+    ctx.beginPath();ctx.arc(u,v,7,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(u-11,v);ctx.lineTo(u+11,v);ctx.moveTo(u,v-11);ctx.lineTo(u,v+11);ctx.stroke();
+    ctx.fillText(name+' start',u+12,v-9);ctx.restore();
+  }
+};
+</script>

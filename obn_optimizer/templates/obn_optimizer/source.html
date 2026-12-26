@@ -15,7 +15,12 @@
 #srcPlan :is(a,h5,strong,summary){color:#75e8cb}
 #srcPlan h5{margin:16px 0 6px}
 #srcPlan .flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
-#srcPlan #shipsSrc input{width:49%;margin:2px 0}
+#srcPlan #shipsSrc>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:6px;margin:5px 0}
+#srcPlan #shipsSrc>div[hidden]{display:none}
+#srcPlan #shipsSrc input{min-width:0;width:100%}
+#srcPlan #shipsSrc button[aria-pressed=true]{background:#ffe081;color:#18212a}
+#srcPlan #pickSrc{color:#ffe081;min-height:1.5em}
+#srcPlan #previewSrc,#coordsSrc{display:block;min-height:1.5em}
 #srcPlan canvas{display:block;width:100%;height:370px;background:#081625;border-radius:8px;cursor:grab;touch-action:none}
 #srcPlan .off{text-decoration:line-through;opacity:.45}
 #srcPlan table{width:100%;font-size:13px}
@@ -60,28 +65,63 @@
 <h5>Fleet</h5>
 <label>Source vessels<input name="vessels" type="number" min="1" max="50" required value="1"></label>
 <div id="shipsSrc"></div>
-<small>Name and optional start E,N (m). Blank starts use the first assigned run-in. Vessels work in parallel from now (UTC).</small>
+<small>Name and optional start E,N (m). Click Pick beside a vessel and then click the map. Blank starts use the first assigned run-in. Vessels work in parallel from now (UTC).</small>
 <button class="primary" id="calcSrc">Calculate source time</button>
 </form><article>
 <div role="status" id="msgSrc">Choose source lines and review the example settings.</div>
-<div class="flex"><select id="scenarioSrc" aria-label="Scenario"><option value="recommended">Planned order</option><option value="baseline">Adjacent reference</option></select><button id="exportSrc" disabled>Export Excel</button></div>
+<div class="flex"><select id="scenarioSrc" aria-label="Scenario"><option value="recommended">Planned order</option><option value="baseline">Adjacent reference</option></select><button id="exportSrc" disabled>Export Excel</button><button id="surveySrc">Fit survey</button></div>
 <div id="reportSrc" hidden><strong id="kpiSrc"></strong><small id="statsSrc"></small>
 <div style="overflow:auto"><table id="summarySrc"></table></div>
 <div class="flex">Vessel <select id="routeSrc" aria-label="Vessel"></select><button id="fitSrc">Fit map</button></div>
 <div class="flex" id="turnNav"><button id="prevTurn" aria-label="Previous turn">‹</button><select aria-label="Inspect line change" id="inspectTurn"></select><button id="nextTurn" aria-label="Next turn">›</button></div>
 <small id="changeDetails"></small>
 <small id="turnStats"></small><div id="splitSrc"></div><div class="flex" id="timesSrc"></div></div>
+<small id="previewSrc" role="status">Loading source preplot overview…</small>
+<div id="pickSrc" role="status"></div>
 <canvas id="mapSrc"></canvas>
 <div class="flex" id="keySrc"></div>
-<small>North up · Scroll to zoom · Drag to pan · Click a legend entry to toggle it</small>
+<small id="coordsSrc">North up · Scroll to zoom · Drag to pan · Hover for coordinates · Click a legend entry to toggle it</small>
 <p style="margin-top:12px">Each selected SPPreplot line represents one sail pass. Timing uses vessel positions fitted to the shotpoints in point order. The map samples long lines. The model assumes independent vessels and constant-radius turns between lines. The initial approach is straight. No checks for obstructions, streamer clearance, currents, source interference or receiver availability. Planning estimates only.</p>
 </article></div>
 {{ layouts|json_script:"sourceLayouts" }}
+{% include "obn_optimizer/map_tools.html" %}
 <script>
 (()=>{
 const $=id=>document.getElementById(id),form=$('sf'),F=form.elements,rows=JSON.parse($('sourceLayouts').textContent),id=r=>r[0]+'/'+r[1];
 const canvas=$('mapSrc'),ctx=canvas.getContext('2d'),kn=1852/3600,si={speed:4.5*kn,transit:8*kn,turnSpeed:4*kn};
-let result,route,body,version=0,x=0,y=0,z=1;
+let result,route,body,version=0,x=0,y=0,z=1,preview=null,previewVersion=0,activePick=null;
+const tools=window.ObnMapTools;
+function vesselRows(){return [...$('shipsSrc').children].filter(r=>!r.hidden)}
+function armPick(i){activePick=activePick===i?null:i;syncPick()}
+function syncPick(){
+ if(activePick!==null&&activePick>=Number(F.vessels.value))activePick=null;
+ [...$('shipsSrc').children].forEach((r,i)=>r.children[2].setAttribute('aria-pressed',String(i===activePick)));
+ canvas.style.cursor=activePick===null?'grab':'crosshair';
+ $('pickSrc').textContent=activePick===null?'':'Click on the map to set '+($('shipsSrc').children[activePick]?.children[0].value||'vessel start')+' · Esc to cancel';
+}
+function setStart(p){
+ const row=$('shipsSrc').children[activePick];
+ if(!row||row.hidden)return;
+ row.children[1].value=p.map(v=>v.toFixed(2)).join(', ');
+ const name=row.children[0].value;
+ activePick=null;syncPick();reset();
+ $('msgSrc').textContent=name+' start set. Calculate to update the plan.';
+}
+async function loadPreview(){
+ const token=++previewVersion,requested=F.layout.value;
+ preview=null;draw();
+ $('previewSrc').textContent='Loading source preplot overview…';
+ if(!requested){$('previewSrc').textContent='No source preplot layout.';return}
+ try{
+   const response=await fetch('?source=1&preview=1',{method:'POST',headers:{'X-CSRFToken':F.csrfmiddlewaretoken.value,'Content-Type':'application/json'},body:JSON.stringify({project:'{{ project.pk }}',layout:requested})});
+   if(!response.ok||response.redirected)throw Error((await response.json().catch(()=>({}))).error||'Check project access.');
+   const value=await response.json();
+   if(token!==previewVersion||requested!==F.layout.value)return;
+   preview=value;
+   $('previewSrc').textContent=preview.lines.length.toLocaleString()+' source lines in selected layout · pre-calculation overview uses first/last shotpoints · '+(preview.warnings||[]).join(' ');
+   if(route)draw();else fitSurvey();
+ }catch(e){if(token===previewVersion)$('previewSrc').textContent='Map preview: '+e.message}
+}
 const nautical=()=>$('su').value==='Nautical';
 const distance=m=>(m/(nautical()?1852:1000)).toFixed(2)+(nautical()?' NM':' km');
 const labels={shoot:'Shooting',run:'Run-in/out',transit:'Transit',turn:'Turns',loss:'Delays'};
@@ -106,16 +146,20 @@ function setStep(){
  F.step.disabled=!skip;
 }
 F.sequence.onchange=setStep;setStep();
-function reset(){version++;result=route=null;$('reportSrc').hidden=true;$('exportSrc').disabled=true;$('msgSrc').textContent='Calculate to update the plan.';canvas.width=canvas.width}
+function reset(){version++;result=route=null;$('reportSrc').hidden=true;$('exportSrc').disabled=true;$('msgSrc').textContent='Calculate to update the plan.';syncPick();draw()}
 function count(){$('nLines').textContent='Source lines · '+F.lines.selectedOptions.length+' of '+F.lines.length+' selected'}
 function layout(){F.lines.length=0;for(let r of rows)if(id(r)===F.layout.value)F.lines.add(new Option('SL '+r[2]+' · '+r[3]+' SP',r[2],false,true));count()}
 for(const key of new Set(rows.map(id)))F.layout.add(new Option(key,key));
-F.layout.onchange=layout;layout();F.lines.onchange=count;
+layout();
 $('selectSrc').onclick=()=>{for(const o of F.lines.options)o.selected=true;count();reset()};
 function ships(){
  const box=$('shipsSrc'),n=Number(F.vessels.value);
  if(!Number.isInteger(n)||n<1||n>50)return;
- while(box.children.length<n){const row=document.createElement('div');row.innerHTML='<input aria-label="Vessel name" required maxlength="60" value="Source '+(box.children.length+1)+'"> <input aria-label="Vessel start" placeholder="E,N (optional)">';box.append(row)}
+ while(box.children.length<n){
+ const i=box.children.length;
+ const row=document.createElement('div');row.innerHTML='<input aria-label="Vessel '+(i+1)+' name" required maxlength="60" value="Source '+(i+1)+'"><input aria-label="Vessel '+(i+1)+' start" placeholder="E,N (optional)"><button type="button" aria-label="Pick start for vessel '+(i+1)+'" aria-pressed="false">Pick</button>';
+ row.children[2].onclick=()=>armPick(i);box.append(row);
+ }
  [...box.children].forEach((r,i)=>{r.hidden=i>=n;for(let el of r.children)el.disabled=r.hidden});
 }
 ships();F.vessels.oninput=ships;
@@ -175,8 +219,14 @@ function inspect(reframe=true){
 }
 $('inspectTurn').onchange=()=>inspect();
 for(const [name,step] of [['prevTurn',-1],['nextTurn',1]])$(name).onclick=()=>{$('inspectTurn').selectedIndex+=step;inspect()};
+function setView(v){if(!v)return;x=v.x;y=v.y;z=v.z;draw()}
+function fitSurvey(){
+ const points=[];for(const r of preview?.lines||[])points.push(r.slice(1,3),r.slice(3,5));
+ if(!points.length&&route){fit();return}
+ setView(tools.fit(points,canvas.clientWidth,370,70));draw();
+}
 function fit(){
- if(!route)return;
+ if(!route){fitSurvey();return;}
  const i=Number($('inspectTurn').value);
  let [a,b]=i?result.geometry[route.rows[i].line].entry[route.rows[i].side]:route.origin,c=a,d=b;
  for(const r of i?[route.rows[i]]:route.rows){
@@ -187,9 +237,21 @@ function fit(){
  x=(a+c)/2;y=(b+d)/2;z=Math.min((canvas.clientWidth-90)/Math.max(1,c-a),310/Math.max(1,d-b));draw()
 }
 function draw(){
- if(!route)return;
- const w=canvas.width=canvas.clientWidth,h=canvas.height=370,xy=p=>[w/2+(p[0]-x)*z,h/2-(p[1]-y)*z];
- 
+ const w=canvas.width=Math.max(1,canvas.clientWidth),h=canvas.height=370,xy=p=>[w/2+(p[0]-x)*z,h/2-(p[1]-y)*z];
+ const selected=new Set([...F.lines.selectedOptions].map(o=>Number(o.value))),usedPreview=new Set();
+ // Low-cost overview also keeps the other selected-layout lines visible after calculation.
+ if(!hidden.has('shoot'))for(const [l,e1,n1,e2,n2] of preview?.lines||[]){
+   const [u,v]=xy([e1,n1]),[a,b]=xy([e2,n2]),chosen=selected.has(l);
+   ctx.globalAlpha=route?(chosen?.22:.15):(chosen?.85:.30);
+   ctx.strokeStyle=chosen?colors.shoot:'#8192a8';ctx.lineWidth=chosen?1.3:1;
+   ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo(a,b);ctx.stroke();
+   if(!route&&!hidden.has('labels')&&chosen&&u>=0&&u<=w&&v>=0&&v<=h){
+     const cell=Math.round(u/60)+'/'+Math.round(v/16);
+     if(!usedPreview.has(cell)){ctx.fillStyle=colors.labels;ctx.fillText('SL '+l,u+4,v-5);usedPreview.add(cell)}
+   }
+ }
+ ctx.globalAlpha=1;
+ if(route){
  function line(k,pts){if(hidden.has(k))return;ctx.beginPath();ctx.strokeStyle=colors[k];ctx.lineWidth=k==='shoot'?2:1.5;ctx.setLineDash(k==='transit'?[6,4]:[]);ctx.moveTo(...xy(pts[0]));for(let i=1;i<pts.length;i++)ctx.lineTo(...xy(pts[i]));ctx.stroke()}
  const used=new Set();
  for(const [idx,r] of route.rows.entries()){
@@ -210,11 +272,16 @@ function draw(){
  if(!hidden.has('labels')&&!used.has(cell)){ctx.fillStyle=colors.labels;ctx.fillText('SL '+r.line,u-16,v-6);used.add(cell)}
  if(!hidden.has('shoot')){ctx.fillStyle=colors.shoot;ctx.beginPath();ctx.arc(u,v,3,0,7);ctx.fill()}
  }
+ }
+ ctx.globalAlpha=1;
+ for(const r of vesselRows()){const p=tools.start(r.children[1].value);if(p)tools.marker(ctx,p,r.children[0].value,xy)}
 }
-$('fitSrc').onclick=()=>{if(route){$('inspectTurn').selectedIndex=0;inspect()}};window.addEventListener('resize',fit);
-canvas.onwheel=e=>{e.preventDefault();z*=e.deltaY>0?.8:1.25;draw()};
-canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
-canvas.onpointermove=e=>{if(e.buttons){x-=e.movementX/z;y+=e.movementY/z;draw()}};
+$('fitSrc').onclick=()=>{if(route){$('inspectTurn').selectedIndex=0;inspect()}};
+$('surveySrc').onclick=fitSurvey;window.addEventListener('resize',draw);
+tools.bind(canvas,{view:()=>({x,y,z}),change:setView,ready:()=>!!(route||preview?.lines.length),picking:()=>activePick!==null,pick:setStart,cancel:()=>{activePick=null;syncPick()},hover:(u,v,p)=>{$('coordsSrc').textContent=p?'E '+p[0].toFixed(2)+' m · N '+p[1].toFixed(2)+' m':'North up · Scroll to zoom · Drag to pan'}});
+F.layout.onchange=()=>{layout();reset();loadPreview()};
+F.lines.onchange=()=>{count();reset()};
+loadPreview();
 })();
 </script>
 {% endif %}

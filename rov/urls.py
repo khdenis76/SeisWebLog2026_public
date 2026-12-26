@@ -7,7 +7,11 @@ from .tide_views import rov_tide_prediction
 
 from .bbox_qc_report_views import bbox_qc_report
 # SWL_BBOX_QC_REPORT_V1
+from .sps_export_config_views import sps_export_config_api
+
 urlpatterns = [
+    # SWL_SPS_EXPORT_CONFIGS_v1
+    path("dsr/export/sps/configs/", sps_export_config_api, name="sps_export_config_api"),
     path('bbox/qc-report/', bbox_qc_report, name='bbox_qc_report'),
     path("tides/", rov_tide_prediction, name="rov_tide_prediction"),
     path("", rov_main_view, name="rov_main_view"),

@@ -17,7 +17,7 @@
 @media(max-width:960px){#obn .grid{grid-template-columns:1fr}}
 
 #obn .hint{display:block;font-size:12px;color:#a7bfd3;margin:1px 0 6px}
-#obn .ship{display:grid;grid-template-columns:1fr 1.3fr;gap:6px;margin:5px 0}
+#obn .ship{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:6px;margin:5px 0}
 #obn .ship input{width:100%;min-width:0}
 #obn #fleetSummary{overflow:auto;margin:10px 0}
 #obn #fleetSummary table{width:100%;font-size:13px}
@@ -31,6 +31,13 @@
 #obn #legend button[aria-pressed=false]{color:#99adbf;border-color:#43566a;text-decoration:line-through}
 #obn #legend button:is(:hover,:focus-visible){outline:2px solid #fff;outline-offset:2px}
 #obn summary{cursor:pointer;color:#75e8cb;margin:8px 0}
+#obn .ship button[aria-pressed=true]{background:#ffe081;color:#18212a}
+#obn #mapInfo{min-height:1.5em;color:#b8d4ec}
+#obn #previewMessage{display:block;color:#b9cfe0}
+#obn #dsrSummary{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0}
+#obn #dsrSummary span{font-size:13px}
+#obn #mapCoords{font-variant-numeric:tabular-nums}
+#obn #pickState{color:#ffe081}
 </style>
 <section id="obn">
 <small>SEISWEBLOG &nbsp; / &nbsp; {{ project }} &nbsp; / &nbsp; RECEIVER PREPLOT</small>
@@ -47,7 +54,7 @@
 <div class="bar"><button type="button" id="allRL">Select all</button><small>Ctrl / Shift for range</small></div></details>
 <h5>Fleet</h5>
 <label>Vessels <input type="number" name="numberShips" value="1" min="1" max="50" step="1" required></label>
-<small>Vessel name and optional start E,N in metres. Blank starts use the first assigned station.</small>
+<small>Enter E,N in metres, or click Pick beside a vessel and then click the map. Blank starts use the first assigned station.</small>
 <div id="ships"></div>
 <small>Whole lines run in parallel from now (UTC), 24 h/day. Extra vessels stay idle. No inter-vessel separation checks.</small>
 <h5>Line direction</h5>
@@ -64,7 +71,10 @@
 <button class="primary" style="width:100%">Calculate routes</button>
 </form><div style="min-width:0">
 <div class="panel"><div id="status" role="status">Choose lines and calculate a route.</div><div id="fleetSummary"></div><label>Map and playback <select id="mapShip"></select></label><div id="metrics"></div>
-<div class="bar"><select id="scenario"><option value="recommended">Recommended</option><option value="baseline">Fixed order</option></select><button id="fit">Fit map</button><button id="excel">Export Excel</button></div>
+<div class="bar"><select id="scenario"><option value="recommended">Recommended</option><option value="baseline">Fixed order</option></select><button id="fit">Fit route</button><button id="fitSurvey">Fit survey</button><button id="refreshDSR">Refresh DSR</button><button id="excel">Export Excel</button></div>
+<div id="dsrSummary" aria-label="Receiver layout progress"></div>
+<small id="previewMessage" role="status">Loading receiver preplots and DSR progress…</small>
+<div class="bar" id="pickState" role="status"></div>
 <canvas id="chart"></canvas>
 <div class="bar" id="legend" role="group" aria-label="Map visibility">
 <button type="button" data-layer="a" style="--ink:#ffaa61" aria-pressed="true">● ROV A</button>
@@ -73,13 +83,18 @@
 <button type="button" data-layer="reset" style="--ink:#df91fd" aria-pressed="true">◆ Resets</button>
 <button type="button" data-layer="nodes" style="--ink:#d8eafa" aria-pressed="true">Nodes</button>
 <button type="button" data-layer="labels" style="--ink:#d8eafa" aria-pressed="true">RL labels</button>
-</div><div><small>North up · wheel to zoom · drag to pan</small></div>
+<button type="button" data-layer="pending" style="--ink:#8192a8" aria-pressed="true">● No deployment record</button>
+<button type="button" data-layer="deployed" style="--ink:#38d996" aria-pressed="true">● Deployed / on seabed</button>
+<button type="button" data-layer="recovered" style="--ink:#9eaaff" aria-pressed="true">● Recovered</button>
+<button type="button" data-layer="unknown" style="--ink:#ffbc57" aria-pressed="true">● Unknown / conflict</button>
+</div><div id="mapInfo"><small id="mapCoords">North up · scroll to zoom · drag to pan · hover for coordinates and DSR status</small></div>
 <div class="bar"><button id="play">Play</button><select id="speed"><option>60</option><option selected>600</option><option>3600</option></select>×<input type="range" id="clock" style="flex:1" min="0" max="1" value="0" step="0.1"></div>
 <div id="activity"></div></div>
-<p style="margin-top:16px">Planning estimate only. Both modes follow RPPreplot X/Y. DSR filtering matches Line and Station only, across tiers. Recovery includes deployed, unrecovered stations.</p>
+<p style="margin-top:16px">Planning estimate only. Both modes follow RPPreplot X/Y. DSR status matches Line and Station only, across tiers. Completed markers use DSR primary coordinates where available; planned routes still follow preplots. Enable Filter by DSR progress to calculate remaining work only. Recovery then includes deployed, unrecovered stations.</p>
 <small>Example rates. Adjust for actual equipment. Synchronized stops, straight segments, midpoint vessel and shared basket pauses. A line change resets both baskets. Assumes inactive ROVs are aboard. No bathymetry, launch dynamics, current, obstacles or tether checks. Review before operational use.</small>
 </div></div></section>
 {{ layouts|json_script:"layouts" }}
+{% include "obn_optimizer/map_tools.html" %}
 <script>
 (()=>{
 const $=id=>document.getElementById(id),form=$('params'),F=form.elements,rows=JSON.parse($('layouts').textContent),layout=r=>r[0]+'/'+r[1];
@@ -87,7 +102,7 @@ for(let v of new Set(rows.map(layout)))F.layout.add(new Option(v,v));
 function lines(){F.lines.length=0;for(let r of rows.filter(r=>layout(r)==F.layout.value))F.lines.add(new Option('RL '+r[2]+'   ·   '+r[3],r[2],false,F.lines.length<2));updateCount()}
 function updateCount(){$('lineCount').textContent='Receiver lines · '+F.lines.selectedOptions.length+' of '+F.lines.length+' selected'}
 F.lines.onchange=updateCount;
-F.layout.onchange=lines;lines();
+lines();
 $('allRL').onclick=()=>{for(let o of F.lines.options)o.selected=true;updateCount();clear()};
 const input=(k,v)=>'<input required type="number" step="any" min="0" name="'+k+'" value="'+v+'">';
 for(let [k,label,v] of [['rate','Speed <span class=obnSpeed></span>',1],['sec','Service s',60],['cap','Basket',20]])$('rates').insertAdjacentHTML('beforeend','<tr><td>'+label+'</td><td>'+input(k+0,v)+'</td><td>'+input(k+1,v)+'</td></tr>');
@@ -102,7 +117,8 @@ function fleetInputs(){
  while(box.children.length<count){
    const i=box.children.length+1;
    const row=document.createElement('div');row.className='ship';
-   row.innerHTML='<input required maxlength="60" title="Unique vessel name" aria-label="Vessel '+i+' name" value="Vessel '+i+'"><input aria-label="Vessel '+i+' start" title="Projected easting, northing in metres" placeholder="E,N (optional)">';
+   row.innerHTML='<input required maxlength="60" title="Unique vessel name" aria-label="Vessel '+i+' name" value="Vessel '+i+'"><input aria-label="Vessel '+i+' start" title="Projected easting, northing in metres" placeholder="E,N (optional)"><button type="button" aria-label="Pick start for vessel '+i+'" aria-pressed="false">Pick</button>';
+   row.children[2].onclick=()=>armPick(i-1);
    box.append(row);
  }
  [...box.children].forEach((r,i)=>{r.style.display=i<count?'':'none';for(const el of r.children)el.disabled=i>=count});
@@ -137,10 +153,61 @@ for(const [k,msg] of Object.entries(hints)){
    const tr=F[k+0].closest('tr');const note=tr.parentNode.insertRow(tr.sectionRowIndex+1).insertCell();note.colSpan=3;hint(note,msg);
  }
 }
-let data,route,body,zoom=1,x=0,y=0,anim=0,last=0,version=0;
-const map=$('chart'),ctx=map.getContext('2d'),clock=$('clock'),colors=['#ffaa61','#5cddff'];
+let data,route,body,zoom=1,x=0,y=0,anim=0,last=0,version=0,preview=null,previewVersion=0,activePick=null,backgroundDirty=true;
+const map=$('chart'),ctx=map.getContext('2d'),clock=$('clock'),colors=['#ffaa61','#5cddff'],tools=window.ObnMapTools;
+const background=document.createElement('canvas'),bg=background.getContext('2d');
+const progressColors={pending:'#8192a8',deployed:'#38d996',recovered:'#9eaaff',unknown:'#ffbc57'};
+const stateLabel={pending:'No deployment record',deployed:'Deployed / on seabed',recovered:'Recovered',unknown:'Unknown / conflict'};
+let hitGrid=new Map();
+function invalidate(){backgroundDirty=true}
+function armPick(i){
+  if(!Number.isInteger(i)||i>=Number(F.numberShips.value))return;
+  activePick=activePick===i?null:i;syncPick();
+}
+function syncPick(){
+  if(activePick!==null&&activePick>=Number(F.numberShips.value))activePick=null;
+  [...$('ships').children].forEach((r,i)=>r.children[2].setAttribute('aria-pressed',String(i===activePick)));
+  map.style.cursor=activePick===null?'grab':'crosshair';
+  $('pickState').textContent=activePick===null?'':'Click on the map to set '+(ships()[activePick]?.name||'vessel start')+' · Esc to cancel';
+}
+function setStart(p){
+  if(activePick===null)return;
+  const row=$('ships').children[activePick];
+  row.children[1].value=p.map(v=>v.toFixed(2)).join(', ');
+  const name=row.children[0].value;
+  activePick=null;syncPick();clear();
+  $('status').textContent=name+' start set. Calculate to update the plan.';
+}
+function selectedLines(){return new Set([...F.lines.selectedOptions].map(o=>Number(o.value)))}
+function updateProgress(){
+  const box=$('dsrSummary');box.replaceChildren();
+  if(!preview)return;
+  const selected=selectedLines(), chosen={pending:0,deployed:0,recovered:0,unknown:0};
+  for(const r of preview.points)if(selected.has(r[0]))chosen[r[4]]++;
+  for(const k of Object.keys(chosen)){
+    const el=document.createElement('span');el.style.color=progressColors[k];
+    el.textContent=stateLabel[k]+': '+chosen[k].toLocaleString()+' selected / '+(preview.counts[k]||0).toLocaleString()+' layout';
+    box.append(el);
+  }
+}
+async function loadPreview(){
+  const token=++previewVersion,requested=F.layout.value;
+  preview=null;invalidate();updateProgress();draw();
+  $('previewMessage').textContent='Loading receiver preplots and DSR progress…';
+  if(!requested){$('previewMessage').textContent='No receiver preplot layout. Load preplots first.';return;}
+  try{
+    const response=await fetch(location.pathname+'?preview=1',{method:'POST',headers:{'X-CSRFToken':F.csrfmiddlewaretoken.value,'Content-Type':'application/json'},body:JSON.stringify({project:F.project.value,layout:requested})});
+    if(!response.ok||response.redirected)throw Error((await response.json().catch(()=>({}))).error||'Check project access.');
+    const value=await response.json();
+    if(token!==previewVersion||requested!==F.layout.value)return;
+    preview=value;invalidate();updateProgress();
+    $('previewMessage').textContent=preview.points.length.toLocaleString()+' preplot stations in selected layout · DSR read-only · '+(preview.warnings||[]).join(' ');
+    if(route)draw();else fitSurvey();
+  }catch(err){if(token===previewVersion){$('previewMessage').textContent='Map preview: '+err.message;draw()}}
+}
+
 function stop(){cancelAnimationFrame(anim);anim=0;$('play').textContent='Play'}
-function clear(){version++;$('fleetSummary').replaceChildren();$('mapShip').replaceChildren();stop();data=route=null;$('metrics').textContent=$('activity').textContent='';$('status').textContent='Calculate to update the plan.';map.width=map.width}
+function clear(){version++;$('fleetSummary').replaceChildren();$('mapShip').replaceChildren();stop();data=route=null;$('metrics').textContent=$('activity').textContent='';$('status').textContent='Calculate to update the plan.';invalidate();updateProgress();syncPick();draw()}
 const units=$('obnUnits'), knot=1852/3600;
 const speeds={rate0:0.7*knot,rate1:0.7*knot,vessel:0.8,transit:4};
 const nautical=()=>units.value==='nautical';
@@ -192,10 +259,21 @@ showMetrics();fit()}
 function showMetrics(){
 $('metrics').textContent=(route.seconds/3600).toFixed(2)+' h  ·  '+(nautical()?(route.km/1.852).toFixed(3)+' vessel NM':route.km.toFixed(3)+' vessel km')+'  ·  '+route.changes+' resets'}
 $('scenario').onchange=choose;
-function fit(){if(!route)return;let [a,b]=route.start,c=a,d=b;for(let e of route.events)for(let p of [e.v,...e.p])if(p){a=Math.min(a,p[0]);b=Math.min(b,p[1]);c=Math.max(c,p[0]);d=Math.max(d,p[1])}
-zoom=Math.min((map.clientWidth-64)/Math.max(c-a,1),370/Math.max(d-b,1));x=(a+c)/2;y=(b+d)/2;draw()}
-$('fit').onclick=fit;window.addEventListener('resize',fit);
-const visible={vessel:true,a:true,b:true,reset:true,nodes:true,labels:true};
+function setView(v){if(!v)return;x=v.x;y=v.y;zoom=v.z;invalidate();draw()}
+function fitSurvey(){
+  const points=(preview?.points||[]).map(r=>[r[2],r[3]]);
+  if(!points.length&&route){fit();return}
+  setView(tools.fit(points,map.clientWidth,440));draw();
+}
+function fit(){
+  if(!route){fitSurvey();return;}
+  const points=[route.start];for(const e of route.events)for(const p of [e.v,...e.p])if(p)points.push(p);
+  setView(tools.fit(points,map.clientWidth,440));
+}
+$('fit').onclick=fit;$('fitSurvey').onclick=fitSurvey;
+$('refreshDSR').onclick=()=>{clear();loadPreview()};
+window.addEventListener('resize',()=>{invalidate();draw()});
+const visible={vessel:true,a:true,b:true,reset:true,nodes:true,labels:true,pending:true,deployed:true,recovered:true,unknown:true};
 const trackKeys=['vessel','a','b'];
 for(const button of document.querySelectorAll('#legend button')){
  const key=button.dataset.layer;
@@ -203,12 +281,58 @@ for(const button of document.querySelectorAll('#legend button')){
  button.onclick=()=>{
    visible[key]=!visible[key];
    button.setAttribute('aria-pressed',String(visible[key]));
-   draw();
+   invalidate();draw();
  };
 }
-function draw(){if(!route)return;let w=map.width=map.clientWidth,h=map.height=440,t=+clock.value;
+function drawBackground(w,h,xy){
+  if(!backgroundDirty&&background.width===w&&background.height===h)return;
+  background.width=w;background.height=h;hitGrid=new Map();
+  backgroundDirty=false;
+  const selected=selectedLines(),points=preview?.points||[],batches=new Map(),labels=new Set(),usedCells=new Set();
+  for(const r of points){
+    const [l,s,pe,pn,k,e,n]=r;
+    if(!visible[k])continue;
+    const [u,v]=xy([e,n]);
+    if(u<-6||u>w+6||v<-6||v>h+6)continue;
+    const chosen=selected.has(l),key=k+(chosen?'1':'0');
+    if(!batches.has(key))batches.set(key,[]);
+    batches.get(key).push([u,v]);
+    const cell=Math.floor(u/16)+'/'+Math.floor(v/16);
+    if(!hitGrid.has(cell))hitGrid.set(cell,[]);
+    hitGrid.get(cell).push([u,v,r]);
+    if(visible.labels&&chosen&&!route&&!labels.has(l)){
+      const cell=Math.round(u/60)+'/'+Math.round(v/18);
+      if(!usedCells.has(cell)){
+        bg.fillStyle='#bac9dc';bg.fillText('RL '+l,u+5,v-6);usedCells.add(cell);
+      }
+      labels.add(l);
+    }
+  }
+  for(const [key,batch] of batches){
+    const k=key.slice(0,-1),chosen=key.endsWith('1'),radius=k==='pending'?1.7:chosen?4.5:3.5;
+    bg.fillStyle=progressColors[k];bg.globalAlpha=k==='pending'?(chosen?.7:.25):chosen?1:.82;
+    bg.beginPath();for(const [u,v] of batch){bg.moveTo(u+radius,v);bg.arc(u,v,radius,0,Math.PI*2)}bg.fill();
+  }
+  bg.globalAlpha=1;
+}
+function hover(u,v,p){
+  if(!p){$('mapCoords').textContent='North up · scroll to zoom · drag to pan';return}
+  let best=null,distance=10;
+  const i=Math.floor(u/16),j=Math.floor(v/16);
+  for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++)for(const [xx,yy,r] of hitGrid.get(a+'/'+b)||[]){
+    const d=Math.hypot(u-xx,v-yy);if(d<distance){best=r;distance=d;}
+  }
+  let message='E '+p[0].toFixed(2)+' m · N '+p[1].toFixed(2)+' m';
+  if(best)message+=' | RL '+best[0]+' STA '+best[1]+' · '+stateLabel[best[4]]+' · '+best[10]+(best[7]?' · Node '+best[7]:'')+(best[9]?' · '+best[9]:'')+(best[8]?' · '+best[8]:'');
+  $('mapCoords').textContent=message;
+}
+function draw(){
+let w=Math.max(1,map.clientWidth),h=440,t=+clock.value;
+if(map.width!==w||map.height!==h){map.width=w;map.height=h;invalidate()}else ctx.clearRect(0,0,w,h);
 const xy=p=>[w/2+(p[0]-x)*zoom,h/2-(p[1]-y)*zoom];
+drawBackground(w,h,xy);ctx.drawImage(background,0,0);
 function dot(p,color,r){ctx.fillStyle=color;ctx.beginPath();ctx.arc(...xy(p),r,0,7);ctx.fill()}
+if(route){
 let prev=[route.start,null,null],active,markers,labels=new Set();
 for(let e of route.events){
 let pts=[e.v,...e.p];
@@ -218,8 +342,14 @@ pts.forEach((p,i)=>{if(!visible[trackKeys[i]]||!p||!prev[i]||e.kind=='Station')r
 e.n.forEach((n,i)=>{if(n&&visible[trackKeys[i+1]]){let p=n.slice(2);if(visible.nodes)dot(p,colors[i],2.6);if(visible.labels&&!labels.has(n[0])){labels.add(n[0]);let [u,v]=xy(p);ctx.fillStyle=colors[i];ctx.fillText('RL '+n[0],u-17,v-10)}}});
 if(visible.reset&&['Basket','Line reset'].includes(e.kind)){let [u,v]=xy(e.v);ctx.fillStyle='#df91fd';ctx.save();ctx.translate(u,v);ctx.rotate(.785);ctx.fillRect(-4,-4,8,8);ctx.restore()}
 prev=pts}
-ctx.globalAlpha=1;if(active){markers.forEach((p,i)=>{if(p&&visible[trackKeys[i]])dot(p,i?colors[i-1]:'#fbe47c',i?5:8)});$('activity').textContent=(t/3600).toFixed(2)+' h · '+active.kind+'  '+active.n.map((n,i)=>n?'AB'[i]+' RL '+n[0]+' / '+n[1]:'').join('  ')}}
-map.onwheel=e=>{e.preventDefault();zoom*=e.deltaY>0?.8:1.25;draw()};map.onpointerdown=e=>map.setPointerCapture(e.pointerId);map.onpointermove=e=>{if(e.buttons){x-=e.movementX/zoom;y+=e.movementY/zoom;draw()}};
+ctx.globalAlpha=1;if(active){markers.forEach((p,i)=>{if(p&&visible[trackKeys[i]])dot(p,i?colors[i-1]:'#fbe47c',i?5:8)});$('activity').textContent=(t/3600).toFixed(2)+' h · '+active.kind+'  '+active.n.map((n,i)=>n?'AB'[i]+' RL '+n[0]+' / '+n[1]:'').join('  ')}
+}
+for(const vessel of ships()){const p=tools.start(vessel.start);if(p)tools.marker(ctx,p,vessel.name,xy)}
+}
+tools.bind(map,{view:()=>({x,y,z:zoom}),change:setView,ready:()=>!!(route||preview?.points.length),picking:()=>activePick!==null,pick:setStart,hover,cancel:()=>{activePick=null;syncPick()}});
+F.layout.onchange=()=>{lines();clear();loadPreview()};
+F.lines.onchange=()=>{updateCount();clear()};
+loadPreview();
 clock.oninput=draw;function frame(now){clock.value=+clock.value+(now-last)*Number($('speed').value)/1000;last=now;draw();if(+clock.value>=route.seconds-.05)stop();else anim=requestAnimationFrame(frame)}
 $('play').onclick=()=>{if(!route)return;if(anim)return stop();if(+clock.value>=route.seconds-.05)clock.value=0;last=performance.now();$('play').textContent='Pause';anim=requestAnimationFrame(frame)};
 })();

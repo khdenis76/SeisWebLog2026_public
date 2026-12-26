@@ -14,7 +14,7 @@
             data-bs-toggle="tab"
             data-bs-target="#pane-hdop"
             type="button">
-      HDOP
+      HDOP / PDOP
     </button>
   </li>
   <li class="nav-item">
@@ -68,6 +68,16 @@
     </button>
   </li>
 
+  <!-- SWL_BBOX_LINKED_QC_v1 -->
+  <li class="nav-item">
+    <button class="qc-tab-btn qc-hdg"
+            data-bs-toggle="tab"
+            data-bs-target="#pane-cog"
+            type="button">
+      COG
+    </button>
+  </li>
+
   <li class="nav-item">
     <button class="qc-tab-btn qc-hdg"
             data-bs-toggle="tab"
@@ -113,15 +123,15 @@
 
 <div class="tab-content border border-top-0 p-2 rounded-bottom" id="bboxPlotsTabsContent">
   <div class="tab-pane fade show active" id="pane-gnss" role="tabpanel" aria-labelledby="tab-gnss">
-    <div id="gnss-qc-plot" style="height: 70vh" class="w-100 bbox-plot-slot text-muted p-2">Select file…</div>
+    <div id="gnss-qc-plot" style="height: auto; min-height: 250px" class="w-100 bbox-plot-slot text-muted p-2">Select file…</div>
   </div>
 
   <div class="tab-pane fade" id="pane-hdop" role="tabpanel" aria-labelledby="tab-hdop">
-    <div id="gnss-hdop-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: 70vh" >Open tab to load…</div>
+    <div id="gnss-hdop-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: auto; min-height: 250px" >Open tab to load…</div>
   </div>
 
   <div class="tab-pane fade" id="pane-rov-ins-usbl-time" role="tabpanel" aria-labelledby="tab-rov-ins-usbl-time">
-    <div id="rov-ins-usbl-time-plot" class="w-100 bbox-plot-slot text-muted p-2">
+    <div id="rov-ins-usbl-time-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: auto; min-height: 250px">
       Open tab to load…
     </div>
   </div>
@@ -130,11 +140,15 @@
   </div>
 
   <div class="tab-pane fade" id="pane-sog" role="tabpanel" aria-labelledby="tab-sog">
-    <div id="vessel-sog-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: 70vh">Open tab to load…</div>
+    <div id="vessel-sog-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: auto; min-height: 250px">Open tab to load…</div>
+  </div>
+
+  <div class="tab-pane fade" id="pane-cog" role="tabpanel">
+    <div id="vessel-cog-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: auto; min-height: 250px">Open tab to load…</div>
   </div>
 
   <div class="tab-pane fade" id="pane-hdg" role="tabpanel" aria-labelledby="tab-hdg">
-    <div id="hdg-cog-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: 70vh">Open tab to load…</div>
+    <div id="hdg-cog-plot" class="w-100 bbox-plot-slot text-muted p-2" style="height: auto; min-height: 250px">Open tab to load…</div>
   </div>
 
   <div class="tab-pane fade" id="pane-drift" role="tabpanel" aria-labelledby="tab-drift">
@@ -165,3 +179,6 @@
 <!-- put this near your bbox list -->
 <tbody id="bbox-list-tbody"
        data-plot-item-url="{% url 'bbox_plot_item' %}">
+<!-- SWL_BBOX_DOP_QC_v1 -->
+
+<!-- SWL_BBOX_GNSS_INS_LINKED_v1 -->

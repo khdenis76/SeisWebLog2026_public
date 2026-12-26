@@ -1,3 +1,4 @@
+import { initSpsExportConfigs } from "./initSpsExportConfigs.js";
 // initExportSpsModal.js
 import { getCSRFToken } from "../../baseproject/js/csrf.js";
 
@@ -7,6 +8,9 @@ export function initExportSpsModal() {
 
     const form = document.getElementById("export-sps-form");
     if (!form) return;
+
+    // SWL_SPS_EXPORT_CONFIGS_v1
+    initSpsExportConfigs(modalEl, form, getCSRFToken);
 
     const exportBtn = document.getElementById("export-sps-btn") || modalEl.querySelector("button[data-url]");
     if (!exportBtn) return;

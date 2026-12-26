@@ -1347,12 +1347,12 @@ def bbox_file_selected(request):
             )
 
         if plot_key == "gnss_qc":
-            fig = bbgr.bokeh_gnss_qc_timeseries(
-                title="GNSS QC",
+            # SWL_BBOX_GNSS_INS_LINKED_v1
+            from rov.bbox_gnss_ins_linked import build_gnss_qc_layout
+            fig = build_gnss_qc_layout(
+                data, file_name=file_name,
                 gnss1_label=file_details.get("gnss1_name"),
                 gnss2_label=file_details.get("gnss2_name"),
-                is_show=False,
-                data=data,
             )
 
         elif plot_key == "gnss_delta":
@@ -1367,11 +1367,9 @@ def bbox_file_selected(request):
             )
 
         elif plot_key == "hdop":
-            fig = bbgr.bokeh_bbox_gnss_hdop_timeseries(
-                df=data,
-                is_show=False,
-                return_json=False,
-            )
+            # SWL_BBOX_LINKED_QC_v1
+            from rov.bbox_linked_qc import build_dop_layout
+            fig = build_dop_layout(data, file_name=file_name)
 
         elif plot_key == "rovs_depths":
             fig = bbgr.bokeh_bbox_depth12_diff_timeseries(
@@ -1382,11 +1380,13 @@ def bbox_file_selected(request):
             )
 
         elif plot_key == "vessel_sog":
-            fig = bbgr.bokeh_bbox_sog_timeseries(
-                df=data,
-                plot_kind="line",
-                is_show=False,
-            )
+            from rov.bbox_linked_qc import build_motion_layout
+            fig = build_motion_layout(data, "SOG", file_name=file_name)
+
+        elif plot_key in ("vessel_cog", "vessel_hdg"):
+            from rov.bbox_linked_qc import build_motion_layout
+            metric = "COG" if plot_key == "vessel_cog" else "HDG"
+            fig = build_motion_layout(data, metric, file_name=file_name)
 
         elif plot_key == "cog_vs_hdg":
             fig = bbgr.boke_cog_hdg_timeseries_all(
@@ -2205,7 +2205,8 @@ def bbox_plot_item(request):
         )
 
         cache_key = f"bbox_df:{project.id}:{file_name or file_id}"
-        cached_data = cache.get(cache_key)
+        # SWL_BBOX_DOP_QC_v1 — avoid stale DOP data after re-import.
+        cached_data = None if plot_key in ("hdop", "vessel_sog", "vessel_cog", "vessel_hdg") else cache.get(cache_key)
 
         if cached_data is None:
             data = bbgr.load_bbox_data(
@@ -2223,12 +2224,12 @@ def bbox_plot_item(request):
             }, status=404)
 
         if plot_key == "gnss_qc":
-            fig = bbgr.bokeh_gnss_qc_timeseries(
-                title="GNSS QC",
+            # SWL_BBOX_GNSS_INS_LINKED_v1
+            from rov.bbox_gnss_ins_linked import build_gnss_qc_layout
+            fig = build_gnss_qc_layout(
+                data, file_name=file_name,
                 gnss1_label=file_details.get("gnss1_name"),
                 gnss2_label=file_details.get("gnss2_name"),
-                is_show=False,
-                data=data,
             )
 
         elif plot_key == "gnss_delta":
@@ -2270,15 +2271,13 @@ def bbox_plot_item(request):
 
         # SWL_BBOX_INS_USBL_TIME_v1
         elif plot_key == "rov_ins_usbl_time":
-            from rov.bbox_ins_usbl_timeseries import build_ins_usbl_time_series
-            fig = build_ins_usbl_time_series(data, **rov_qc_options)
+            from rov.bbox_gnss_ins_linked import build_ins_usbl_layout
+            fig = build_ins_usbl_layout(data, file_name=file_name, **rov_qc_options)
 
         elif plot_key == "hdop":
-            fig = bbgr.bokeh_bbox_gnss_hdop_timeseries(
-                df=data,
-                is_show=False,
-                return_json=False,
-            )
+            # SWL_BBOX_LINKED_QC_v1
+            from rov.bbox_linked_qc import build_dop_layout
+            fig = build_dop_layout(data, file_name=file_name)
 
         elif plot_key == "rovs_depths":
             fig = bbgr.bokeh_bbox_depth12_diff_timeseries(
@@ -2289,11 +2288,13 @@ def bbox_plot_item(request):
             )
 
         elif plot_key == "vessel_sog":
-            fig = bbgr.bokeh_bbox_sog_timeseries(
-                df=data,
-                plot_kind="line",
-                is_show=False,
-            )
+            from rov.bbox_linked_qc import build_motion_layout
+            fig = build_motion_layout(data, "SOG", file_name=file_name)
+
+        elif plot_key in ("vessel_cog", "vessel_hdg"):
+            from rov.bbox_linked_qc import build_motion_layout
+            metric = "COG" if plot_key == "vessel_cog" else "HDG"
+            fig = build_motion_layout(data, metric, file_name=file_name)
 
         elif plot_key == "cog_vs_hdg":
             fig = bbgr.boke_cog_hdg_timeseries_all(

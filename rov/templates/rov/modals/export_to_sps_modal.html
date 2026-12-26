@@ -1,3 +1,223 @@
+<style id="swl-sps-responsive-modal-style">
+/* SWL_SPS_RESPONSIVE_MODAL_v1 — local to the receiver SPS dialog. */
+#export-sps-modal {
+    --swl-sps-columns: 1;
+    --swl-sps-gap: 12px;
+}
+
+/* Fit the available CSS viewport, including browser zoom and split-screen. */
+#export-sps-modal .modal-dialog.swl-sps-responsive-dialog {
+    display: flex;
+    align-items: center;
+    width: 95vw;
+    max-width: 1600px;
+    height: 95vh;
+    min-height: 0;
+    margin: 2.5vh auto;
+}
+@supports (height: 100dvh) {
+    #export-sps-modal .modal-dialog.swl-sps-responsive-dialog {
+        height: 95dvh;
+        margin-top: 2.5dvh;
+        margin-bottom: 2.5dvh;
+    }
+}
+
+/* Bootstrap's scrollable modal needs this extra flex layer because the
+   existing form wraps both the body and footer. Keep the footer in view. */
+#export-sps-modal .swl-sps-responsive-dialog .modal-content {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
+}
+#export-sps-modal .swl-sps-responsive-dialog .modal-header {
+    flex: 0 0 auto;
+    padding: .8rem 1rem;
+}
+#export-sps-modal .swl-sps-responsive-dialog #export-sps-form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+}
+#export-sps-modal .swl-sps-responsive-dialog #export-sps-form > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    display: grid;
+    grid-template-columns: repeat(var(--swl-sps-columns), minmax(0, 1fr));
+    align-items: start;
+    align-content: start;
+    gap: var(--swl-sps-gap);
+    padding: .8rem 1rem;
+}
+#export-sps-modal .swl-sps-responsive-dialog #export-sps-form > .modal-footer {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    padding: .65rem 1rem;
+    background: var(--bs-modal-bg, var(--bs-body-bg, #fff));
+    border-top: 1px solid var(--bs-border-color, #dee2e6) !important;
+    z-index: 1;
+}
+
+/* Each existing settings section is one card; no DOM reordering.
+   Presets, notifications and status messages span the full available width. */
+#export-sps-modal #export-sps-form > .modal-body > * {
+    min-width: 0;
+}
+#export-sps-modal #export-sps-form > .modal-body > .p-3,
+#export-sps-modal #sps-config-manager {
+    padding: .8rem !important;
+    margin-bottom: 0 !important;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+}
+#export-sps-modal #export-sps-form > .modal-body > #sps-config-manager,
+#export-sps-modal #export-sps-form > .modal-body > #export-sps-status,
+#export-sps-modal #export-sps-form > .modal-body > .alert {
+    grid-column: 1 / -1;
+}
+#export-sps-modal #export-sps-status {
+    padding: 0 !important;
+    overflow-wrap: anywhere;
+}
+#export-sps-modal #export-sps-status:empty {
+    display: none;
+}
+#export-sps-modal #export-sps-form input[type="hidden"],
+#export-sps-modal #export-sps-form [hidden] {
+    display: none !important;
+}
+#export-sps-modal #export-sps-form .form-control,
+#export-sps-modal #export-sps-form .form-select {
+    min-width: 0;
+    max-width: 100%;
+}
+#export-sps-modal #export-sps-form .form-check-label,
+#export-sps-modal #export-sps-form .form-text,
+#export-sps-modal #export-sps-form .alert {
+    overflow-wrap: anywhere;
+}
+
+/* Compact spacing only inside the existing section cards. All explanatory
+   and safety text remains accessible, and no field is hidden. */
+#export-sps-modal #export-sps-form > .modal-body > .p-3 > .mb-3 {
+    margin-bottom: .65rem !important;
+}
+#export-sps-modal #export-sps-form > .modal-body > .p-3 hr {
+    margin: .55rem 0;
+}
+#export-sps-modal #export-sps-form > .modal-body > .p-3 .row.g-3 {
+    --bs-gutter-y: .65rem;
+    --bs-gutter-x: .75rem;
+}
+#export-sps-modal #export-sps-form > .modal-body > .p-3 > .alert {
+    padding: .6rem .7rem;
+    margin-top: .65rem !important;
+}
+#export-sps-modal #export-sps-form > .modal-body > .p-3 .col-md-4 {
+    width: 50%;
+    flex: 0 0 50%;
+}
+#export-sps-modal #sps-config-manager .form-label {
+    margin-bottom: .3rem;
+}
+
+@media (min-width: 992px) {
+    #export-sps-modal {
+        --swl-sps-columns: 2;
+    }
+}
+@media (min-width: 1400px) {
+    #export-sps-modal {
+        --swl-sps-columns: 3;
+    }
+}
+
+/* Keep the current JSON manager as a full-width compact toolbar at
+   desktop widths. Its original HTML and JS are completely unchanged. */
+@media (min-width: 1200px) {
+    #export-sps-modal #sps-config-manager {
+        display: grid;
+        grid-template-columns: minmax(170px, 1fr) minmax(360px, 1.65fr) auto;
+        gap: .35rem .85rem;
+        align-items: end;
+    }
+    #export-sps-modal #sps-config-manager > :first-child {
+        grid-column: 1 / -1;
+        margin-bottom: 0 !important;
+    }
+    #export-sps-modal #sps-config-manager > label[for="sps-config-select"] {
+        grid-column: 1;
+        grid-row: 2;
+        margin-bottom: 0;
+    }
+    #export-sps-modal #sps-config-manager > #sps-config-select {
+        grid-column: 1;
+        grid-row: 3;
+        margin-bottom: 0 !important;
+    }
+    #export-sps-modal #sps-config-manager > .row {
+        grid-column: 2;
+        grid-row: 2 / span 2;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: .5rem;
+        margin: 0;
+        --bs-gutter-x: 0;
+        --bs-gutter-y: 0;
+    }
+    #export-sps-modal #sps-config-manager > .row > .col-md-6 {
+        width: auto;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        flex: 1 1 140px;
+    }
+    #export-sps-modal #sps-config-manager > .row > .col-md-6.d-flex {
+        flex: 0 1 auto;
+    }
+    #export-sps-modal #sps-config-manager > .mt-3.d-flex {
+        grid-column: 3;
+        grid-row: 3;
+        margin-top: 0 !important;
+        justify-self: end;
+    }
+    #export-sps-modal #sps-config-manager > .form-text {
+        grid-column: 1 / -1;
+        margin-top: 0 !important;
+    }
+}
+
+/* Preserve usable input sizes on very narrow windows. */
+@media (max-width: 575.98px) {
+    #export-sps-modal {
+        --swl-sps-gap: 8px;
+    }
+    #export-sps-modal .swl-sps-responsive-dialog .modal-header,
+    #export-sps-modal .swl-sps-responsive-dialog #export-sps-form > .modal-footer {
+        padding: .55rem .65rem;
+    }
+    #export-sps-modal .swl-sps-responsive-dialog #export-sps-form > .modal-body {
+        padding: .55rem .65rem;
+    }
+    #export-sps-modal #export-sps-form > .modal-body > .p-3,
+    #export-sps-modal #sps-config-manager {
+        padding: .65rem !important;
+    }
+}
+</style>
+
 <div class="modal fade" id="export-sps-modal"
      data-bs-backdrop="static"
      data-bs-keyboard="false"
@@ -5,7 +225,7 @@
      aria-labelledby="exportSpsModalLabel"
      aria-hidden="true">
 
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable swl-sps-responsive-dialog">
         <div class="modal-content border-0 shadow-lg">
 
             <!-- ================= HEADER ================= -->
@@ -35,6 +255,8 @@
                 {% csrf_token %}
 
                 <div class="modal-body">
+
+                    {% include "rov/modals/sps_export_configs.html" %}
 
                     <input type="hidden"
                            id="sps-selected-lines"

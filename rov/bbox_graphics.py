@@ -91,8 +91,8 @@ class BlackBoxGraphics(object):
                 "bf.Config_FK AS Config_FK",
 
                 # GNSS
-                "bb.GNSS1_NOS", "bb.GNSS1_DiffAge", "bb.GNSS1_FixQuality","bb.GNSS1_HDOP",
-                "bb.GNSS2_NOS", "bb.GNSS2_DiffAge", "bb.GNSS2_FixQuality","bb.GNSS2_HDOP",
+                "bb.GNSS1_NOS", "bb.GNSS1_DiffAge", "bb.GNSS1_FixQuality","bb.GNSS1_HDOP", "bb.GNSS1_PDOP",
+                "bb.GNSS2_NOS", "bb.GNSS2_DiffAge", "bb.GNSS2_FixQuality","bb.GNSS2_HDOP", "bb.GNSS2_PDOP",
                 "bb.GNSS1_Northing", "bb.GNSS1_Easting","bb.GNSS2_Northing", "bb.GNSS2_Easting",
                 "bb.GNSS1_Elevation", "bb.GNSS2_Elevation",
 
@@ -1368,125 +1368,14 @@ class BlackBoxGraphics(object):
             return_json: bool = False,
             is_show: bool = False,
     ):
-        """
-        Plot GNSS1_HDOP and GNSS2_HDOP vs Time.
-
-        - X axis: Time
-        - Y axis: HDOP
-        - QC threshold lines
-        - Legend includes min/max/avg
-        """
-
-        if df is None or len(df) == 0 or "T" not in df.columns:
-            p = figure(
-                title="GNSS HDOP — no data",
-                x_axis_type="datetime",
-                sizing_mode="stretch_both",
-                tools="pan,wheel_zoom,box_zoom,reset,save",
-                active_scroll="wheel_zoom",
-            )
-            if is_show:
-                show(p)
-                return p
-            return json_item(p) if return_json else p
-
-        df = df.copy()
-        df = df.loc[:, ~df.columns.duplicated()]
-
-        if not np.issubdtype(df["T"].dtype, np.datetime64):
-            df["T"] = pd.to_datetime(df["T"], errors="coerce")
-
-        for c in ["GNSS1_HDOP", "GNSS2_HDOP"]:
-            if c in df.columns:
-                col = df[c]
-                if hasattr(col, "ndim") and col.ndim == 2:
-                    col = col.iloc[:, 0]
-                df[c] = pd.to_numeric(col, errors="coerce")
-
-        df = df.dropna(subset=["T"]).copy()
-
-        if bins_downsample and int(bins_downsample) > 1:
-            df = df.iloc[::int(bins_downsample), :].copy()
-
-        def _first_nonnull(col_name: str, fallback: str) -> str:
-            if col_name in df.columns and df[col_name].notna().any():
-                v = df[col_name].dropna().iloc[0]
-                s = str(v).strip()
-                return s if s else fallback
-            return fallback
-
-        g1 = _first_nonnull("Gnss1Name", "GNSS1")
-        g2 = _first_nonnull("Gnss2Name", "GNSS2")
-
-        def _stats(series):
-            s = pd.to_numeric(series, errors="coerce").dropna()
-            if len(s) == 0:
-                return 0.0, 0.0, 0.0
-            return float(s.min()), float(s.max()), float(s.mean())
-
-        g1_min, g1_max, g1_avg = _stats(df.get("GNSS1_HDOP"))
-        g2_min, g2_max, g2_avg = _stats(df.get("GNSS2_HDOP"))
-
-        g1_label = f"{g1}  min:{g1_min:.2f}  max:{g1_max:.2f}  avg:{g1_avg:.2f}"
-        g2_label = f"{g2}  min:{g2_min:.2f}  max:{g2_max:.2f}  avg:{g2_avg:.2f}"
-
-        src = ColumnDataSource(df)
-
-        p = figure(
-            title="GNSS HDOP vs Time",
-            x_axis_type="datetime",
-            sizing_mode="stretch_both",
-            tools="pan,wheel_zoom,box_zoom,reset,save,hover",
-            active_scroll="wheel_zoom",
-            y_axis_label="HDOP",
-            x_axis_label="Time",
-        )
-
-        r1 = p.line(
-            x="T",
-            y="GNSS1_HDOP",
-            source=src,
-            line_width=2,
-            color=Category10[3][0],
-            alpha=0.95,
-            legend_label=g1_label,
-        )
-
-        r2 = p.line(
-            x="T",
-            y="GNSS2_HDOP",
-            source=src,
-            line_width=2,
-            color=Category10[3][1],
-            alpha=0.95,
-            legend_label=g2_label,
-        )
-
-        # QC threshold lines
-        p.add_layout(Span(location=hdop_good_max, dimension="width", line_dash="dashed"))
-        p.add_layout(Span(location=hdop_warn_max, dimension="width", line_dash="dashed"))
-
-        p.legend.location = "top_left"
-        p.legend.click_policy = "hide"
-
-        h = p.select_one(HoverTool)
-        if h:
-            h.tooltips = [
-                ("Time", "@T{%F %T}"),
-                (g1, "@GNSS1_HDOP{0.00}"),
-                (g2, "@GNSS2_HDOP{0.00}"),
-            ]
-            h.formatters = {"@T": "datetime"}
-            h.renderers = [r1, r2]
-
+        # SWL_BBOX_DOP_QC_v1
+        from rov.bbox_dop_qc import build_dop_timeseries
+        result = build_dop_timeseries(df, bins_downsample=bins_downsample,
+                                     hdop_good_max=hdop_good_max, hdop_warn_max=hdop_warn_max)
         if is_show:
-            show(p)
-            return p
-
-        if return_json:
-            return json_item(p)
-
-        return p
+            show(result)
+            return result
+        return json_item(result) if return_json else result
 
     def bokeh_polar_qc_cog(
             self,

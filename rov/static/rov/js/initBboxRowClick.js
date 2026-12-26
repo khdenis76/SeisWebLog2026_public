@@ -59,7 +59,7 @@ export function initBboxPlotClick() {
     key: "hdop",
     divId: "gnss-hdop-plot",
     paneId: "pane-hdop",
-    label: "HDOP",
+    label: "HDOP / PDOP",
   },
   {
     key: "rovs_depths",
@@ -74,10 +74,16 @@ export function initBboxPlotClick() {
     label: "SOG",
   },
   {
-    key: "cog_vs_hdg",
+    key: "vessel_cog",
+    divId: "vessel-cog-plot",
+    paneId: "pane-cog",
+    label: "COG",
+  },
+  {
+    key: "vessel_hdg",
     divId: "hdg-cog-plot",
     paneId: "pane-hdg",
-    label: "HDG / COG",
+    label: "HDG",
   },
 ];
 
@@ -210,7 +216,7 @@ export function initBboxPlotClick() {
       // A unique render target protects against an older asynchronous Bokeh embed.
       const host = document.createElement("div");
       host.id = `bbox-plot-render-${++renderId}`;
-      host.style.height = plot.key === "rov_ins_usbl_time" ? "auto" : "100%";
+      host.style.height = ["gnss_qc", "rov_ins_usbl_time"].includes(plot.key) ? "auto" : (["hdop", "vessel_sog", "vessel_cog", "vessel_hdg"].includes(plot.key) ? "auto" : (["rov_ins_usbl_time", "hdop"].includes(plot.key) ? "auto" : "100%"));
       host.style.width = "100%";
       el.appendChild(host);
       renderBokehInto(host.id, data.item);
@@ -273,3 +279,8 @@ export function initBboxPlotClick() {
     });
   });
 }
+// SWL_BBOX_DOP_QC_v1
+
+// SWL_BBOX_LINKED_QC_v1
+
+// SWL_BBOX_GNSS_INS_LINKED_v1

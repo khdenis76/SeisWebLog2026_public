@@ -869,7 +869,7 @@ class DSRDB:
 
     import pandas as pd
 
-    def load_blackbox_csv(self, *, uploaded_file, mapping: dict[str, str], file_fk: int, chunk_rows: int = 5000) -> int:
+    hself, *, uploaded_file, mapping: dict[str, str], file_fk: int, chunk_rows: int = 5000) -> int:
         """
         Reads CSV and inserts into BlackBox.
         mapping: DB field -> CSV column name.
@@ -894,13 +894,17 @@ class DSRDB:
 
         # IMPORTANT: pandas can read Django UploadedFile directly
         for chunk in pd.read_csv(uploaded_file, chunksize=chunk_rows, low_memory=False):
+            # SWL_BBOX_DOP_QC_v1 — resolve exact then unique trimmed headers.
+            from rov.bbox_dop_qc import resolve_csv_mapping
+            # Keep original header spelling: the resolver returns actual CSV column names.
+            resolved_mapping = resolve_csv_mapping(mapping, chunk.columns)
             out = pd.DataFrame(index=chunk.index)
 
             # fill mapped columns
             for db_field in insert_cols:
                 if db_field == "File_FK":
                     continue
-                csv_col = mapping.get(db_field, "")
+                csv_col = resolved_mapping.get(db_field, "")
                 if csv_col and csv_col in chunk.columns:
                     out[db_field] = chunk[csv_col]
                 else:
