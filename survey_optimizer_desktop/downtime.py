@@ -23,7 +23,8 @@ def calendar(working,w,t,start):
 
 def annotate(result,config):
     w,t=percentages(config)
-    for scenario in ('recommended','baseline'):
+    for scenario in ('recommended','fastest','baseline'):
+        if scenario not in result:continue
         r=result[scenario]
         for row in [r,*r['routes']]:
             row.update(calendar(row['seconds'],w,t,config['startUTC']))
@@ -33,7 +34,8 @@ def write_sheet(book,result,config):
     w,t=percentages(config)
     page=book.create_sheet('Calendar forecast')
     page.append(['Scenario','Vessel','Working h','Weather % calendar','Weather h','Technical % calendar','Technical h','Calendar h','Calendar days','Forecast EOJ UTC'])
-    for scenario in ('recommended','baseline'):
+    for scenario in ('recommended','fastest','baseline'):
+        if scenario not in result:continue
         f=result[scenario]
         for name,row in [('Fleet (critical duration)',f),*((r['name'],r) for r in f['routes'])]:
             row=row if 'calendar_seconds' in row else calendar(row['seconds'],w,t,config['startUTC'])

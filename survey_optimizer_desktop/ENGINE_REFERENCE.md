@@ -21,7 +21,7 @@ All geometry comes from RPPreplot.Line, Point, X, Y. Assumes integer identifiers
 
 Fixed order keeps ascending line numbers. Both scenarios use the nearest feasible pair end unless station direction is locked. The heuristic prefers feasible pairs then nearest entry and falls back to A alone. The lower elapsed estimate wins, with vessel distance breaking ties. This does not guarantee a global optimum. Start with small line blocks since pair search and browser replay can be expensive.
 
-Paired stations match by sequence, with simultaneous straight movement and service limited by the slower participant. The vessel follows the midpoint. Relative separation is checked along synchronized moves. Shorter lines finish first and the inactive ROV is assumed aboard immediately. Vessel-only transit connects groups. Both baskets reset before the next stop when needed and between groups. No final return or unload. Launch and recovery, depth, turn radius, currents, cables, hazards and other operational constraints are outside this model. Use for scenario planning only.
+Paired stations match by sequence, with simultaneous straight movement and service limited by the slower participant. The vessel follows the midpoint. Relative separation is checked along synchronized moves. Shorter lines finish first and the inactive ROV is assumed aboard immediately. Vessel-only transit connects groups. As of desktop v1.7, each ROV carries its basket usage across groups and is serviced only before handling a node beyond capacity; optionally service the other used basket during that same pause. No automatic group reset. No final return or unload. Launch and recovery, depth, turn radius, currents, cables, hazards and other operational constraints are outside this model. Use for scenario planning only.
 
 Excel recalculates against the current project when clicked. Times are elapsed hours. Station rows show targets. Other rows show vessel endpoints. The data source is opened in SQLite read-only mode. No scenario records are written.
 
@@ -37,7 +37,7 @@ To upgrade v1 or v1.1, replace obn_optimizer (including fleet.py), restart Djang
 
 Set the number of vessels, names and optional individual starting coordinates. All vessels use the same speed, basket and ROV settings and begin together at calculation time from the browser clock in UTC. Elapsed days are 24-hour periods including modeled pauses. EOJ is the latest finish, displayed to the minute. Recalculate to refresh the start. Excel reuses that start but reads current project data.
 
-The baseline assigns contiguous whole receiver lines in numerical order by line count. The recommendation also tries balancing approximate single-ROV work per block using length, node count and resets. Each block uses the v1.1 route solver. Vessel order follows input order. No splitting a line across vessels. Excess vessels remain idle. These estimates exclude weather, shifts, traffic conflicts and shared resources. Use the map selector for each individual route. Fleet totals and assignments appear above it and in Excel.
+The baseline assigns contiguous whole receiver lines in numerical order by line count. The recommendation also tries balancing approximate single-ROV work per block using length, node count and approximate basket servicing. Each block uses the v1.1 route solver. Vessel order follows input order. No splitting a line across vessels. Excess vessels remain idle. These estimates exclude weather, shifts, traffic conflicts and shared resources. Use the map selector for each individual route. Fleet totals and assignments appear above it and in Excel.
 
 ## Version 1.3 — Line direction
 
@@ -45,7 +45,7 @@ Replace the existing obn_optimizer folder and restart Django. Under Line directi
 
 ## Version 1.4 — Map visibility
 
-Click the legend buttons to toggle tracks, resets, nodes and receiver-line labels. Hiding an ROV also hides its points, labels and playback marker. The controls affect display only. The fleet summary omits receiver line lists. Expand Receiver lines in settings to edit the selection. Excel retains line assignments.
+Click the legend buttons to toggle tracks, basket service, nodes and receiver-line labels. Hiding an ROV also hides its points, labels and playback marker. The controls affect display only. The fleet summary omits receiver line lists. Expand Receiver lines in settings to edit the selection. Excel retains line assignments.
 
 ## Version 1.5 — Nearest end
 

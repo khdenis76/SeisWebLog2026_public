@@ -20,6 +20,48 @@ export function initRovUploadModal() {
 
     if (!form || !typeSelect || !fileInput || !uploadBtn || !modalEl) return;
 
+    // SWL_SM_UPLOAD_REFRESH_V1: consume the one-time state saved before reload.
+    const smRefreshKey = "swl.sm-upload-refresh:" + window.location.pathname + window.location.search;
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(smRefreshKey) || "null");
+        if (saved) {
+            sessionStorage.removeItem(smRefreshKey);
+            // All ROV tab and day/line event handlers are initialized synchronously
+            // by init.js. Restore selections on the next event-loop turn.
+            window.setTimeout(() => {
+                const showTab = (id) => {
+                    const tab = id ? document.getElementById(id) : null;
+                    if (tab && window.bootstrap?.Tab) {
+                        window.bootstrap.Tab.getOrCreateInstance(tab).show();
+                    }
+                };
+                showTab(saved.productionTab);
+                showTab(saved.smTab);
+                const day = document.getElementById("sm-day-select");
+                const line = document.getElementById("sm-line-input");
+                const productionDay = document.getElementById("production-day-select");
+                // A line selection clears the day in initSMLineSelect.js. If both
+                // had a value, the user selected a day after selecting a line.
+                if (day && saved.day) {
+                    if (line) line.value = "";
+                    day.value = saved.day;
+                    day.dispatchEvent(new Event("change", { bubbles: true }));
+                } else if (line && saved.line) {
+                    if (day) day.value = "";
+                    line.value = saved.line;
+                    line.dispatchEvent(new Event("change", { bubbles: true }));
+                }
+                if (productionDay && saved.productionDay) {
+                    productionDay.value = saved.productionDay;
+                    productionDay.dispatchEvent(new Event("change", { bubbles: true }));
+                }
+                if (saved.toast) showToast(saved.toast);
+            }, 0);
+        }
+    } catch (error) {
+        console.warn("Unable to restore SM upload selections:", error);
+    }
+
     const rules = {
         DSR: {
             accept: ".txt,.csv",
@@ -261,6 +303,34 @@ Processed: ${data.total_processed ?? 0}, upserted: ${data.total_upserted ?? 0}, 
             }
 
             updateHtmlTargets(data);
+
+            // Summary counts are committed before this response. Reload the
+            // page so embedded Bokeh/Plotly figures and SM tables are regenerated.
+            if (fileType === "SURVEY_MANAGER" && data.reload_rov_page === true) {
+                const toast = data.toast || {
+                    title: "Survey Manager upload",
+                    message: buildSuccessMessage(data),
+                    type: "success"
+                };
+                setStatus("Refreshing all ROV tables and plots...");
+                try {
+                    sessionStorage.setItem(smRefreshKey, JSON.stringify({
+                        productionTab: document.querySelector("#pills-tab .nav-link.active")?.id || "",
+                        smTab: document.querySelector("#sm-sub-tabs .nav-link.active")?.id || "",
+                        day: document.getElementById("sm-day-select")?.value || "",
+                        line: document.getElementById("sm-line-input")?.value || "",
+                        productionDay: document.getElementById("production-day-select")?.value || "",
+                        toast
+                    }));
+                } catch (error) {
+                    // Private browsing/storage restrictions: still refresh the
+                    // entire page, but display the result before navigating.
+                    showToast(toast);
+                    await new Promise(resolve => window.setTimeout(resolve, 2000));
+                }
+                window.location.reload();
+                return;
+            }
 
             // Redraw progress map after data that changes progress layers.
             if (["DSR", "SURVEY_MANAGER", "REC_DB"].includes(fileType)) {

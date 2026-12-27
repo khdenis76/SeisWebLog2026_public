@@ -366,6 +366,9 @@ class DSRDB:
         exclude = {"ID", "File_FK"}
 
         with self._connect() as conn:
+            # SWL_BBOX_PITCH_ROLL_v1
+            from rov.bbox_attitude_schema import ensure_attitude_columns
+            ensure_attitude_columns(conn)
             rows = conn.execute("PRAGMA table_info(BlackBox)").fetchall()
             cols = [row[1] for row in rows if row[1] not in exclude]
 
@@ -812,6 +815,9 @@ class DSRDB:
         with self._connect() as conn:
             conn.execute("PRAGMA foreign_keys = ON;")
             conn.executescript(ddl)
+            # SWL_BBOX_PITCH_ROLL_v1
+            from rov.bbox_attitude_schema import ensure_attitude_columns
+            ensure_attitude_columns(conn)
 
     def get_bbox_config_mapping(self, config_id: int) -> dict[str, str]:
         """
@@ -869,7 +875,7 @@ class DSRDB:
 
     import pandas as pd
 
-    hself, *, uploaded_file, mapping: dict[str, str], file_fk: int, chunk_rows: int = 5000) -> int:
+    def load_blackbox_csv(self, *, uploaded_file, mapping: dict[str, str], file_fk: int, chunk_rows: int = 5000) -> int:
         """
         Reads CSV and inserts into BlackBox.
         mapping: DB field -> CSV column name.

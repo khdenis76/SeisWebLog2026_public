@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from rov.bbox_linked_qc import (
     COLORS, _name, _time, _numeric, _stat_text, _range, _xrange, _plot,
-    _heading, _legend, _layout, _empty, _line, _hover, prepare_motion
+    _heading, _legend, _layout, _empty, _lines, _hover, prepare_motion
 )
 from rov.bbox_ins_usbl_timeseries import prepare_rov_series
 
@@ -46,10 +46,76 @@ def _scope_text(s):
     mode="/".join(str(x) for x in modes)
     return f"{values.min()} / {values.max()} / most common {mode} <span style='color:#738191;'>(n={len(values):,})</span>"
 
+# SWL_BBOX_GNSS_BLANK_FIX_v1
+def _fix_quality_step_samples(data, field):
+    """Expand only valid changes to a vertical edge at the new timestamp."""
+    series=data[["T",field]].rename(columns={field:"Value"}).copy()
+    previous=series.Value.shift(1)
+    changed=previous.notna() & series.Value.notna() & previous.ne(series.Value)
+    if not changed.any():
+        return series
+    series["order"]=np.arange(len(series))*2+1
+    edge=series.loc[changed,["T","order"]].copy()
+    edge["order"]-=1
+    edge["Value"]=previous.loc[changed].to_numpy()
+    return (pd.concat([series,edge],ignore_index=True)
+            .sort_values("order",kind="stable").drop(columns="order"))
+
+
+# SWL_BBOX_GNSS_STACK_FIX_v1
+_GNSS_MAX_GLYPH_POINTS = 2048
+
+
+def _gnss_line_chunks(series, max_points=_GNSS_MAX_GLYPH_POINTS):
+    """Partition a time-sorted line with one repeated boundary vertex.
+
+    All samples, including NaN gaps and duplicate timestamps at categorical
+    transitions, remain in their original order. Overlapping one vertex
+    preserves the exact polyline across the Bokeh renderer boundaries.
+    """
+    max_points = int(max_points)
+    if max_points < 2:
+        raise ValueError("max_points must be at least two")
+    n = len(series)
+    if n <= max_points:
+        if n:
+            yield series
+        return
+    for start in range(0, n - 1, max_points - 1):
+        yield series.iloc[start:start + max_points]
+
+
+def _gnss_chunked_lines(plot, series, *, color, name,
+                        line_width=1.3, line_dash="solid", alpha=.90):
+    """Render every sample using small, independently indexed Bokeh glyphs."""
+    from bokeh.models import ColumnDataSource
+    renderers = []
+    for chunk in _gnss_line_chunks(series):
+        values = chunk["Value"].to_numpy(dtype=np.float64, na_value=np.nan)
+        if not np.isfinite(values).any():
+            # This part contains only an invalid-data gap; no line to paint.
+            continue
+        # Numeric milliseconds and float64 values avoid pandas object/index
+        # serialization. A shared x_range still maps T to UTC datetimes.
+        times = chunk["T"].to_numpy(dtype="datetime64[ms]").astype("int64").astype("float64")
+        source = ColumnDataSource(data={"T": times, "Value": values})
+        renderer = plot.line("T", "Value", source=source, name=str(name),
+                             line_color=color, line_alpha=alpha,
+                             line_width=line_width, line_dash=line_dash)
+        renderers.append(renderer)
+        # A lone valid reading surrounded by missing data has no line segment.
+        # Keep it visible and hoverable without filling missing values.
+        if np.isfinite(values).sum() == 1:
+            renderers.append(plot.scatter("T", "Value", source=source,
+                                          name=str(name), size=3,
+                                          color=color, alpha=alpha))
+    return renderers
+
+
 def build_gnss_qc_layout(data, *, file_name=None, gnss1_label=None, gnss2_label=None,
                          diff_good_max=19.9, diff_warn_max=29.9):
     """Three linked receiver plots: satellites, age and discrete fix quality."""
-    from bokeh.models import ColumnDataSource, Range1d, Span, FixedTicker
+    from bokeh.models import Range1d, Span, FixedTicker
     d,names=prepare_gnss_qc(data,gnss1_label=gnss1_label,gnss2_label=gnss2_label)
     header=_heading(data,d,"GNSS QC",file_name)
     if d.empty:
@@ -82,15 +148,17 @@ def build_gnss_qc_layout(data, *, file_name=None, gnss1_label=None, gnss2_label=
                 continue
             valid_any=True
             if metric=="FixQuality":
-                source=ColumnDataSource(d[["T",field]].rename(columns={field:"Value"}))
-                # A broad solid and narrower dashed trace remain distinguishable
-                # even when both receivers report exactly the same categorical code.
-                r=p.step("T","Value",source=source,mode="after",color=COLORS[f"gnss{i}"],
-                         line_width=2.5 if i==1 else 1.5,
-                         line_dash="solid" if i==1 else "dashed",alpha=.92,name=names[i])
+                series=_fix_quality_step_samples(d,field)
+                rs=_gnss_chunked_lines(
+                    p,series,color=COLORS[f"gnss{i}"],name=names[i],
+                    line_width=2.5 if i==1 else 1.5,
+                    line_dash="solid" if i==1 else "dashed",alpha=.92)
             else:
-                r=_line(p,d,field,COLORS[f"gnss{i}"],names[i],unit=unit)
-            if r is not None:groups[i].append(r)
+                series=d[["T",field]].rename(columns={field:"Value"}).copy()
+                rs=_gnss_chunked_lines(
+                    p,series,color=COLORS[f"gnss{i}"],name=names[i])
+            # One common legend checkbox controls every chunk of this receiver.
+            groups[i].extend(rs)
         if not valid_any:p.title.text+=" — no valid data"
         _hover(p,unit);plots.append(p)
     legend=[]
@@ -111,6 +179,19 @@ def _scatter(plot, samples, field, color, name, *, has_depth=False):
     source=ColumnDataSource(samples[cols].rename(columns={field:"Value"}))
     return plot.scatter("T","Value",source=source,size=2.6,line_color=None,
                         fill_color=color,fill_alpha=.70,name=name)
+
+# SWL_BBOX_LINKED_STACK_FIX_v1
+def _scatters(plot, samples, field, color, name, *, has_depth=False):
+    from rov.bbox_safe_glyphs import safe_scatter
+    if samples.empty or field not in samples or not samples[field].notna().any():
+        return []
+    cols=["T",field]
+    extras=[]
+    if has_depth and "Depth" in samples and field!="Depth":
+        cols.append("Depth")
+        extras.append("Depth")
+    series=samples[cols].rename(columns={field:"Value"})
+    return safe_scatter(plot,series,color=color,name=name,extras=extras)
 
 def _delta_stat(s):
     valid=s.dropna()
@@ -147,10 +228,10 @@ def build_ins_usbl_layout(data, *, file_name=None, min_depth_m=None, depth_conve
             yr=_range(samples,[field],kind="delta") if len(samples) else Range1d(-1,1)
             plot=_plot(f"{name} {label} (USBL − INS)",f"{label} (m)",xr,yr,shared,height=190)
             plot.add_layout(Span(location=0,dimension="width",line_dash="dashed",line_color="#9ca3af"))
-            r=_scatter(plot,samples,field,COLORS[pair],name,has_depth=True)
-            if r is not None:
-                group_r[pair].append(r)
-                plot.add_tools(HoverTool(renderers=[r],mode="vline",tooltips=[
+            rs=_scatters(plot,samples,field,COLORS[pair],name,has_depth=True)
+            if rs:
+                group_r[pair].extend(rs)
+                plot.add_tools(HoverTool(renderers=rs,mode="vline",tooltips=[
                     ("Time (UTC)","@T{%F %T}"),(label,"@Value{0.00} m"),("Depth","@Depth{0.00} m")],
                     formatters={"@T":"datetime"}))
             else:
@@ -162,8 +243,7 @@ def build_ins_usbl_layout(data, *, file_name=None, min_depth_m=None, depth_conve
     depth=_plot("ROV depth — all valid readings","Depth (m)",xr,
                 _range(depth_values,["Depth"],kind="depth"),shared,height=265)
     for pair,(name,samples,depths,counts) in prepared.items():
-        r=_scatter(depth,depths,"Depth",COLORS[pair],name)
-        if r is not None:group_r[pair].append(r)
+        group_r[pair].extend(_scatters(depth,depths,"Depth",COLORS[pair],name))
     if not any(len(v[2]) for v in prepared.values()):
         depth.title.text+=" — no valid depth samples"
     if min_depth_m is not None:
@@ -175,8 +255,8 @@ def build_ins_usbl_layout(data, *, file_name=None, min_depth_m=None, depth_conve
     hdg,names=prepare_motion(df,"HDG")
     heading=_plot(f"{names['vessel']} HDG","HDG (deg)",xr,_range(hdg,["vessel"],kind="angle"),
                   shared,height=215,bottom=True,angle=True)
-    r=_line(heading,hdg,"vessel",COLORS["vessel"],names["vessel"],unit="deg",circular=True)
-    if r is not None:group_r["vessel"].append(r)
+    rs=_lines(heading,hdg,"vessel",COLORS["vessel"],names["vessel"],unit="deg",circular=True)
+    if rs:group_r["vessel"].extend(rs)
     else:heading.title.text+=" — no valid heading"
     _hover(heading,"deg");plots.append(heading)
     groups=[]

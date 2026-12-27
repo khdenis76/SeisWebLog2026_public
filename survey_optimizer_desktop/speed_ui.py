@@ -35,8 +35,10 @@ class SpeedCharts(W.QWidget):
             for i,s in enumerate(streams):
                 c=COLORS[i%len(COLORS)];name=s['label'];t=s['interval_t'];kw=dict(connect='finite',autoDownsample=True,downsampleMethod='peak')
                 self.plots[0].plot(s['ts'],s['depth'],name=name,pen=pg.mkPen(c,width=1.3),**kw)
-                self.plots[1].plot(t,s['horizontal'],name=name+' derived',pen=pg.mkPen(c,width=1.3),**kw)
-                if np.any(np.isfinite(s['reported'])):self.plots[1].plot(t,s['reported'],name=name+' SOG',pen=pg.mkPen(c,width=1,style=Qt.DashLine),**kw)
+                primary_sog=settings.get('position')=='SOG'
+                self.plots[1].plot(t,s['horizontal'],name=name+(' SOG' if primary_sog else ' derived'),pen=pg.mkPen(c,width=1.3),**kw)
+                compare=s['derived'] if primary_sog else s['reported']
+                if np.any(np.isfinite(compare)):self.plots[1].plot(t,compare,name=name+(' INS QC' if primary_sog else ' SOG QC'),pen=pg.mkPen(c,width=1,style=Qt.DashLine),**kw)
                 self.plots[2].plot(t,s['vertical'],name=name,pen=pg.mkPen(c,width=1.3),**kw)
             if streams:
                 for y in (0,settings['threshold'],-settings['threshold']):
@@ -54,8 +56,10 @@ class SpeedCharts(W.QWidget):
             for i,s in enumerate(streams):
                 c=COLORS[i%len(COLORS)];name=s['label'];t=s['interval_t']/86400+offset
                 self.plots[0].plot(s['ts']/86400+offset,s['depth'],color=c,label=name,lw=.9)
-                self.plots[1].plot(t,s['horizontal'],color=c,label=name+' derived',lw=.9)
-                if np.any(np.isfinite(s['reported'])):self.plots[1].plot(t,s['reported'],color=c,label=name+' SOG',lw=.85,ls='--')
+                primary_sog=settings.get('position')=='SOG'
+                self.plots[1].plot(t,s['horizontal'],color=c,label=name+(' SOG' if primary_sog else ' derived'),lw=.9)
+                compare=s['derived'] if primary_sog else s['reported']
+                if np.any(np.isfinite(compare)):self.plots[1].plot(t,compare,color=c,label=name+(' INS QC' if primary_sog else ' SOG QC'),lw=.85,ls='--')
                 self.plots[2].plot(t,s['vertical'],color=c,label=name,lw=.9)
             self.plots[0].invert_yaxis()
             if streams:
@@ -68,30 +72,32 @@ class SpeedPage(W.QWidget):
     def __init__(self,main):
         super().__init__();self.main=main;self.project=None;self.result=None;self.token=0;self.busy=False;self.loading=False;self.quiet=False
         root=W.QHBoxLayout(self);root.setContentsMargins(14,12,14,12)
-        left=W.QWidget();left.setMinimumWidth(290);left.setMaximumWidth(360);l=W.QVBoxLayout(left);l.setContentsMargins(0,0,0,0)
+        left=W.QWidget();left.setMinimumWidth(395);left.setMaximumWidth(445);left_outer=W.QVBoxLayout(left);left_outer.setContentsMargins(0,0,0,0)
+        scroll=W.QScrollArea();scroll.setWidgetResizable(True);scroll.setFrameShape(W.QFrame.NoFrame)
+        body=W.QWidget();l=W.QVBoxLayout(body);l.setContentsMargins(0,0,4,0);scroll.setWidget(body);left_outer.addWidget(scroll,1)
         l.addWidget(button('Field guide  ?',lambda:show_guide(self,'speed')))
         l.addWidget(label('Black Box file selection','sectionLabel'))
-        self.files=W.QListWidget();self.files.itemChanged.connect(self.invalidate);l.addWidget(self.files,2)
+        self.files=W.QListWidget();self.files.setMinimumHeight(130);self.files.setMaximumHeight(210);self.files.itemChanged.connect(self.invalidate);l.addWidget(self.files,2)
         row=W.QHBoxLayout();row.addWidget(button('Select all',lambda:self.select(True)));row.addWidget(button('Clear',lambda:self.select(False)));row.addWidget(button('Refresh',self.refresh));l.addLayout(row)
         box,f=group('Filtering and calculation')
-        self.pos=combo([('INS positions','INS'),('USBL positions','USBL')]);f.addRow('Horizontal source',self.pos)
+        self.pos=combo([('Recorded SOG (INS QC)','SOG'),('Derived INS speed','INS'),('Derived USBL speed','USBL')]);f.addRow('Horizontal source',self.pos)
         self.depth=combo([('ROV Depth','Depth'),('ROV Depth1','Depth1'),('ROV Depth2','Depth2')]);f.addRow('Depth source',self.depth)
-        self.sign=combo([('Positive down',1),('Negative down',-1)]);f.addRow('Depth convention',self.sign)
+        self.sign=combo([('Auto (mapping / data)',0),('Negative down (elevation)',-1),('Positive down (depth)',1)]);f.addRow('Depth convention',self.sign)
         self.fields={}
         for k,title,val,lo,hi,dec in [('min_depth','Minimum depth (m)',2,0,10000,1),('gap','Maximum sample gap (s)',5,.1,3600,1),
-            ('threshold','Dive/ascent threshold (m/s)',.1,.01,5,2),('max_h','Max horizontal (kn)',10,.1,300,1),('max_v','Max vertical (m/s)',3,.02,100,2)]:
+            ('threshold','Dive/ascent threshold (m/s)',.1,.01,5,2),('window','Vertical averaging (s)',30,0,600,0),('phase_min','Min dive/ascent (s)',60,0,3600,0),('moving_min','Level moving min (kn)',.3,0,10,2),('max_h','Max horizontal (kn)',10,.1,300,1),('max_v','Max vertical (m/s)',3,.02,100,2)]:
             s=spin(val,lo,hi,dec);self.fields[k]=s;f.addRow(title,s);s.valueChanged.connect(self.invalidate)
         for c in (self.pos,self.depth,self.sign):c.currentIndexChanged.connect(self.invalidate)
-        f.addRow(label('Depth increases on descent. Intervals crossing invalid fixes, file boundaries or large gaps are excluded. Zero E or N is invalid.','muted'))
+        f.addRow(label('SOG is primary. Depth increases on descent. Auto interprets elevation. Level moving excludes stationary/slow periods.','muted'))
         l.addWidget(box)
-        self.calc=button('Analyze selected files',self.run,True);self.calc.setMinimumHeight(37);self.calc.setEnabled(False);l.addWidget(self.calc)
+        self.calc=button('Analyze selected files',self.run,True);self.calc.setMinimumHeight(37);self.calc.setEnabled(False);left_outer.addWidget(self.calc)
         self.export=button('Export interval CSV',lambda:self.save(False));self.summary=button('Export Excel summary',lambda:self.save(True))
-        row=W.QHBoxLayout();row.addWidget(self.export);row.addWidget(self.summary);l.addLayout(row);self.export.setEnabled(False);self.summary.setEnabled(False)
+        row=W.QHBoxLayout();row.addWidget(self.export);row.addWidget(self.summary);left_outer.addLayout(row);self.export.setEnabled(False);self.summary.setEnabled(False)
         root.addWidget(left);right=W.QWidget();r=W.QVBoxLayout(right);r.setContentsMargins(5,0,0,0);r.setSpacing(7);root.addWidget(right,1)
         self.notice=label('Open a project with BlackBox data.','info');r.addWidget(self.notice)
         row=W.QHBoxLayout();row.addWidget(label('Display ROV'));self.display=combo([('All ROVs',None)]);self.display.currentIndexChanged.connect(self.show_result);row.addWidget(self.display,1);r.addLayout(row)
         self.charts=SpeedCharts();r.addWidget(self.charts,4)
-        self.stats=table(['ROV','Motion phase','Valid min','H mean kn','H P50 kn','H P95 kn','V mean m/s','V P50 m/s','V P95 m/s','Logged SOG mean kn'])
+        self.stats=table(['ROV','Motion phase','Valid min','Selected H mean kn','H P50 kn','H P95 kn','V mean m/s','V P50 m/s','V P95 m/s','SOG mean kn','Derived H mean kn'])
         self.stats.setWordWrap(False);self.stats.setMaximumHeight(225);self.stats.setMinimumHeight(150);r.addWidget(self.stats,1)
         self.diag=label('Vertical statistics use absolute speed; vertical plot uses signed speed. Means are time weighted; percentiles are interval based.','muted');r.addWidget(self.diag)
         attach_fields(self,'speed')
@@ -154,14 +160,17 @@ class SpeedPage(W.QWidget):
         rows=[]
         for s in streams:
             for m in s['stats']:
-                if m['phase']=='Unknown' and not m['seconds']:continue
+                if m['phase'] in ('Unknown','Transient') and not m['seconds']:continue
                 h,v,l=(m[k] for k in ('horizontal','vertical','reported'))
-                rows.append([s['label'],m['phase'],f'{m["seconds"]/60:.1f}',*[fmt(h[k]) for k in ('mean','p50','p95')],*[fmt(v[k]) for k in ('mean','p50','p95')],fmt(l['mean'])])
+                rows.append([s['label'],m['phase'],f'{m["seconds"]/60:.1f}',*[fmt(h[k]) for k in ('mean','p50','p95')],*[fmt(v[k]) for k in ('mean','p50','p95')],fmt(l['mean']),fmt(m['derived']['mean'])])
         fill_table(self.stats,rows)
         self.stats.horizontalHeader().setSectionResizeMode(0,W.QHeaderView.Interactive);self.stats.setColumnWidth(0,240);self.stats.resizeRowsToContents()
         d={k:sum(s['diagnostics'][k] for s in streams) for k in streams[0]['diagnostics']}
-        self.notice.setText(f'{self.result["files"]} files · {len(streams)} ROV streams · {d["records"]:,} unique samples. Select individual ROVs to inspect.')
-        self.diag.setText(f'QC: {d["invalid_time"]:,} bad timestamps · {d["duplicates"]:,} duplicates ({d["conflicts"]:,} conflicts) · {d["gaps"]:,} gaps/boundaries · {d["depth_filtered"]:,} shallow/missing depth · {d["invalid_xy"]:,} invalid XY · {d["horizontal_spikes"]:,} horizontal / {d["vertical_spikes"]:,} vertical spikes. Vertical stats are magnitudes; means time weighted, P50/P95 interval based.')
+        signs='; '.join(f'{s["label"].split(" · ")[0]}: {"negative elevation" if s["depth_sign"]<0 else "positive depth"}' for s in streams)
+        settings=self.result['settings']
+        selected='recorded SOG' if settings['position']=='SOG' else settings['position']+' derived'
+        self.notice.setText(f'{self.result["files"]} files · {len(streams)} ROV streams · {d["records"]:,} samples · H: {selected} · V: {settings["window"]:g} s averaging, {settings["phase_min"]:g} s sustained phase. {signs}.' + ('  WARNING: '+ '; '.join(self.result['warnings']) if self.result.get('warnings') else ''))
+        self.diag.setText(f'QC: {d["invalid_time"]:,} bad timestamps · {d["duplicates"]:,} duplicates ({d["conflicts"]:,} conflicts) · {d["gaps"]:,} gaps/boundaries · {d["depth_filtered"]:,} shallow/missing depth · {d["invalid_xy"]:,} invalid XY · {d["horizontal_spikes"]:,} derived horizontal / {d["vertical_spikes"]:,} raw vertical spikes · {d["missing_sog"]:,} missing/invalid SOG intervals · {d["vertical_unaveraged"]:,} short valid rate intervals. Vertical stats are magnitudes; means time weighted, P50/P95 interval based. Level moving is a subset of Level.')
     def save(self,summary=False):
         if not self.result:return
         ext='xlsx' if summary else 'csv'

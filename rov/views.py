@@ -795,98 +795,119 @@ def rov_upload_dsr(request):
 @login_required
 @log_action("upload_survey_manager", object_type="SM")
 def rov_upload_survey_manager(request):
-    """
-    Upload Survey Manager files (CSV/TXT) directly from memory
-    and UPDATE DSR table.
-    """
+    """Import SM fields into matching DSR rows and rebuild the line-summary cache."""
+    from pathlib import Path
+    import logging
 
-    # ---- active project ----
+    logger = logging.getLogger(__name__)
     user_settings, _ = UserSettings.objects.get_or_create(user=request.user)
     project = user_settings.active_project
     if not project:
-        return JsonResponse({"error": "No active project"}, status=400)
+        return JsonResponse({"ok": False, "error": "No active project"}, status=400)
     if not project.can_edit(request.user):
         raise PermissionDenied
     files = request.FILES.getlist("files")
     if not files:
-        return JsonResponse({"error": "No files uploaded"}, status=400)
-    dsrdb=DSRDB(project.db_path)
-    pdb =ProjectDB(project.db_path)
-    # optional params from JS
-    solution_fk = request.POST.get("solution_fk")
-    solution_fk = int(solution_fk) if solution_fk and solution_fk.isdigit() else None
+        return JsonResponse({"ok": False, "error": "No files uploaded"}, status=400)
 
-    default_node = request.POST.get("default_node", "NA")
-    rline_mask = pdb.get_geometry().rl_mask
-
+    dsrdb = DSRDB(project.db_path)
     results = []
     updated_total = 0
-
+    input_total = 0
+    unmatched_total = 0
+    imported_files = 0
+    warnings = []
     for f in files:
         try:
-            # ---- read uploaded file IN MEMORY ----
-            # Django gives InMemoryUploadedFile or TemporaryUploadedFile
-            # Both support .read()
-            raw = f.read()
-
-            # decode safely (SM files are usually text)
-            try:
-                text = raw.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                text = raw.decode("cp1252", errors="ignore")
-
-            # pandas can read from StringIO
-            buffer = io.StringIO(text)
-
-            # reuse your core loader by passing buffer instead of filename
-            res = dsrdb.load_sm_file_to_db(f)
+            # The existing loader seeks to the beginning and parses the upload.
+            # Keep its strict Line + Station + node ID matching. No DSR inserts.
+            res = dict(dsrdb.load_sm_file_to_db(f))
             res["original_name"] = f.name
+            if res.get("error") or res.get("success") is False:
+                res["error"] = res.get("error") or "Import failed"
+            else:
+                count = int(res.get("updated_rows", res.get("updated_attempted", 0)) or 0)
+                input_total += int(res.get("rows_in_file_raw", res.get("unique_sm_rows", 0)) or 0)
+                unmatched_total += max(0, int(res.get("skipped_missing", 0) or 0))
+                updated_total += count
+                imported_files += 1
             results.append(res)
+        except Exception as exc:
+            logger.exception("Survey Manager import failed: %s", f.name)
+            results.append({"original_name": f.name, "error": str(exc)})
 
-            if "updated_attempted" in res:
-                updated_total += int(res["updated_attempted"])
+    errors = [r for r in results if r.get("error")]
+    error_details = "; ".join(f"{r['original_name']}: {r['error']}" for r in errors)
+    response = {
+        "results": results,
+        "updated_total": updated_total,
+        "input_total": input_total,
+        "unmatched_total": unmatched_total,
+        "imported_files": imported_files,
+    }
+    if not imported_files:
+        return JsonResponse({
+            **response, "ok": False, "error": error_details or "No SM records imported."
+        }, status=400)
 
-        except Exception as e:
-            results.append({
-                "original_name": f.name,
-                "error": str(e),
-            })
+    # SM updates DSR.Deployed/PickedUp, but DSR_LineSummary is a materialized
+    # table, not a live view. Rebuild all lines once per successful batch:
+    # this also repairs stale summaries left behind by earlier SM uploads.
+    try:
+        refreshed_count = dsrdb.refresh_dsr_line_summary_table()
+    except Exception as exc:
+        logger.exception("SM rows committed but line summary refresh failed")
+        return JsonResponse({
+            **response, "ok": False,
+            "error": (
+                f"SM data was saved ({updated_total} DSR rows), but line summary refresh "
+                f"failed: {exc}. Please correct the error and re-upload the SM file."
+            ),
+        }, status=500)
+    response["refreshed_lines"] = refreshed_count
 
-    errors = [r for r in results if "error" in r]
-    sm_file_name = Path(project.export_csv / "sm.csv")
-    dsrdb.export_dsr_to_csv(file_name=sm_file_name, sql=dsrdb.build_dsr_export_sql())
-    dsr_lines_body = dsrdb.render_dsr_line_summary_body()
-    dsr_statistics_table=dsrdb.get_dsr_html_stat()
-    if errors:
-        return JsonResponse(
-            {
-                "ok": False,
-                "toast": {
-                    "title": "Survey Manager upload",
-                    "message": "Some files failed to import.",
-                    "type": "danger",
-                },
-                "error": "Some files failed",
-                "results": results,
-                "updated_total": updated_total,
-            },
-            status=400,
-        )
+    # Keep the previous JSON keys for older client code. The new browser code
+    # then reloads the ROV page to re-create all plots, not just the map.
+    try:
+        response["dsr_lines_body"] = dsrdb.render_dsr_line_summary_body()
+        response["dsr_statistics_table"] = dsrdb.get_dsr_html_stat()
+    except Exception as exc:
+        logger.exception("SM import succeeded but HTML fragment rendering failed")
+        warnings.append(f"Summary HTML refresh failed: {exc}")
+    try:
+        sm_file_name = Path(project.export_csv) / "sm.csv"
+        dsrdb.export_dsr_to_csv(file_name=sm_file_name, sql=dsrdb.build_dsr_export_sql())
+    except Exception as exc:
+        logger.exception("SM import succeeded but CSV export failed")
+        warnings.append(f"SM CSV export failed: {exc}")
 
-    return JsonResponse(
-        {
-            "ok": True,
-            "toast": {
-                "title": "Survey Manager upload",
-                "message": f"Imported {len(results)} file(s). Updated rows: {updated_total}.",
-                "type": "success",
-            },
-            "results": results,
-            "updated_total": updated_total,
-            "dsr_lines_body": dsr_lines_body,
-            "dsr_statistics_table": dsr_statistics_table,
-        }
+    message = (
+        f"Imported {imported_files}/{len(files)} file(s). CSV rows: {input_total}; "
+        f"DSR rows matched/updated: {updated_total}; "
+        f"unmatched SM rows: {unmatched_total}. "
+        f"Refreshed {refreshed_count} line summaries."
     )
+    if updated_total == 0:
+        warnings.append("No DSR rows matched. Load the corresponding DSR first and check Line, Station and Node ID.")
+    elif unmatched_total:
+        warnings.append("Some SM records did not match DSR Line, Station and Node ID; they were not attached to a different node.")
+    if errors:
+        warnings.append("Failed files: " + error_details)
+    if warnings:
+        message += " " + " ".join(warnings)
+
+    return JsonResponse({
+        **response,
+        "ok": True,
+        "reload_rov_page": True,
+        "warnings": warnings,
+        "toast": {
+            "title": "Survey Manager upload",
+            "message": message,
+            "type": "warning" if warnings else "success",
+            "delay": 10000 if warnings else 6500,
+        },
+    })
 @require_POST
 @login_required
 @log_action("upload_blackbox", object_type="BBOX")
@@ -1335,10 +1356,14 @@ def bbox_file_selected(request):
             else {}
         )
 
-        data = bbgr.load_bbox_data(
-            file_name=file_name if file_name else None,
-            file_ids=[file_id] if (not file_name and file_id) else None,
-        )
+        if plot_key == "pitch_roll":
+            from rov.bbox_attitude_qc import load_attitude_data
+            data = load_attitude_data(bbgr, file_name=file_name, file_id=file_id)
+        else:
+            data = bbgr.load_bbox_data(
+                file_name=file_name if file_name else None,
+                file_ids=[file_id] if (not file_name and file_id) else None,
+            )
 
         if data is None or data.empty:
             return JsonResponse(
@@ -1387,6 +1412,11 @@ def bbox_file_selected(request):
             from rov.bbox_linked_qc import build_motion_layout
             metric = "COG" if plot_key == "vessel_cog" else "HDG"
             fig = build_motion_layout(data, metric, file_name=file_name)
+
+        elif plot_key == "pitch_roll":
+            # SWL_BBOX_PITCH_ROLL_v1
+            from rov.bbox_attitude_qc import build_pitch_roll_layout
+            fig = build_pitch_roll_layout(data, file_name=file_name)
 
         elif plot_key == "cog_vs_hdg":
             fig = bbgr.boke_cog_hdg_timeseries_all(
@@ -2208,7 +2238,10 @@ def bbox_plot_item(request):
         # SWL_BBOX_DOP_QC_v1 — avoid stale DOP data after re-import.
         cached_data = None if plot_key in ("hdop", "vessel_sog", "vessel_cog", "vessel_hdg") else cache.get(cache_key)
 
-        if cached_data is None:
+        if plot_key == "pitch_roll":
+            from rov.bbox_attitude_qc import load_attitude_data
+            data = load_attitude_data(bbgr, file_name=file_name, file_id=file_id)
+        elif cached_data is None:
             data = bbgr.load_bbox_data(
                 file_name=file_name if file_name else None,
                 file_ids=[file_id] if (not file_name and file_id) else None,
@@ -2295,6 +2328,11 @@ def bbox_plot_item(request):
             from rov.bbox_linked_qc import build_motion_layout
             metric = "COG" if plot_key == "vessel_cog" else "HDG"
             fig = build_motion_layout(data, metric, file_name=file_name)
+
+        elif plot_key == "pitch_roll":
+            # SWL_BBOX_PITCH_ROLL_v1
+            from rov.bbox_attitude_qc import build_pitch_roll_layout
+            fig = build_pitch_roll_layout(data, file_name=file_name)
 
         elif plot_key == "cog_vs_hdg":
             fig = bbgr.boke_cog_hdg_timeseries_all(

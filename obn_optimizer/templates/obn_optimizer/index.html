@@ -65,13 +65,14 @@
 </select>
 <small class="hint">Off selects the nearest feasible end of each line pair from the current vessel position. On forces the selected station order, which can add transit time.</small>
 <h5>Shared equipment per vessel</h5>
-<label><input type="checkbox" name="dual" checked> Pair compatible lines</label>
+<label><input type="checkbox" name="dual" checked> Pair compatible line sections (two ROVs)</label>
+<label><input type="checkbox" name="service_both" checked> Service both baskets during a required pause</label>
 <table><thead><tr><td>ROV</td><td style="color:#ffaa61">A</td><td style="color:#5cddff">B</td></tr></thead><tbody id="rates"></tbody></table>
 <div id="vsettings"></div>
 <button class="primary" style="width:100%">Calculate routes</button>
 </form><div style="min-width:0">
 <div class="panel"><div id="status" role="status">Choose lines and calculate a route.</div><div id="fleetSummary"></div><label>Map and playback <select id="mapShip"></select></label><div id="metrics"></div>
-<div class="bar"><select id="scenario"><option value="recommended">Recommended</option><option value="baseline">Fixed order</option></select><button id="fit">Fit route</button><button id="fitSurvey">Fit survey</button><button id="refreshDSR">Refresh DSR</button><button id="excel">Export Excel</button></div>
+<div class="bar"><select id="scenario"><option value="recommended">Avoid long transit (recommended)</option><option value="fastest">Fastest tested</option><option value="baseline">Fixed order</option></select><button id="fit">Fit route</button><button id="fitSurvey">Fit survey</button><button id="refreshDSR">Refresh DSR</button><button id="excel">Export Excel</button></div>
 <div id="dsrSummary" aria-label="Receiver layout progress"></div>
 <small id="previewMessage" role="status">Loading receiver preplots and DSR progress…</small>
 <div class="bar" id="pickState" role="status"></div>
@@ -80,7 +81,7 @@
 <button type="button" data-layer="a" style="--ink:#ffaa61" aria-pressed="true">● ROV A</button>
 <button type="button" data-layer="b" style="--ink:#5cddff" aria-pressed="true">● ROV B</button>
 <button type="button" data-layer="vessel" style="--ink:#fbe47c" aria-pressed="true">┄ Vessel</button>
-<button type="button" data-layer="reset" style="--ink:#df91fd" aria-pressed="true">◆ Resets</button>
+<button type="button" data-layer="reset" style="--ink:#df91fd" aria-pressed="true">◆ Basket service</button>
 <button type="button" data-layer="nodes" style="--ink:#d8eafa" aria-pressed="true">Nodes</button>
 <button type="button" data-layer="labels" style="--ink:#d8eafa" aria-pressed="true">RL labels</button>
 <button type="button" data-layer="pending" style="--ink:#8192a8" aria-pressed="true">● No deployment record</button>
@@ -91,7 +92,7 @@
 <div class="bar"><button id="play">Play</button><select id="speed"><option>60</option><option selected>600</option><option>3600</option></select>×<input type="range" id="clock" style="flex:1" min="0" max="1" value="0" step="0.1"></div>
 <div id="activity"></div></div>
 <p style="margin-top:16px">Planning estimate only. Both modes follow RPPreplot X/Y. DSR status matches Line and Station only, across tiers. Completed markers use DSR primary coordinates where available; planned routes still follow preplots. Enable Filter by DSR progress to calculate remaining work only. Recovery then includes deployed, unrecovered stations.</p>
-<small>Example rates. Adjust for actual equipment. Synchronized stops, straight segments, midpoint vessel and shared basket pauses. A line change resets both baskets. Assumes inactive ROVs are aboard. No bathymetry, launch dynamics, current, obstacles or tether checks. Review before operational use.</small>
+<small>Example rates. Adjust for actual equipment. Synchronized stops, straight segments, midpoint vessel when both ROVs work, and basket pauses only when an active ROV has used its full capacity and needs another node. Counts continue independently across line changes; both due at the same stop share a pause. If enabled, also top up or unload the other used basket during that same pause. A joining ROV starts its horizontal movement from the previous vessel position. Short and long vessel transfers use separate speeds and the editable distance limit; optional onboard ROV allowance accounts for recovery/relaunch dwell. In-water ROV trajectories during transfers are not modeled. No bathymetry, current, obstacles or tether-clearance checks. Review before operational use.</small>
 </div></div></section>
 {{ layouts|json_script:"layouts" }}
 {% include "obn_optimizer/map_tools.html" %}
@@ -105,8 +106,8 @@ F.lines.onchange=updateCount;
 lines();
 $('allRL').onclick=()=>{for(let o of F.lines.options)o.selected=true;updateCount();clear()};
 const input=(k,v)=>'<input required type="number" step="any" min="0" name="'+k+'" value="'+v+'">';
-for(let [k,label,v] of [['rate','Speed <span class=obnSpeed></span>',1],['sec','Service s',60],['cap','Basket',20]])$('rates').insertAdjacentHTML('beforeend','<tr><td>'+label+'</td><td>'+input(k+0,v)+'</td><td>'+input(k+1,v)+'</td></tr>');
-for(let [k,label,v] of [['vessel','Working speed <span class=obnSpeed></span>',0.8],['transit','Transit speed <span class=obnSpeed></span>',4],['offset','Max ROV offset m',500],['minimum','Min separation m',50],['delay','Reset min',30]])$('vsettings').insertAdjacentHTML('beforeend','<label>'+input(k,v)+' '+label+'</label>');
+for(let [k,label,v] of [['rate','Speed <span class=obnSpeed></span>',1],['sec','Service s',60],['cap','Basket capacity',56]])$('rates').insertAdjacentHTML('beforeend','<tr><td>'+label+'</td><td>'+input(k+0,v)+'</td><td>'+input(k+1,v)+'</td></tr>');
+for(let [k,label,v] of [['vessel','Working speed <span class=obnSpeed></span>',0.8],['transit','In-water transit <span class=obnSpeed></span>',1.5],['transit_long','Onboard transit <span class=obnSpeed></span>',6],['transit_limit','Max in-water transit m',1000],['transit_allowance','Onboard ROV allowance min',0],['offset','Max ROV offset m',500],['minimum','Min separation m',50],['delay','Basket reload / unload min',30]])$('vsettings').insertAdjacentHTML('beforeend','<label>'+input(k,v)+' '+label+'</label>');
 function syncDirection(){$('stationOrder').disabled=!$('lockDirection').checked}
 $('lockDirection').onchange=syncDirection;
 syncDirection();
@@ -131,15 +132,19 @@ const hints={
  layout:'Choose one preplot tier and point index to avoid duplicate positions.',
  lines:'Use Ctrl for individual lines or Shift for a range.',
  numberShips:'Each vessel gets a separate block of lines. Enter 1 to 50.',
- dual:'Assign two ROVs to compatible lines on each vessel. Otherwise only A works.',
+ dual:'Recommended compares whole-line pairing with partial pairing. One ROV can start alone, the second joins at the overlapping section, and either may finish alone. Uncheck for single-ROV planning.',
  vessel:'Vessel speed while following active ROVs.',
- transit:'Vessel speed to the first group and between line groups.',
+ transit:'Short transfer speed with ROVs in water.',
+ transit_long:'Speed for long vessel transits with ROVs recovered onboard.',
+ transit_limit:'A leg up to this distance uses in-water speed; longer legs use onboard speed.',
+ transit_allowance:'Extra minutes per onboard transit for recovering and relaunching the ROVs. Set to zero if included elsewhere; avoid double counting.',
  offset:'Maximum horizontal vessel-to-ROV distance in metres.',
  minimum:'Minimum horizontal separation between the two ROVs on one vessel.',
- delay:'Minutes for a shared basket change or line reset.',
+ service_both:'When a basket pause is required, also top up or unload the other used basket within that same pause. Uncheck to service only ROVs due for capacity.',
+ delay:'Minutes for reloading or unloading a full-used basket before continuing work. No line-end delay; each ROV retains its count across lines. Both due at the same stop share one pause.',
  rate:'Travel speed between stations, excluding handling.',
  sec:'Handling seconds per node, excluding travel.',
- cap:'Number of nodes each ROV can carry before a reset.'
+ cap:'Nodes each ROV carries; default 56. Capacity is tracked independently across all receiver lines.'
 };
 function hint(el,msg){
  const note=document.createElement('small');note.className='hint';note.textContent=msg;el.append(note);
@@ -209,7 +214,7 @@ async function loadPreview(){
 function stop(){cancelAnimationFrame(anim);anim=0;$('play').textContent='Play'}
 function clear(){version++;$('fleetSummary').replaceChildren();$('mapShip').replaceChildren();stop();data=route=null;$('metrics').textContent=$('activity').textContent='';$('status').textContent='Calculate to update the plan.';invalidate();updateProgress();syncPick();draw()}
 const units=$('obnUnits'), knot=1852/3600;
-const speeds={rate0:0.7*knot,rate1:0.7*knot,vessel:0.8,transit:4};
+const speeds={rate0:0.7*knot,rate1:0.7*knot,vessel:0.8,transit:1.5*knot,transit_long:6*knot};
 const nautical=()=>units.value==='nautical';
 function refreshUnits(){
   const factor=nautical()?knot:1;
@@ -229,27 +234,28 @@ form.oninput=e=>{
 };
 F.mode.onchange=()=>{for(let i of [0,1])F['sec'+i].value=F.mode.value=='Recovery'?90:60};
 async function run(exporting){
-if(!exporting){clear();let f=new FormData(form);f.delete('csrfmiddlewaretoken');body=JSON.stringify({...Object.fromEntries(f), ...speeds,direction:$('lockDirection').checked?$('stationOrder').value:'auto',fleet:ships(),startUTC:new Date().toISOString(),lines:f.getAll('lines'),dual:F.dual.checked,progress:F.progress.checked});$('status').textContent='Calculating…'}
+if(!exporting){clear();let f=new FormData(form);f.delete('csrfmiddlewaretoken');body=JSON.stringify({...Object.fromEntries(f), ...speeds,direction:$('lockDirection').checked?$('stationOrder').value:'auto',fleet:ships(),startUTC:new Date().toISOString(),lines:f.getAll('lines'),dual:F.dual.checked,service_both:F.service_both.checked,progress:F.progress.checked});$('status').textContent='Calculating…'}
 let v=version;
 try{let r=await fetch(location.pathname+(exporting?'?xlsx=1':''),{method:'POST',headers:{'X-CSRFToken':F.csrfmiddlewaretoken.value,'Content-Type':'application/json'},body});
 if(v!=version)return;
 if(!r.ok||r.redirected)throw Error((await r.json().catch(()=>({}))).error||'Check login and project access.');
 if(exporting){let a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='OBN_plan.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);return}
 let result=await r.json();if(v!=version)return;data=result;
-$('status').textContent=data.count+' stations · '+data.excluded+' excluded · '+((data.baseline.seconds-data.recommended.seconds)/3600).toFixed(2)+' h saved vs fixed order';choose()
+choose()
 }catch(e){$('status').textContent=e.message}}
 form.onsubmit=e=>{e.preventDefault();run(false)};$('excel').onclick=()=>data&&run(true);
 function choose(){
  if(!data)return;
  const f=data[$('scenario').value],box=$('fleetSummary'),sel=$('mapShip');
+ $('status').textContent=data.count+' stations · '+data.excluded+' excluded · '+((data.baseline.seconds-f.seconds)/3600).toFixed(2)+' h saved vs fixed order';
  box.replaceChildren();sel.replaceChildren();
  const head=document.createElement('strong');
  head.textContent=(f.seconds/86400).toFixed(3)+' days · Expected EOJ '+f.eoj;
  box.append(head);hint(box,'Start '+data.startUTC+' · '+(f.seconds/3600).toFixed(2)+' elapsed hours');
  const table=document.createElement('table');box.append(table);
  function row(values){const tr=table.insertRow();for(const v of values)tr.insertCell().textContent=v}
- row(['Vessel','Nodes','Days','EOJ (UTC)']);
- f.routes.forEach((r,i)=>{sel.add(new Option(r.name,i));row([r.name,r.count,(r.seconds/86400).toFixed(3),r.eoj.slice(0,16)])});
+ row(['Vessel','Nodes','Days','In-water transit (h)','Onboard transit (h)','EOJ (UTC)']);
+ f.routes.forEach((r,i)=>{sel.add(new Option(r.name,i));row([r.name,r.count,(r.seconds/86400).toFixed(3),(r.short_transit_seconds/3600).toFixed(2),(r.long_transit_seconds/3600).toFixed(2),r.eoj.slice(0,16)])});
  if(f.idle.length)hint(box,'Idle vessels · '+f.idle.join(', '));
  selectRoute();
 }
@@ -257,7 +263,8 @@ $('mapShip').onchange=selectRoute;
 function selectRoute(){if(!data)return;stop();route=data[$('scenario').value].routes[+$('mapShip').value];clock.max=route.seconds;clock.value=0;
 showMetrics();fit()}
 function showMetrics(){
-$('metrics').textContent=(route.seconds/3600).toFixed(2)+' h  ·  '+(nautical()?(route.km/1.852).toFixed(3)+' vessel NM':route.km.toFixed(3)+' vessel km')+'  ·  '+route.changes+' resets'}
+ const stops=route.events.filter(e=>e.kind==='Station'),paired=stops.filter(e=>e.n[0]&&e.n[1]).length;
+ $('metrics').textContent=(route.seconds/3600).toFixed(2)+' h  ·  '+(nautical()?(route.km/1.852).toFixed(3)+' vessel NM':route.km.toFixed(3)+' vessel km')+'  ·  '+route.changes+' basket pauses · '+(route.transit_seconds/3600).toFixed(2)+' h deadhead · '+(stops.length-paired)+' single-ROV stops · '+paired+' paired stops'}
 $('scenario').onchange=choose;
 function setView(v){if(!v)return;x=v.x;y=v.y;zoom=v.z;invalidate();draw()}
 function fitSurvey(){
@@ -336,13 +343,14 @@ if(route){
 let prev=[route.start,null,null],active,markers,labels=new Set();
 for(let e of route.events){
 let pts=[e.v,...e.p];
-if(!active&&e.end>=t){active=e;let f=(t-e.t)/(e.end-e.t||1);markers=pts.map((p,i)=>p&&prev[i]?p.map((v,j)=>prev[i][j]+f*(v-prev[i][j])):p)}
+const from=pts.map((p,i)=>i&&p&&!prev[i]&&e.kind==='Move'?prev[0]:prev[i]);
+if(!active&&e.end>=t){active=e;let f=Math.max(0,Math.min(1,(t-e.t)/(e.end-e.t||1)));markers=pts.map((p,i)=>p&&from[i]?p.map((v,j)=>from[i][j]+f*(v-from[i][j])):p)}
 ctx.globalAlpha=e.end<=t?1:0.55;
-pts.forEach((p,i)=>{if(!visible[trackKeys[i]]||!p||!prev[i]||e.kind=='Station')return;ctx.beginPath();ctx.moveTo(...xy(prev[i]));ctx.lineTo(...xy(p));ctx.strokeStyle=i?colors[i-1]:'#fbe47c';ctx.setLineDash(i?[]:[5,4]);ctx.lineWidth=i?2:1;ctx.stroke()});
+pts.forEach((p,i)=>{if(!visible[trackKeys[i]]||!p||!from[i]||e.kind=='Station')return;ctx.beginPath();ctx.moveTo(...xy(from[i]));ctx.lineTo(...xy(p));ctx.strokeStyle=i?colors[i-1]:'#fbe47c';ctx.setLineDash(i?[]:[5,4]);ctx.lineWidth=i?2:1;ctx.stroke()});
 e.n.forEach((n,i)=>{if(n&&visible[trackKeys[i+1]]){let p=n.slice(2);if(visible.nodes)dot(p,colors[i],2.6);if(visible.labels&&!labels.has(n[0])){labels.add(n[0]);let [u,v]=xy(p);ctx.fillStyle=colors[i];ctx.fillText('RL '+n[0],u-17,v-10)}}});
-if(visible.reset&&['Basket','Line reset'].includes(e.kind)){let [u,v]=xy(e.v);ctx.fillStyle='#df91fd';ctx.save();ctx.translate(u,v);ctx.rotate(.785);ctx.fillRect(-4,-4,8,8);ctx.restore()}
+if(visible.reset&&e.kind==='Basket'){let [u,v]=xy(e.v);ctx.fillStyle='#df91fd';ctx.save();ctx.translate(u,v);ctx.rotate(.785);ctx.fillRect(-4,-4,8,8);ctx.restore()}
 prev=pts}
-ctx.globalAlpha=1;if(active){markers.forEach((p,i)=>{if(p&&visible[trackKeys[i]])dot(p,i?colors[i-1]:'#fbe47c',i?5:8)});$('activity').textContent=(t/3600).toFixed(2)+' h · '+active.kind+'  '+active.n.map((n,i)=>n?'AB'[i]+' RL '+n[0]+' / '+n[1]:'').join('  ')}
+ctx.globalAlpha=1;if(active){markers.forEach((p,i)=>{if(p&&visible[trackKeys[i]])dot(p,i?colors[i-1]:'#fbe47c',i?5:8)});$('activity').textContent=(t/3600).toFixed(2)+' h · '+(active.kind==='Transit'?(active.transit_mode==='onboard'?'Transit — ROVs onboard':'Transit — ROVs in water'):active.kind)+'  '+active.n.map((n,i)=>n?'AB'[i]+' RL '+n[0]+' / '+n[1]:'').join('  ')}
 }
 for(const vessel of ships()){const p=tools.start(vessel.start);if(p)tools.marker(ctx,p,vessel.name,xy)}
 }

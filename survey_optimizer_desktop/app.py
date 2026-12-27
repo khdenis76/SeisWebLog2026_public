@@ -136,7 +136,7 @@ class MainWindow(W.QMainWindow):
     def closeEvent(self,event):
         if self.workers or self.receiver.workers or self.source.workers:
             self.statusBar().showMessage('Wait for active calculation or data loading before closing.');event.ignore();return
-        self.receiver._stop();self.source._stop();self.pool.waitForDone();self.scratch.cleanup();event.accept()
+        self.receiver.log_window.close();self.receiver._stop();self.source._stop();self.pool.waitForDone();self.scratch.cleanup();event.accept()
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)

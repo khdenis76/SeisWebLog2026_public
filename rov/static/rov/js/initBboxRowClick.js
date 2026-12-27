@@ -24,6 +24,8 @@ export function initBboxPlotClick() {
   let qcScope = {depth_filter_enabled:true, min_depth_m:20, depth_convention:"elevation", reject_invalid_utm:true};
 
 
+  // SWL_BBOX_PITCH_ROLL_v1
+  // SWL_BBOX_ATTITUDE_MRU_v1
   const plots = [
   {
     key: "gnss_qc",
@@ -32,34 +34,16 @@ export function initBboxPlotClick() {
     label: "GNSS QC",
   },
   {
-    key: "gnss_delta",
-    divId: "gnss-delta-plot",
-    paneId: "pane-gnss-delta",
-    label: "GNSS ΔE/ΔN",
-  },
-  {
-    key: "rov1_ins_usbl",
-    divId: "rov1-ins-usbl-plot",
-    paneId: "pane-rov1-ins-usbl",
-    label: "ROV1 INS/USBL",
-  },
-  {
-    key: "rov2_ins_usbl",
-    divId: "rov2-ins-usbl-plot",
-    paneId: "pane-rov2-ins-usbl",
-    label: "ROV2 INS/USBL",
+    key: "hdop",
+    divId: "gnss-hdop-plot",
+    paneId: "pane-hdop",
+    label: "HDOP / PDOP",
   },
   {
     key: "rov_ins_usbl_time",
     divId: "rov-ins-usbl-time-plot",
     paneId: "pane-rov-ins-usbl-time",
     label: "INS/USBL vs Time",
-  },
-  {
-    key: "hdop",
-    divId: "gnss-hdop-plot",
-    paneId: "pane-hdop",
-    label: "HDOP / PDOP",
   },
   {
     key: "rovs_depths",
@@ -80,10 +64,28 @@ export function initBboxPlotClick() {
     label: "COG",
   },
   {
-    key: "vessel_hdg",
-    divId: "hdg-cog-plot",
-    paneId: "pane-hdg",
-    label: "HDG",
+    key: "pitch_roll",
+    divId: "pitch-roll-plot",
+    paneId: "pane-pitch-roll",
+    label: "PITCH / ROLL / HDG",
+  },
+  {
+    key: "rov1_ins_usbl",
+    divId: "rov1-ins-usbl-plot",
+    paneId: "pane-rov1-ins-usbl",
+    label: "ROV1 INS/USBL",
+  },
+  {
+    key: "rov2_ins_usbl",
+    divId: "rov2-ins-usbl-plot",
+    paneId: "pane-rov2-ins-usbl",
+    label: "ROV2 INS/USBL",
+  },
+  {
+    key: "gnss_delta",
+    divId: "gnss-delta-plot",
+    paneId: "pane-gnss-delta",
+    label: "GNSS ΔE/ΔN",
   },
 ];
 
@@ -145,10 +147,6 @@ export function initBboxPlotClick() {
         : `<div class="text-muted p-2">Open tab to load…</div>`;
     }
 
-    const driftEl = document.getElementById("drift-plot");
-    if (driftEl) {
-      driftEl.innerHTML = `<div class="text-muted p-2">DRIFT plot is not configured yet…</div>`;
-    }
   }
 
   async function loadPlot(plot) {
@@ -216,21 +214,62 @@ export function initBboxPlotClick() {
       // A unique render target protects against an older asynchronous Bokeh embed.
       const host = document.createElement("div");
       host.id = `bbox-plot-render-${++renderId}`;
-      host.style.height = ["gnss_qc", "rov_ins_usbl_time"].includes(plot.key) ? "auto" : (["hdop", "vessel_sog", "vessel_cog", "vessel_hdg"].includes(plot.key) ? "auto" : (["rov_ins_usbl_time", "hdop"].includes(plot.key) ? "auto" : "100%"));
+      host.style.height = ["gnss_qc", "rov_ins_usbl_time", "pitch_roll"].includes(plot.key) ? "auto" : (["hdop", "vessel_sog", "vessel_cog"].includes(plot.key) ? "auto" : (["rov_ins_usbl_time", "hdop"].includes(plot.key) ? "auto" : "100%"));
       host.style.width = "100%";
       el.appendChild(host);
-      renderBokehInto(host.id, data.item);
+      // SWL_BBOX_GNSS_BLANK_FIX_v1
+      // SWL_BBOX_LINKED_STACK_FIX_v1 — await every linked BBOX embed.
+      if (["gnss_qc", "hdop", "vessel_sog", "vessel_cog", "rov_ins_usbl_time", "pitch_roll"].includes(plot.key)) {
+        // The first tab may be opened before its layout has completed.
+        // Await the Bokeh promise directly so errors cannot disappear silently.
+        host.style.minHeight = "800px";
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        if (!isCurrent()) return;
+        if (host.getBoundingClientRect().width <= 0) {
+          // The operator switched tabs during the request; retry on shown.bs.tab.
+          loadedPlots.delete(plot.key);
+          el.textContent = "Open " + plot.label + " tab to load…";
+          return;
+        }
+        if (!window.Bokeh?.embed?.embed_item) {
+          throw new Error("BokehJS is not loaded. Refresh the page.");
+        }
+        console.info("BBOX QC: embedding " + plot.key, {pythonBokeh: data.item.version, browserBokeh: window.Bokeh.version});
+        await window.Bokeh.embed.embed_item(data.item, host.id);
+        if (!isCurrent()) return;
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        if (!isCurrent()) return;
+        if (!host.childElementCount) {
+          throw new Error("Bokeh did not insert " + plot.label + " into its render target.");
+        }
+        host.style.minHeight = "";
+      } else {
+        renderBokehInto(host.id, data.item);
+      }
     } catch (err) {
       if (!isCurrent() || err?.name === "AbortError") return;
 
       loadedPlots.delete(plot.key);
-      console.error(err);
-
-      el.innerHTML = `
-        <div class="text-danger p-2">
-          Error loading ${plot.label}.
-        </div>
-      `;
+      console.error("BBOX plot load/render failed:", plot.key, err);
+      if (["gnss_qc", "hdop", "vessel_sog", "vessel_cog", "rov_ins_usbl_time", "pitch_roll"].includes(plot.key)) {
+        // Show the actual failure instead of an empty panel; allow a retry.
+        el.replaceChildren();
+        const msg = document.createElement("div");
+        msg.className = "text-danger p-2";
+        msg.textContent = plot.label + " failed: " + (err?.message || String(err));
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "btn btn-sm btn-outline-primary ms-2";
+        retry.textContent = "Retry " + plot.label;
+        retry.addEventListener("click", () => loadPlot(plot));
+        el.append(msg, retry);
+      } else {
+        el.innerHTML = `
+          <div class="text-danger p-2">
+            Error loading ${plot.label}.
+          </div>
+        `;
+      }
     }
   }
 

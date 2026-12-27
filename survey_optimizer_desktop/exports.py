@@ -6,32 +6,32 @@ def receiver_workbook(result,c,project):
     book=Workbook()
     sheet=book.active
     sheet.title='Scenario'
-    speed_names={'rate0':'ROV A','rate1':'ROV B','vessel':'Vessel working','transit':'Vessel transit'}
-    for k,v in [('Project',project),('Coordinates','RPPreplot X/Y (m)'),('Model','Paired stops, shared basket resets, planar estimate only'),*c.items()]:
+    speed_names={'rate0':'ROV A','rate1':'ROV B','vessel':'Vessel working','transit':'In-water transit','transit_long':'Onboard transit'}
+    for k,v in [('Project',project),('Coordinates','RPPreplot X/Y (m)'),('Model','Recommended avoids long deadhead; fastest tested minimizes time; fixed order legacy. Planar estimate only'),*c.items()]:
         if k in speed_names:continue
         sheet.append([k,str(v)])
         for cell in sheet[sheet.max_row]:cell.data_type='s'
     sheet.append(['Excluded',result['excluded']])
     sheet.append(['Speed','m/s','kn'])
     for key,label in speed_names.items():
-        speed=float(c[key])
+        speed=float(c.get(key,c['transit']))
         sheet.append([label,speed,speed*3600/1852])
     summary=book.create_sheet('Fleet')
-    summary.append(['Scenario','Vessel','Lines','Nodes','Working days','Working hours','Working EOJ UTC','km','NM','Start E','Start N'])
+    summary.append(['Scenario','Vessel','Lines','Nodes','Working days','Working hours','Working EOJ UTC','km','NM','Start E','Start N','Deadhead km','Deadhead h (vessel-hours)','Longest transit km','Onboard transit km','In-water transit km','In-water transit h','Onboard transit h','ROV allowance h'])
     sheet.append(['Fleet start',result['startUTC']])
     sheet.append(['Vessel distance','km','NM'])
-    for key in ['recommended','baseline']:
+    for key in ['recommended','fastest','baseline']:
         km=result[key]['km']
         sheet.append([key,km,km/1.852])
         page=book.create_sheet(key)
-        page.append(['Vessel','Activity','Working start h','Working end h','Vessel E','Vessel N']+[i+' '+j for i in ('A','B') for j in ('RL','STA','E','N')])
+        page.append(['Vessel','Activity','Working start h','Working end h','Vessel E','Vessel N']+[i+' '+j for i in ('A','B') for j in ('RL','STA','E','N')]+['Transit mode','Transit km','Transit speed kn','Basket serviced ROVs','Basket nodes serviced','Basket due ROVs'])
         fleet=result[key]
-        summary.append([key,'Fleet',None,result['count'],fleet['seconds']/86400,fleet['seconds']/3600,fleet['eoj'],km,km/1.852])
+        summary.append([key,'Fleet',None,result['count'],fleet['seconds']/86400,fleet['seconds']/3600,fleet['eoj'],km,km/1.852,None,None,fleet['transit_km'],fleet['transit_seconds']/3600,fleet['longest_transit_km'],fleet['long_transit_km'],fleet['short_transit_km'],fleet['short_transit_seconds']/3600,fleet['long_transit_seconds']/3600,fleet['transit_allowance_seconds']/3600])
         for r in fleet['routes']:
-            summary.append([key,r['name'],', '.join(map(str,r['lines'])),r['count'],r['seconds']/86400,r['seconds']/3600,r['eoj'],r['km'],r['km']/1.852,*r['start']])
+            summary.append([key,r['name'],', '.join(map(str,r['lines'])),r['count'],r['seconds']/86400,r['seconds']/3600,r['eoj'],r['km'],r['km']/1.852,*r['start'],r['transit_km'],r['transit_seconds']/3600,r['longest_transit_km'],r['long_transit_km'],r['short_transit_km'],r['short_transit_seconds']/3600,r['long_transit_seconds']/3600,r['transit_allowance_seconds']/3600])
             summary.cell(summary.max_row,2).data_type='s'
             for e in r['events']:
-                page.append([r['name'],e['kind'],e['t']/3600,e['end']/3600,*e['v'],*(v for n in e['n'] for v in (n or [None]*4))])
+                page.append([r['name'],e['kind'],e['t']/3600,e['end']/3600,*e['v'],*(v for n in e['n'] for v in (n or [None]*4)),e.get('transit_mode'),e['distance_m']/1000 if 'distance_m' in e else None,e['speed_mps']/KNOT if 'speed_mps' in e else None,', '.join('AB'[i] for i in e.get('basket_rovs',[])) or None,', '.join(map(str,e.get('basket_nodes',[]))) or None,', '.join('AB'[i] for i in e.get('basket_due',[])) or None])
                 page.cell(page.max_row,1).data_type='s'
         for name in fleet['idle']:
             summary.append([key,name,'Idle',0])
@@ -84,6 +84,9 @@ def save_excel(path,mode,result,config,project):
     write_sheet(book,result,config)
     from .operation_time import write_sheet as write_operations
     write_operations(book,mode,result,config)
+    if mode=='receiver':
+        from .production_schedule import write_sheets
+        write_sheets(book,result,config)
     # No formulas are intended: treat all user-entered text as literal.
     from openpyxl.styles import Font,PatternFill
     for page in book:

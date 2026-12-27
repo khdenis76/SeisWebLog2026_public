@@ -47,7 +47,7 @@ class OperationPanel(W.QWidget):
             rows=[(title,vals[k]/3600,color,meaning) for k,title,color,meaning in cats]
             total=sum(r[1] for r in rows)
             self.summary.setText(f'{self.name} · {name}  |  {total:,.2f} '+('vessel-hours' if fleet else 'h')+f'  ({total/24:,.2f} '+('vessel-days)' if fleet else 'days)'))
-            self.note.setText(('Sum across scheduled vessels; overlapping work is counted per vessel. This is NOT fleet elapsed time. ' if fleet else 'Elapsed schedule: parallel activities are counted only once. ')+('Dive/ascent are not separate events in this solver; basket/line reset use the configured allowances.' if self.mode=='receiver' else 'Weather and technical allowances are estimated calendar shares; efficiency loss is separate.'))
+            self.note.setText(('Sum across scheduled vessels; overlapping work is counted per vessel. This is NOT fleet elapsed time. ' if fleet else 'Elapsed schedule: parallel activities are counted only once. ')+('Dive/ascent are not separate events in this solver; basket servicing occurs only when capacity is exhausted and more work is required.' if self.mode=='receiver' else 'Weather and technical allowances are estimated calendar shares; efficiency loss is separate.'))
             self._display(rows,total)
         except Exception as exc:
             self.table.setRowCount(0);self.summary.setText(str(exc));self._display([],0)

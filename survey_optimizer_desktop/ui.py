@@ -12,9 +12,10 @@ from .qt import QtCore,QtGui,QtWidgets,Qt,Signal,Slot
 from . import core
 from .map_data import (Layer,COLORS,LABELS,RECEIVER_LAYERS,SOURCE_LAYERS,arr,
                        preview_layers,overview_bounds,receiver_route_layers,source_route_layers,
-                       route_bounds,Playback)
+                       route_bounds,Playback,receiver_operation_layers,operation_bounds)
 from .map_widget import SurveyMap
 from .operation_ui import OperationPanel
+from .production_ui import DailyProductionPanel,CumulativeProductionPanel,OperationLogWindow
 from .hints import attach,attach_fields,hints_for,show_guide
 
 W=QtWidgets
@@ -73,7 +74,7 @@ class PlannerPage(W.QWidget):
         self.input_generation=0;self.preview_generation=0
         self.workers=[];self.in_calculation=False;self.preview_busy=False
         self._quiet=False;self._pick_row=None;self._route=None;self._playback=None
-        self._preview_layers=[];self._route_layers=[];self.gis_layers=[];self._last_hover=0.;self._tree=None;self._tree_rows=[]
+        self._preview_layers=[];self._route_layers=[];self._operation_layers=[];self._selected_operation=None;self._selecting_operation=False;self.gis_layers=[];self._last_hover=0.;self._tree=None;self._tree_rows=[]
         self._elapsed=0.;self.timer=QtCore.QTimer(self);self.timer.setInterval(40);self.timer.timeout.connect(self._tick)
         self.selection_timer=QtCore.QTimer(self);self.selection_timer.setSingleShot(True);self.selection_timer.setInterval(75);self.selection_timer.timeout.connect(self._selection_changed)
         self.fields={}
@@ -121,20 +122,26 @@ class PlannerPage(W.QWidget):
         self._quiet=True;self._resize_fleet(1);self._quiet=False
         if self.mode=='receiver':
             box,f=group('Receiver operation')
-            self.dual=W.QCheckBox('Pair compatible lines (two ROVs)');self.dual.setChecked(True);self.dual.toggled.connect(self.invalidate);f.addRow(self.dual)
+            self.dual=W.QCheckBox('Pair compatible line sections (two ROVs)');self.dual.setChecked(True);self.dual.toggled.connect(self.invalidate);f.addRow(self.dual)
             self.direction=combo([('Nearest feasible end','auto'),('Low → high station','ascending'),('High → low station','descending')]);self.direction.currentIndexChanged.connect(self.invalidate);f.addRow('Line direction',self.direction)
             self._add_field(f,'vessel','Vessel working (kn)',.8/core.KNOT,.001,40,3,True)
-            self._add_field(f,'transit','Vessel transit (kn)',4/core.KNOT,.001,60,3,True)
+            self._add_field(f,'transit','In-water transit (kn)',1.5,.001,60,3,True)
+            self._add_field(f,'transit_long','Onboard transit (kn)',6,.001,60,3,True)
+            self._add_field(f,'transit_limit','Max in-water transit (m)',1000,0,100000,1)
+            self._add_field(f,'transit_allowance','Onboard ROV allowance (min)',0,0,1440,1)
             self._add_field(f,'offset','Max ROV offset (m)',500,1,100000,1)
             self._add_field(f,'minimum','Min ROV separation (m)',50,0,100000,1)
-            self._add_field(f,'delay','Basket / line reset (min)',30,0,1440,1)
+            self._add_field(f,'delay','Basket reload / unload (min)',30,0,1440,1)
+            self.service_both=W.QCheckBox('Service both baskets during a required pause');self.service_both.setChecked(True);self.service_both.toggled.connect(self.invalidate)
+            self.service_both.setToolTip('When one ROV requires basket service, also top up or unload the other used basket in the same configured pause. Uncheck to service only the ROV(s) that need capacity.')
+            f.addRow(self.service_both)
             cl.addWidget(box)
             box,f=group('ROV equipment')
             for i in range(2):
                 f.addRow(label('ROV '+('A' if i==0 else 'B'),'sectionLabel'))
                 self._add_field(f,'rate'+str(i),'Travel speed (kn)',.7,.001,30,3,True)
                 self._add_field(f,'sec'+str(i),'Handling (s / node)',60,.1,86400,1)
-                self._add_field(f,'cap'+str(i),'Basket capacity',20,1,100000,0)
+                self._add_field(f,'cap'+str(i),'Basket capacity',56,1,100000,0)
             cl.addWidget(box)
         else:
             box,f=group('Shooting order')
@@ -180,7 +187,8 @@ class PlannerPage(W.QWidget):
         self.progress_label=label('','muted');rl.addWidget(self.progress_label)
         self.calendar_label=label('','muted');rl.addWidget(self.calendar_label)
         toolbar=W.QHBoxLayout()
-        self.scenario=combo([('Recommended','recommended'),('Fixed order','baseline')]);self.scenario.currentIndexChanged.connect(self._scenario_changed);toolbar.addWidget(self.scenario)
+        self.scenario=combo([('Avoid long transit (recommended)','recommended'),('Fastest tested','fastest'),('Fixed order','baseline')] if self.mode=='receiver' else [('Recommended','recommended'),('Fixed order','baseline')]);self.scenario.currentIndexChanged.connect(self._scenario_changed);toolbar.addWidget(self.scenario)
+        if self.mode=='receiver':self.scenario.setToolTip('Recommended minimizes long onboard transit distance, then elapsed time. Fastest tested minimizes elapsed time, including both transfer speeds and allowances.')
         self.route=combo([]);self.route.currentIndexChanged.connect(self._route_changed);toolbar.addWidget(self.route,1)
         toolbar.addWidget(button('Fit survey',lambda:self._show_map_fit(False)));toolbar.addWidget(button('Fit route',lambda:self._show_map_fit(True)))
         self.refresh=button('Refresh DSR' if self.mode=='receiver' else 'Refresh preplot',self.refresh_preview);toolbar.addWidget(self.refresh)
@@ -190,6 +198,17 @@ class PlannerPage(W.QWidget):
         self.map_page=W.QWidget();self.results_tabs.addTab(self.map_page,'Map and schedule')
         self.operation_panel=OperationPanel(self.mode)
         self.results_tabs.addTab(self.operation_panel,'Operation time')
+        if self.mode=='receiver':
+            self.daily_panel=DailyProductionPanel()
+            self.cumulative_panel=CumulativeProductionPanel()
+            self.log_window=OperationLogWindow(self);self._log_opened=False
+            self.log_panel=self.log_window.panel
+            self.log_panel.operation_selected.connect(self._select_operation)
+            self.results_tabs.addTab(self.daily_panel,'Daily production')
+            self.results_tabs.addTab(self.cumulative_panel,'Cumulative production')
+            self.log_button=button('Open operation log…',self._open_operation_log)
+            self.log_button.setToolTip('Open a separate, non-modal log window. Select an operation to highlight its exact map section.')
+            self.log_button.setEnabled(False);self.results_tabs.setCornerWidget(self.log_button,Qt.TopRightCorner)
         rl=W.QVBoxLayout(self.map_page);rl.setContentsMargins(5,5,5,4);rl.setSpacing(7)
         self.map=SurveyMap();self.map.clicked.connect(self._picked);self.map.hovered.connect(self._hovered)
         rl.addWidget(self.map,5)
@@ -201,12 +220,17 @@ class PlannerPage(W.QWidget):
             cb.toggled.connect(lambda checked,key=k:self._visibility(key,checked));self.visible[k]=True;self.legend.addWidget(cb,i//5,i%5)
         rl.addLayout(self.legend)
         if self.mode=='receiver':
+            self.focus_strip=W.QWidget();focus_layout=W.QHBoxLayout(self.focus_strip);focus_layout.setContentsMargins(0,0,0,0)
+            self.focus_info=label('','info');self.focus_info.setStyleSheet('color:#86198f;background:#fae8ff;padding:5px;border-radius:4px;')
+            focus_layout.addWidget(self.focus_info,1)
+            focus_layout.addWidget(button('Clear highlight',lambda:self._clear_operation_focus()))
+            rl.addWidget(self.focus_strip);self.focus_strip.hide()
             playback=W.QHBoxLayout();self.play=button('Play',self._toggle_play);playback.addWidget(self.play)
             self.slider=W.QSlider(Qt.Horizontal);self.slider.setRange(0,10000);self.slider.valueChanged.connect(self._seek);playback.addWidget(self.slider,1)
             self.play_rate=combo([('60×',60),('600×',600),('3600×',3600)]);self.play_rate.setCurrentIndex(1);playback.addWidget(self.play_rate)
             self.play_time=label('0.00 h','muted');playback.addWidget(self.play_time)
             rl.addLayout(playback);self.activity=label('','muted');rl.addWidget(self.activity)
-            self.fleet_summary=table(['Vessel','Lines','Nodes','Calendar days','Transit distance (NM)','Forecast EOJ UTC'])
+            self.fleet_summary=table(['Vessel','Lines','Nodes','Calendar days','Vessel track (NM)','Deadhead transit (NM)','Forecast EOJ UTC'])
         else:
             control=W.QHBoxLayout()
             self.turn_select=combo([]);self.turn_select.currentIndexChanged.connect(self._turn_changed);control.addWidget(label('Inspect line change'),0);control.addWidget(self.turn_select,1)
@@ -387,6 +411,7 @@ class PlannerPage(W.QWidget):
         if self.mode=='receiver' and self._playback:self._show_playback()
     def _update_map(self):
         self.map.set_layers(self.gis_layers+self._preview_layers+self._route_layers+self._start_layers(),self.visible)
+        if self._operation_layers:self.map.set_operation_focus(self._operation_layers)
         if self.mode=='receiver' and self._playback:self._show_playback()
     def set_gis_layers(self,layers):
         new=[item for layer in layers for item in layer.items]
@@ -419,7 +444,11 @@ class PlannerPage(W.QWidget):
         if hasattr(self,'kpis'):
             for w in self.kpis.values():w.setText('—')
             self.calendar_label.setText('')
-            if had_plan:self.operation_panel.clear()
+            if had_plan:
+                self.operation_panel.clear()
+                if self.mode=='receiver':
+                    self.daily_panel.clear();self.cumulative_panel.clear();self.log_panel.clear();self._clear_operation_focus()
+            if self.mode=='receiver':self.log_button.setEnabled(False)
             self.fleet_summary.setRowCount(0)
             self.route.blockSignals(True);self.route.clear();self.route.blockSignals(False)
             if self.mode=='source':self.line_summary.setRowCount(0);self.turn_select.blockSignals(True);self.turn_select.clear();self.turn_select.blockSignals(False);self.turn_info.setText('')
@@ -434,7 +463,7 @@ class PlannerPage(W.QWidget):
         c=dict(layout=self.layout.currentData(),lines=selected,fleet=self._fleet_data(),direction=self.direction.currentData(),startUTC=start)
         c.update({k:(w.value()*core.KNOT if speed else w.value()) for k,(w,speed) in self.fields.items()})
         if self.mode=='receiver':
-            c.update(mode=self.operation.currentData(),progress=self.progress.isChecked(),dual=self.dual.isChecked())
+            c.update(mode=self.operation.currentData(),progress=self.progress.isChecked(),dual=self.dual.isChecked(),service_both=self.service_both.isChecked())
         else:c.update(sequence=self.sequence.currentData(),track=self.track.currentData(),style=self.style.currentData())
         return c
     def calculate(self,*_):
@@ -460,14 +489,16 @@ class PlannerPage(W.QWidget):
         self.kpis['eoj'].setText(r['calendar_eoj'].replace(' UTC',''))
         delta=(self.plan['baseline']['calendar_seconds']-r['calendar_seconds'])/3600
         self.calendar_label.setText(f'Working schedule {r["working_seconds"]/3600:,.2f} h  ·  Weather {r["weather_seconds"]/3600:,.2f} h  ·  Technical {r["technical_seconds"]/3600:,.2f} h  ·  Calendar {r["calendar_seconds"]/3600:,.2f} h')
+        if self.mode=='receiver':
+            self.calendar_label.setText(self.calendar_label.text()+f'  ·  In-water transit {r["short_transit_seconds"]/3600:.2f} h  ·  Onboard transit {r["long_transit_seconds"]/3600:.2f} h')
         self.kpis['savings'].setText(f'{delta:+.2f} h saved')
         self.route.blockSignals(True);self.route.clear()
         rows=[]
         for i,v in enumerate(r['routes']):
             self.route.addItem(v['name'],i)
-            if self.mode=='receiver':rows.append([v['name'],len(v['lines']),v['count'],f'{v["calendar_seconds"]/86400:.3f}',f'{v["km"]/1.852:.2f}',v['calendar_eoj']])
+            if self.mode=='receiver':rows.append([v['name'],len(v['lines']),v['count'],f'{v["calendar_seconds"]/86400:.3f}',f'{v["km"]/1.852:.2f}',f'{v["transit_km"]/1.852:.2f}',v['calendar_eoj']])
             else:rows.append([v['name'],len(v['rows']),v['shots'],f'{v["calendar_seconds"]/86400:.3f}',f'{v["metres"]/1852:.2f}',v['calendar_eoj']])
-        for v in r.get('idle',self.plan.get('idle',[])):rows.append([v,0,0,'Idle','—','—'])
+        for v in r.get('idle',self.plan.get('idle',[])):rows.append([v,0,0,'Idle','—','—','—'] if self.mode=='receiver' else [v,0,0,'Idle','—','—'])
         fill_table(self.fleet_summary,rows);self.route.blockSignals(False);self._route_changed()
     def _route_changed(self,*_):
         if not self.plan or self.route.currentData() is None:return
@@ -476,6 +507,12 @@ class PlannerPage(W.QWidget):
         self._route=scenario['routes'][self.route.currentData()]
         self.operation_panel.set_plan(scenario,self.config,self.route.currentData(),self.scenario.currentText())
         if self.mode=='receiver':
+            self._clear_operation_focus(clear_row=not self._selecting_operation)
+            self.log_button.setEnabled(True)
+            actual=self.plan.get('actual_daily',{})
+            self.daily_panel.set_plan(scenario,self.config,self.route.currentData(),self.scenario.currentText(),actual)
+            self.cumulative_panel.set_plan(scenario,self.config,self.route.currentData(),self.scenario.currentText(),actual)
+            self.log_panel.set_plan(scenario,self.config,self.route.currentData(),self.scenario.currentText(),actual)
             self._route_layers=receiver_route_layers(self._route);self._playback=Playback(self._route)
             self._elapsed=0;self.slider.blockSignals(True);self.slider.setValue(0);self.slider.blockSignals(False)
             self._update_map();self.fit_route()
@@ -487,6 +524,64 @@ class PlannerPage(W.QWidget):
             self.turn_select.blockSignals(False)
             fill_table(self.line_summary,[[r['line'],r['first'],r['last'],r['shots'],r['firstUTC'],r['lastUTC'],r['end'],r['pattern']] for r in rows])
             self._turn_changed()
+    def _open_operation_log(self,*_):
+        if not self.plan:return
+        if not self._log_opened:
+            # Initial position near the bottom of the main screen, leaving
+            # map context above. Later opens respect the user's geometry.
+            handle=self.window().windowHandle()
+            screen=handle.screen() if handle is not None else W.QApplication.primaryScreen()
+            if screen is not None:
+                area=screen.availableGeometry()
+                width=max(self.log_window.minimumWidth(),min(1080,area.width()-32))
+                height=max(self.log_window.minimumHeight(),min(450,int(area.height()*.42)))
+                self.log_window.resize(width,height)
+                self.log_window.move(area.left()+16,max(area.top(),area.bottom()-height-40))
+            self._log_opened=True
+        if self.log_window.isMinimized():self.log_window.showNormal()
+        else:self.log_window.show()
+        self.log_window.raise_();self.log_window.activateWindow()
+
+    def _clear_operation_focus(self,clear_row=True):
+        self._operation_layers=[];self._selected_operation=None
+        if hasattr(self,'focus_strip'):
+            self.focus_strip.hide();self.focus_info.clear()
+        if hasattr(self,'map'):self.map.set_operation_focus([])
+        if clear_row and hasattr(self,'log_panel'):self.log_panel.clear_selection(notify=False)
+
+    def _select_operation(self,operation):
+        if operation is None:
+            self._clear_operation_focus(clear_row=False);return
+        if not self.plan or self.mode!='receiver':return
+        scenario=self.plan[self.scenario.currentData()]
+        if self.log_panel.scenario is not scenario:return
+        index=operation['route_index']
+        if not 0<=index<len(scenario['routes']):return
+        combo_index=self.route.findData(index)
+        if combo_index<0:return
+        # Fleet log selection may target a different vessel. Preserve the
+        # selected log row while changing the main map route.
+        self._selecting_operation=True
+        try:
+            if self.route.currentData()!=index:self.route.setCurrentIndex(combo_index)
+        finally:self._selecting_operation=False
+        main_tabs=getattr(self.window(),'tabs',None)
+        if main_tabs is not None and main_tabs.indexOf(self)>=0:main_tabs.setCurrentWidget(self)
+        self.results_tabs.setCurrentWidget(self.map_page)
+        self._stop();self._cancel_pick()
+        self._selected_operation=operation
+        self._operation_layers=receiver_operation_layers(scenario['routes'][index],operation)
+        self.map.set_operation_focus(self._operation_layers)
+        self.focus_info.setText(operation['vessel']+' · '+operation['description']);self.focus_strip.show()
+        # Seek to the start in solver working seconds (not rounded UTC or
+        # the uniformly scaled calendar forecast). Do not start animation.
+        self._elapsed=math.nextafter(operation['start'],operation['end'])
+        self.slider.blockSignals(True);self.slider.setValue(round(10000*self._elapsed/max(self._route['seconds'],1e-9)));self.slider.blockSignals(False)
+        self._show_playback()
+        if self.log_panel.zoom.isChecked():
+            extent=operation_bounds(self._operation_layers)
+            if extent:self.map.set_range(extent)
+
     def _turn_changed(self,*_):
         if not self.plan or self._route is None:return
         i=self.turn_select.currentData()
@@ -523,7 +618,7 @@ class PlannerPage(W.QWidget):
         self.play_time.setText(f'{self._elapsed/3600:.2f} / {self._route["seconds"]/3600:.2f} work h')
         if event:
             active='  '.join(f'{rov} RL {n[0]} STA {n[1]}' for rov,n in zip('AB',event['n']) if n)
-            self.activity.setText(event['kind']+'  '+active)
+            self.activity.setText(('Transit — ROVs onboard' if event.get('transit_mode')=='onboard' else 'Transit — ROVs in water' if event.get('transit_mode')=='in_water' else event['kind'])+'  '+active if event['kind']=='Transit' else event['kind']+'  '+active)
     def export_plan(self,*_):
         if not self.plan:return
         path,_=W.QFileDialog.getSaveFileName(self,'Save planning workbook',f'{self.mode}_plan.xlsx','Excel workbook (*.xlsx)')

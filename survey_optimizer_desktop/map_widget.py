@@ -15,7 +15,7 @@ class SurveyMap(QtWidgets.QWidget):
     hovered=Signal(float,float,float)
     def __init__(self,parent=None):
         super().__init__(parent)
-        self._shown={};self._artists=[];self._moving={};self._pick=False
+        self._shown={};self._artists=[];self._moving={};self._focus_artists=[];self._pick=False
         self._click_origin=None;self._press_view=None;self._bounds=None
         outer=QtWidgets.QVBoxLayout(self);outer.setContentsMargins(0,0,0,0)
         if pg is not None:
@@ -97,7 +97,7 @@ class SurveyMap(QtWidgets.QWidget):
     def set_layers(self,layers,visible):
         # Rebuild static items only on changes, not on the playback timer.
         previous=self.current_range()
-        self._artists=[];self._moving={};self._shown=dict(visible)
+        self._artists=[];self._moving={};self._focus_artists=[];self._shown=dict(visible)
         if pg is not None:self.plot.clear()
         else:self.ax.clear();self._style_axes()
         for layer in layers:
@@ -170,6 +170,35 @@ class SurveyMap(QtWidgets.QWidget):
         self.set_visibility(visible)
         if previous:self.set_range(previous,pad=False)
         self._draw()
+    def set_operation_focus(self,layers):
+        """Replace only the selected-operation overlay, without rebuilding GIS
+        and preplot layers or changing the current view."""
+        for item in self._focus_artists:
+            if pg is not None:self.plot.removeItem(item)
+            else:item.remove()
+        self._focus_artists=[]
+        for layer in layers:
+            if not len(layer.xy):continue
+            color=layer.color or COLORS[layer.key]
+            if pg is not None:
+                if layer.kind=='line':
+                    pen=pg.mkPen(color,width=layer.width,style=Qt.DashLine if layer.dashed else Qt.SolidLine)
+                    item=pg.PlotDataItem(layer.xy[:,0],layer.xy[:,1],pen=pen,connect='finite')
+                else:
+                    item=pg.ScatterPlotItem(x=layer.xy[:,0],y=layer.xy[:,1],size=layer.size,
+                        symbol=layer.symbol,pen=pg.mkPen('white',width=1.2),brush=pg.mkBrush(color),pxMode=True)
+                item.setOpacity(layer.alpha);item.setZValue(19 if layer.kind=='line' else 20)
+                self.plot.addItem(item,ignoreBounds=True)
+            elif layer.kind=='line':
+                item=self.ax.plot(layer.xy[:,0],layer.xy[:,1],color=color,lw=layer.width,
+                    ls='--' if layer.dashed else '-',alpha=layer.alpha,zorder=19)[0]
+            else:
+                item=self.ax.scatter(layer.xy[:,0],layer.xy[:,1],s=layer.size**2,color=color,
+                    marker='D' if layer.symbol=='d' else 'o',alpha=layer.alpha,
+                    edgecolors='white',linewidths=1.2,zorder=20)
+            self._focus_artists.append(item)
+        self._draw()
+
     def set_visibility(self,visible):
         self._shown=dict(visible)
         for key,item in self._artists:

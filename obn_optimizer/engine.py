@@ -45,9 +45,66 @@ def read(path,c):
     return {k:sorted(groups[k]) for k in sorted(groups)},excluded
 
 def midpoint(p,q):return [(a+b)/2 for a,b in zip(p,q)]
-def plan(g,c,opt=True):
+def aligned_steps(A,B,offset,minimum):
+    """Align ordered, potentially staggered/partially completed lines by geometry.
+
+    A node is worked alone if advancing it brings the next unworked station
+    closer to the other line. Otherwise pair the two stations when feasible.
+    The station order on each line is preserved, including internal gaps.
+    """
+    i=j=0
+    rows=[]
+    prev=None
+    def solo(a,b):
+        nonlocal prev
+        rows.append((a,b))
+        prev=None
+    while i<len(A) and j<len(B):
+        a,b=A[i],B[j]
+        d=dist(a[2:],b[2:])
+        da=dist(A[i+1][2:],b[2:]) if i+1<len(A) else math.inf
+        db=dist(a[2:],B[j+1][2:]) if j+1<len(B) else math.inf
+        tol=1e-6
+        # Ignore equal-distance ties (e.g. staggered receiver grids).
+        if min(da,db)<d-tol:
+            if da<=db:
+                solo(a,None);i+=1
+            else:
+                solo(None,b);j+=1
+            continue
+        u=[x-y for x,y in zip(a[2:],b[2:])]
+        safe=minimum<=d<=2*offset
+        if safe and prev is not None:
+            w=[x-y for x,y in zip(u,prev)]
+            f=max(0,min(1,-sum(x*y for x,y in zip(prev,w))/(sum(x*x for x in w) or 1)))
+            safe=math.hypot(*(x+f*y for x,y in zip(prev,w)))>=minimum
+        if safe:
+            rows.append((a,b));prev=u
+        else:
+            # Never schedule an infeasible simultaneous stop.
+            solo(a,None);solo(None,b)
+        i+=1;j+=1
+    rows.extend((a,None) for a in A[i:])
+    rows.extend((None,b) for b in B[j:])
+    # Start with ROV A when one line extends beyond the other.
+    if rows and rows[0][0] is None:
+        rows=[(b,a) for a,b in rows]
+    return rows
+
+def transfer_settings(c):
+    """SI units; old configs keep the original speed for both transfer modes."""
+    short=float(c['transit'])
+    long=float(c.get('transit_long',short))
+    threshold=float(c.get('transit_limit',2*float(c['offset'])))
+    allowance=float(c.get('transit_allowance',0))
+    if not all(map(math.isfinite,(short,long,threshold,allowance))) or min(short,long)<=0 or threshold<0 or allowance<0:
+        raise ValueError('Check in-water/onboard transit speeds, distance limit and allowance.')
+    return short,long,threshold,allowance
+
+def plan(g,c,opt=True,adaptive=False):
     speed,transit,offset,minimum,delay=[float(c[k]) for k in ('vessel','transit','offset','minimum','delay')]
     if not all(math.isfinite(x) and x>0 for x in (speed,transit,offset)) or not 0<=minimum<=2*offset or not 0<=delay<1e6:raise ValueError('Check vessel settings and separation.')
+    short,long,threshold,allowance=transfer_settings(c)
     caps=[int(c['cap'+i]) for i in '01']
     rates=[float(c['rate'+i]) for i in '01']
     service=[float(c['sec'+i]) for i in '01']
@@ -65,10 +122,10 @@ def plan(g,c,opt=True):
     origin=pos
     events=[]
     t=km=changes=0
-    def add(kind,seconds,end,nodes,tracks):
+    def add(kind,seconds,end,nodes,tracks,**metadata):
         nonlocal t,pos,km
         km+=dist(pos,end)/1000
-        events.append(dict(kind=kind,t=t,end=t+seconds,v=end,n=nodes,p=tracks))
+        events.append(dict(kind=kind,t=t,end=t+seconds,v=end,n=nodes,p=tracks,**metadata))
         t+=seconds
         pos=end
     def steps(A,B):
@@ -86,6 +143,11 @@ def plan(g,c,opt=True):
             if math.hypot(*u)<minimum:return False
             prev=u
         return True
+    def entry_of(rows):
+        a,b=rows[0]
+        return midpoint(a[2:],b[2:]) if a and b else (a or b)[2:]
+    boxes={k:(min(p[2] for p in v),max(p[2] for p in v),
+              min(p[3] for p in v),max(p[3] for p in v)) for k,v in g.items()}
     # Fixed order controls which lines are next, independently of entry end.
     orientations={k:(line,line[::-1]) if reverse_allowed else (line,)
                   for k,line in g.items()}
@@ -94,6 +156,11 @@ def plan(g,c,opt=True):
         if (k,j) in cache:
             return cache[k,j]
         A,B=g[k],g[j]
+        if adaptive:
+            x0,x1,y0,y1=boxes[k];a0,a1,b0,b1=boxes[j]
+            if math.hypot(max(0,x0-a1,a0-x1),max(0,y0-b1,b0-y1))>2*offset:
+                cache[k,j]=[]
+                return []
         # Match physical ends even if station numbering runs in opposite directions.
         direct=dist(A[0][2:],B[0][2:])+dist(A[-1][2:],B[-1][2:])
         crossed=dist(A[0][2:],B[-1][2:])+dist(A[-1][2:],B[0][2:])
@@ -101,42 +168,64 @@ def plan(g,c,opt=True):
         valid=[]
         for side,a in enumerate(orientations[k]):
             b=orientations[j][side ^ flip]
-            # Unequal lengths can change which stations coincide on reversal.
-            if dist(a[0][2:],b[0][2:])<=2*offset and feasible(zip(a,b)):
-                valid.append((midpoint(a[0][2:],b[0][2:]),a,b))
+            if adaptive:
+                rows=aligned_steps(a,b,offset,minimum)
+                if any(x and y for x,y in rows):
+                    valid.append((entry_of(rows),rows))
+            # Legacy route: unequal lengths change which stations coincide.
+            elif dist(a[0][2:],b[0][2:])<=2*offset and feasible(zip(a,b)):
+                valid.append((midpoint(a[0][2:],b[0][2:]),steps(a,b)))
         cache[k,j]=valid
         return valid
 
+    # Basket usage belongs to each physical ROV, not to a line or pair.
+    # Start with full deployment baskets / empty recovery baskets.
+    used=[0,0]
+    service_both=c.get("service_both",True)
     remaining=dict(g)
     while remaining:
         def options():
             keys=list(remaining)
             for i,k in enumerate(keys if opt else keys[:1]):
                 for j in (keys[i+1:] if opt else keys[1:2]) if c['dual'] else []:
-                    for entry,a,b in entries(k,j):
-                        yield (0,dist(pos,entry),k,j),a,b
+                    for entry,rows in entries(k,j):
+                        yield (0,dist(pos,entry),k,j),rows
                 for a in orientations[k]:
-                    yield (1,dist(pos,a[0][2:]),k,None),a,[]
-        (_,distance,k,j),A,B=min(options(),key=lambda v:v[0])
+                    yield (1,dist(pos,a[0][2:]),k,None),steps(a,[])
+        (_,distance,k,j),rows=min(options(),key=lambda v:v[0])
         del remaining[k]
         if j is not None:del remaining[j]
-        tracks=[a[0][2:] if a else None for a in (A,B)]
-        center=midpoint(*tracks) if B else tracks[0]
-        add('Transit',distance/transit,center,[None,None],[None,None])
-        used=[0,0]
-        for nodes in steps(A,B):
+        tracks=[a[2:] if a else None for a in rows[0]]
+        center=entry_of(rows)
+        onboard=distance>threshold
+        transfer_speed=long if onboard else short
+        if onboard and allowance:
+            add('ROV transfer',allowance*60,pos,[None,None],[None,None],transit_mode='onboard')
+        add('Transit',distance/transfer_speed,center,[None,None],[None,None],
+            transit_mode='onboard' if onboard else 'in_water',distance_m=distance,speed_mps=transfer_speed)
+        for row in rows:
+            nodes=list(row)
             target=[a[2:] if a else None for a in nodes]
             center=midpoint(*target) if all(target) else next(filter(bool,target))
-            seconds=max([dist(pos,center)/speed]+[dist(tracks[i],p)/rates[i] for i,p in enumerate(target) if p])
+            # A newly joining ROV is assumed aboard at the previous vessel
+            # position. Charge its horizontal travel, not a free position jump.
+            # Lowering/recovery through the water column is not modeled.
+            seconds=max([dist(pos,center)/speed]+[
+                dist(tracks[i] if tracks[i] is not None else pos,p)/rates[i]
+                for i,p in enumerate(target) if p])
             if seconds:add('Move',seconds,center,[None,None],target)
             tracks=target
-            if any(a and used[i]>=caps[i] for i,a in enumerate(nodes)):
-                add('Basket',delay*60,center,[None,None],tracks)
+            # Pause only when an active ROV needs another basket. If the
+            # operator allows it, top up/unload the other used basket during
+            # the same pause (no additional delay). Otherwise retain it.
+            due=[i for i,a in enumerate(nodes) if a and used[i]>=caps[i]]
+            if due:
+                serviced=[i for i in range(2) if used[i]>0] if service_both else due
+                add('Basket',delay*60,center,[None,None],tracks,
+                    basket_rovs=serviced,basket_nodes=[used[i] for i in serviced],
+                    basket_due=due)
                 changes+=1
-                used=[0,0]
+                for i in serviced:used[i]=0
             add('Station',max(service[i] for i,a in enumerate(nodes) if a),center,nodes,tracks)
             for i,a in enumerate(nodes):used[i]+=bool(a)
-        if remaining and any(used):
-            add('Line reset',delay*60,pos,[None,None],tracks)
-            changes+=1
     return dict(events=events,seconds=t,km=km,changes=changes,start=origin)

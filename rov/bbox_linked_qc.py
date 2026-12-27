@@ -197,6 +197,14 @@ def _line(plot, d, field, color, label, *, unit, circular=False):
     r=plot.line("T","Value",source=source,line_color=color,line_width=1.3,alpha=.90,name=str(label))
     return r
 
+# SWL_BBOX_LINKED_STACK_FIX_v1
+def _lines(plot, d, field, color, label, *, unit, circular=False):
+    from rov.bbox_safe_glyphs import line_samples, safe_lines
+    if field not in d or not d[field].notna().any():
+        return []
+    return safe_lines(plot,line_samples(d,field,circular=circular),
+                      color=color,name=label)
+
 def _hover(plot,unit):
     from bokeh.models import HoverTool, GlyphRenderer
     rs=[r for r in plot.renderers if isinstance(r,GlyphRenderer)]
@@ -222,11 +230,10 @@ def build_motion_layout(data, metric="SOG", *, file_name=None):
     depth=_plot(depth_title,"Depth (m)",xr,_range(d,["depth1","depth2"],kind="depth"),shared,height=300,bottom=True)
     groups=[]
     for key,plot,depthfield in [("vessel",vessel,None),("rov1",rov,"depth1"),("rov2",rov,"depth2")]:
-        r=_line(plot,d,key,COLORS[key],names[key],unit=unit,circular=angle);rs=[r] if r else []
+        rs=_lines(plot,d,key,COLORS[key],names[key],unit=unit,circular=angle)
         text=f"<b>{metric} ({unit}):</b> "+_stat_text(d[key],circ=angle)
         if depthfield:
-            r=_line(depth,d,depthfield,COLORS[key],names[key],unit="m")
-            if r:rs.append(r)
+            rs.extend(_lines(depth,d,depthfield,COLORS[key],names[key],unit="m"))
             text+=f'<div style="padding-left:27px;"><b>Depth (m):</b> {_stat_text(d[depthfield],decimal=1)}</div>'
         groups.append((names[key],COLORS[key],text,rs))
     for p,u in ((vessel,unit),(rov,unit),(depth,"m")):_hover(p,u)
@@ -250,15 +257,15 @@ def build_dop_layout(data, *, file_name=None, hdop_good_max=2.0, hdop_warn_max=4
         p=_plot(title,("Δ" if delta else "")+unit,xr,_range(d,fields,kind="delta" if delta else "dop"),shared,
                 height=225,bottom=metric=="Delta_PDOP")
         if delta:
-            r=_line(p,d,metric,COLORS["delta"],f"Δ{unit}",unit="")
-            if r:grouped["delta"].append(r)
+            rs=_lines(p,d,metric,COLORS["delta"],f"Δ{unit}",unit="")
+            if rs:grouped["delta"].extend(rs)
             else:p.title.text+=" — no valid pairs"
             p.add_layout(Span(location=0,dimension="width",line_dash="dashed",line_color="#858585"))
         else:
             has_data=False
             for i,key in ((1,"gnss1"),(2,"gnss2")):
-                r=_line(p,d,f"GNSS{i}_{metric}",COLORS[key],names[i],unit="")
-                if r:grouped[i].append(r);has_data=True
+                rs=_lines(p,d,f"GNSS{i}_{metric}",COLORS[key],names[i],unit="")
+                if rs:grouped[i].extend(rs);has_data=True
             if not has_data:p.title.text+=" — no valid data"
             if metric=="HDOP":
                 for limit in (hdop_good_max,hdop_warn_max):

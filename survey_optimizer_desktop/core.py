@@ -72,6 +72,11 @@ def calculate(path,mode,config):
     groups,excluded=engine.read(path,config)
     result=fleet.schedule(groups,config)
     result.update(excluded=excluded,count=sum(map(len,groups.values())))
+    from .production_schedule import dsr_daily
+    try:result['actual_daily']=dsr_daily(path,config)
+    except (sqlite3.Error,ValueError,TypeError) as exc:
+        # Planned work is still usable if optional actual history cannot be read.
+        result['actual_daily']=dict(counts={},info={},error=str(exc))
     return annotate(result,config)
 
 def now_utc():
