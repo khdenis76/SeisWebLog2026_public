@@ -15,85 +15,82 @@
    <link rel="stylesheet" href="{% static 'rov/css/rov_upload_modal.css' %}">
    <link rel="stylesheet" href="{% static 'baseproject/css/template_matrix.css' %}">
 
+   <link rel="stylesheet" href="{% static 'rov/css/rov_workspace_professional.css' %}?v=1">
+   <script defer src="{% static 'rov/js/rov_overview_tabs.js' %}?v=1"></script>
+   <link rel="stylesheet" href="{% static 'rov/css/rov_dsr_production_cards.css' %}?v=1">
+   <script defer src="{% static 'rov/js/rov_dsr_production_cards.js' %}?v=1"></script>
+   <link rel="stylesheet" href="{% static 'rov/css/rov_workspace_splitter.css' %}?v=1">
+   <script defer src="{% static 'rov/js/rov_workspace_splitter.js' %}?v=1"></script>
+   <link rel="stylesheet" href="{% static 'rov/css/rov_overview_theme.css' %}?v=2">
+   <script defer src="{% static 'rov/js/rov_overview_theme.js' %}?v=3"></script>
+
+   {# SWL ALL ROV PLOT THEMES V1 #}
+   <link rel="stylesheet" href="{% static 'rov/css/rov_all_plot_themes.css' %}?v=2-bbox-theme">
+   <script defer src="{% static 'rov/js/rov_all_plot_themes.js' %}?v=2-bbox-theme"></script>
 {% endblock %}
 {% block content %}
-<div class="container-fluid">
+<div class="container-fluid" id="rov-workspace">
 
-    <div class="card shadow-sm mb-3">
-         <div class="card-header clearfix">
-                  <h4 class="mb-0 float-start">
-                      <i class="fa-solid fa-database me-2"></i>
-                      ROV DATA
-                      <small class="text-muted">/ {{ project.name }}</small>
-                  </h4>
-                  <button type="button" id="rov-tides-button"
-                          class="btn btn-outline-primary float-end me-2"
-                          data-bs-toggle="modal" data-bs-target="#rov-tides-modal">
-                      <i class="fas fa-water me-2"></i>Tides
-                  </button>
-        <!-- ICON BUTTON: OPEN MODAL -->
-                  <button type="button"
-                          class="btn  btn-warning float-end me-2"
-                          title="Upload csv layer"
-                          data-bs-toggle="modal"
-                          data-bs-target="#rovUploadModal"
-                  >
-                          <i class="fas fa-folder-open"></i>
-                  </button>
-                  <button type="button"
-                          class="btn  btn-warning float-end me-2"
-                          title="Set Black Box Log configuration "
-                          data-bs-toggle="modal"
-                          data-bs-target="#bbox-config-modal"
-                  >
-                          <i class="fas fa-gears"></i>
-                  </button>
-                  <button type="button"
-                          id="sm-export-btn"
-                          class="btn  btn-success float-end me-2"
-                          title="Export curent project database to the SUrvey Manager file"
-                          data-bs-toggle="modal"
-                          data-bs-target="#dsrExportSmModal"
-                          data-rovs-url="{% url 'dsr_rovs_for_timeframe' %}">
-
-                          <i class="fas fa-file-export"></i>
-                  </button>
-         </div>
+    <div class="card rov-page-header">
+        <div class="card-header rov-page-toolbar">
+            <h4 class="rov-page-title"><i class="fa-solid fa-database me-1"></i> ROV DATA
+                <span class="rov-project-name">/ {{ project.name }}</span>
+            </h4>
+            <div class="rov-actionbar">
+                <button type="button" class="btn btn-primary"
+                        data-bs-toggle="modal" data-bs-target="#rovUploadModal">
+                    <i class="fas fa-folder-open me-1"></i> Upload files
+                </button>
+                <button type="button" class="btn btn-outline-secondary"
+                        data-bs-toggle="modal" data-bs-target="#bbox-config-modal">
+                    <i class="fas fa-gears me-1"></i> BBLog config
+                </button>
+                <button type="button" id="sm-export-btn" class="btn btn-outline-secondary"
+                        data-bs-toggle="modal" data-bs-target="#dsrExportSmModal"
+                        data-rovs-url="{% url 'dsr_rovs_for_timeframe' %}">
+                    <i class="fas fa-file-export me-1"></i> Export SM
+                </button>
+                <button type="button" id="rov-tides-button" class="btn btn-outline-secondary"
+                        data-bs-toggle="modal" data-bs-target="#rov-tides-modal">
+                    <i class="fas fa-water me-1"></i> Tides
+                </button>
+            </div>
+        </div>
     </div>
 
-    <div class="row">
+    <div class="row rov-workspace-grid">
         <div class="col-4 " id="left-rov-col">
-            <div class="d-flex align-items-center mb-2">
-                <!-- Left spacer -->
-                <div class="flex-grow-1"></div>
-                <div class="flex-grow-1 text-end">
-                      <button type="button"
-                                   class="btn btn-sm float-end"
-                                   id = "toggle-left-rov-btn">
-                                <i class="fas fa-expand" id="left-rov-toggle-icon"></i>
-                      </button>
-                </div>
+            <div class="rov-pane-toolbar">
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        id="toggle-left-rov-btn" aria-label="Expand production panel"
+                        title="Expand production panel" aria-expanded="false">
+                    <i class="fas fa-expand" id="left-rov-toggle-icon"></i>
+                </button>
             </div>
             {% include 'rov/cards/productions_card.html' %}
-            {% include 'rov/cards/dsr_statistics.html' %}
 
         </div><!--End of left col-->
         <div class="col-8 show collapse" id="right-rov-col">
-            <div class="d-flex align-items-center mb-2">
-                <!-- Left spacer -->
-                <div class="flex-grow-1"></div>
-                <div>
-                    <ul class="nav nav-pills mb-3" id="pills-tab" role="tablist">
+            <div class="rov-pane-toolbar">
+                    <ul class="nav nav-pills" id="rov-qc-tabs" role="tablist">
                            <li class="nav-item" role="presentation">
-                                <button class="nav-link active"
-                                        id="pills-survey-tab"
+    <button class="nav-link active" id="pills-project-overview-tab"
+            data-bs-toggle="pill" data-bs-target="#pills-project-overview"
+            type="button" role="tab" aria-controls="pills-project-overview"
+            aria-selected="true">
+        <i class="fa-solid fa-map me-2"></i>PROJECT OVERVIEW
+    </button>
+</li>
+                           <li class="nav-item" role="presentation">
+                                <button class="nav-link"
+                                        id="pills-line-tab"
                                         data-bs-toggle="pill"
-                                        data-bs-target="#pills-survey"
+                                        data-bs-target="#pills-line"
                                         type="button"
                                         role="tab"
-                                        aria-controls="pills-survey"
-                                        aria-selected="true">
-                                    <i class="fas fa-diagram-project me-2"></i>SURVEY WIDE
+                                        aria-controls="pills-line"
+                                        aria-selected="false">
+                                    <i class="fas fa-arrow-down-up-across-line me-2"></i>LINE:
                                 </button>
                            </li>
                            <li class="nav-item" role="presentation">
@@ -106,9 +103,7 @@
                                         type="button"
                                         role="tab"
                                         aria-controls="pills-bbox"
-                                        aria-selected="true">
-                                    <i class="fas fa-anchor me-2"></i>BLACK BOX LOG
-                                </button>
+                                        aria-selected="false"><i class="fas fa-anchor me-2"></i>BLACK BOX QC</button>
                                 <!--
                                 <div id="hoverDiv1" class="hover-content">
                                            <button class="btn btn-sm btn-primary qc-window-button" data-card-target ="gnss-qc-card">GNSS</button>
@@ -122,15 +117,13 @@
                            </li>
                            <li class="nav-item" role="presentation">
                                 <button class="nav-link"
-                                        id="pills-line-tab"
+                                        id="pills-survey-tab"
                                         data-bs-toggle="pill"
-                                        data-bs-target="#pills-line"
+                                        data-bs-target="#pills-survey"
                                         type="button"
                                         role="tab"
-                                        aria-controls="pills-line"
-                                        aria-selected="true">
-                                    <i class="fas fa-arrow-down-up-across-line me-2"></i>LINE:
-                                </button>
+                                        aria-controls="pills-survey"
+                                        aria-selected="false"><i class="fas fa-diagram-project me-2"></i>ADVANCED MAPS &amp; QC</button>
                            </li>
                            <li class="nav-item" role="presentation">
                                 <button class="nav-link"
@@ -140,23 +133,23 @@
                                         type="button"
                                         role="tab"
                                         aria-controls="pills-recdb"
-                                        aria-selected="true">
+                                        aria-selected="false">
                                     <i class="fas fa-diagram-project me-2"></i>REC DB
                                 </button>
                            </li>
-
                     </ul>
-                </div>
-                <div class="flex-grow-1 text-end">
-                      <button type="button"
-                                   class="btn btn-sm float-end"
-                                   id = "toggle-right-rov-btn">
-                                <i class="fas fa-expand" id="right-rov-toggle-icon"></i>
-                      </button>
-                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        id="toggle-right-rov-btn" aria-label="Expand QC panel"
+                        title="Expand QC panel" aria-expanded="false">
+                    <i class="fas fa-expand" id="right-rov-toggle-icon"></i>
+                </button>
             </div>
-            <div class="tab-content" id="pills-tabContent">
-                  <div class="tab-pane fade show active" id="pills-survey" role="tabpanel" aria-labelledby="pills-survey-tab">
+            <div class="tab-content" id="rov-qc-tab-content">
+                  <div class="tab-pane fade show active" id="pills-project-overview"
+     role="tabpanel" aria-labelledby="pills-project-overview-tab">
+    {% include "rov/partials/project_overview_tabs.html" %}
+</div>
+                  <div class="tab-pane fade" id="pills-survey" role="tabpanel" aria-labelledby="pills-survey-tab">
                         {% include "rov/partials/sv_map_tabs.html" %}
                   </div>
                   <div class="tab-pane fade" id="pills-bbox" role="tabpanel" aria-labelledby="pills-bbox-tab">

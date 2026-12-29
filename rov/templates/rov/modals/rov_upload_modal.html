@@ -87,6 +87,16 @@
               <div class="form-text mt-2">
                 Used only for Black Box uploads (column mapping).
               </div>
+
+              <!-- SWL_BBOX_REPLACE_V1_1: visible markup, JS hides for other file types -->
+              <div class="form-check mt-3" id="bbox-replace-group">
+                <input class="form-check-input" type="checkbox"
+                       id="bbox-replace-existing" name="replace_existing" value="1">
+                <label class="form-check-label fw-semibold" for="bbox-replace-existing">
+                  Replace existing Black Box files
+                </label>
+                <div class="form-text">Only enable this for corrected, extended or legacy files with the same name and configuration. Identical verified files are skipped automatically. Existing data is retained if replacement fails.</div>
+              </div>
             </div>
           </div>
 

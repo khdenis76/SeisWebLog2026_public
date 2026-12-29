@@ -1,0 +1,26 @@
+/* Only Project Overview; do not change the rest of the ROV workspace. */
+#rov-overview-tab-content {
+  color: var(--rw-text, #253347);
+  color-scheme: light;
+}
+#rov-overview-tab-content[data-swl-overview-theme="dark"] { color-scheme: dark; }
+#rov-overview-tab-content :is(#progress-map-container, #rov-progress-map-target, #daily-dep-container, #daily-rec-container, #dep-pie-container, #rec-pie-container) {
+  background-color: var(--rw-panel, #fff);
+  color: var(--rw-text, #253347);
+}
+#rov-overview-tab-content .swl-overview-map-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  margin: 0 0 6px;
+  border: 1px solid var(--rw-line, #d6dee8);
+  background: var(--rw-panel, #fff);
+  border-radius: 4px;
+}
+#rov-overview-tab-content .swl-overview-map-controls .form-check { margin:0; }
+#rov-overview-tab-content #rov-overview-tile-status {
+  color: var(--rw-muted, #5d6c7f);
+  font-size: 12px;
+}
+#rov-overview-tab-content #rov-overview-tile-switch { cursor:pointer; }

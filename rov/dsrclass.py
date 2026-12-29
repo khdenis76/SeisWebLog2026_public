@@ -29,7 +29,10 @@ class DSRDB:
     # Connection
     # --------------------------------------------------
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path))
+        if not self.db_path.is_file():
+            raise FileNotFoundError(f"Project database not found: {self.db_path}")
+        conn = sqlite3.connect(str(self.db_path), timeout=30)
+        conn.execute("PRAGMA busy_timeout=30000")
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON;")
         from rov.survey_time import register_survey_time
@@ -82,18 +85,6 @@ class DSRDB:
         from rov.survey_time import parse_survey_timestamp
         return parse_survey_timestamp(ts)
 
-    @staticmethod
-    def _dt_parts(dt: Optional[datetime]):
-        if not dt:
-            return (None, None, None, None, None)
-        iso = dt.isocalendar()
-        return (
-            dt.year,
-            dt.month,
-            int(iso.week),
-            dt.strftime("%a"),
-            dt.timetuple().tm_yday,
-        )
     @staticmethod
     def _node_to_int_12(s: str) -> int:
         """
@@ -173,6 +164,7 @@ class DSRDB:
             rec_idx: int = 1,
             tier: int = 1,
             chunk_size: int = 5000,
+            solution_fk: int = 1,
     ):
         file_cols = [
             "Line", "Station", "Node", "PreplotEasting", "PreplotNorthing", "ROV",
@@ -200,15 +192,13 @@ class DSRDB:
         ]
 
         placeholders = ",".join("?" * len(insert_cols))
-        update_cols = [c for c in insert_cols if c not in ("Line", "Station", "NODE_HEX_ID")]
-        update_sql = ", ".join(f'"{c}"=excluded."{c}"' for c in update_cols)
-
-        sql_upsert = f"""
-            INSERT INTO DSR ({",".join(insert_cols)})
-            VALUES ({placeholders})
-            ON CONFLICT(Line,Station,NODE_HEX_ID) DO UPDATE SET
-            {update_sql};
-        """
+        # Merge by stable identity; only write changed fields. All event
+        # comparisons use normalized timestamps, including day-first legacy data.
+        from rov.survey_time import normalize_timestamp
+        recovery_cols = set(file_cols[25:50]) | {"Year1","Month1","Week1","Day1","JDay1"}
+        deployment_cols = set(file_cols[5:25]) | {"Year","Month","Week","Day","JDay"}
+        insert_sql = f"INSERT INTO DSR ({','.join(insert_cols)}) VALUES ({placeholders})"
+        protected = {"Line","Station","NODE_HEX_ID","Solution_FK","TIER","RecIdx","LinePoint","LinePointIdx"}
 
         processed = 0
         upserted = 0
@@ -221,21 +211,74 @@ class DSRDB:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
 
-            sql_rl_fk = """
-                SELECT ID
-                FROM RLPreplot
-                WHERE Line=? AND TIER=?
-                LIMIT 1
-            """
-
-            text_stream = io.TextIOWrapper(file_obj, encoding="utf-8", errors="replace")
+            # All reference lookups happen once, not per planned/active point.
+            rl_map = {int(r["Line"]): int(r["ID"]) for r in conn.execute(
+                "SELECT ID,Line FROM RLPreplot WHERE TIER=? AND Line IS NOT NULL", (tier,))}
+            existing = {(r["Line"],r["Station"],r["NODE_HEX_ID"]): (r["TIER"],r["RecIdx"])
+                        for r in conn.execute("SELECT Line,Station,NODE_HEX_ID,TIER,RecIdx FROM DSR")}
+            text_stream = io.TextIOWrapper(file_obj, encoding="utf-8-sig", errors="strict")
             reader = csv.reader(text_stream)
-            next(reader, None)
+            header = next(reader, None)
+            if not header or len(header) != len(file_cols):
+                raise ValueError("Unexpected DSR header width. Check the IP DSR export format.")
+            # Sigma and ROV headings repeat in IP files. Verify the semantic order.
+            import re
+            def norm(h):
+                return re.sub(r'[^a-z0-9σ]', '', h.casefold()).replace("σ","sigma")
+            expected = ["Line","Station","Node","Pre-plot Easting","Pre-plot Northing",
+                        "ROV","TimeStamp","Primary Easting","Sigma","Primary Northing","Sigma",
+                        "Secondary Easting","Sigma","Secondary Northing","Sigma",
+                        "Delta E (primary to secondary)","Delta N (primary to secondary)",
+                        "Range (primary to secondary)","Range to Pre-Plot","Brg to Pre-Plot",
+                        "Primary Elevation","Sigma","Secondary Elevation","Sigma","Quality"]
+            expected += expected[5:25] + ["Deployed to Retrieved Easting",
+                "Deployed to Retrieved Northing","Deployed to Recovered Elevation",
+                "Deployed to Retrieved Range","Deployed to Retrieved Brg","Comments"]
+            # Recognize the original positional format and its DB-column equivalent.
+            if [norm(x) for x in header] not in ([norm(x) for x in expected], [norm(x) for x in file_cols]):
+                raise ValueError("Unexpected DSR column order. Use the original IP DSR export.")
+            def flush():
+                nonlocal upserted
+                for vals, line in batch:
+                    incoming = dict(zip(insert_cols, vals))
+                    key = (incoming["Line"],incoming["Station"],incoming["NODE_HEX_ID"])
+                    old = conn.execute("SELECT * FROM DSR WHERE Line=? AND Station=? AND NODE_HEX_ID=?",key).fetchone()
+                    if old is None:
+                        conn.execute(insert_sql, vals)
+                    else:
+                        old_dep = normalize_timestamp(old["TimeStamp"])
+                        old_rec = normalize_timestamp(old["TimeStamp1"])
+                        new_dep = normalize_timestamp(incoming["TimeStamp"])
+                        new_rec = normalize_timestamp(incoming["TimeStamp1"])
+                        dep_ok = new_dep is not None and (old_dep is None or new_dep >= old_dep)
+                        rec_ok = new_rec is not None and (old_rec is None or new_rec >= old_rec)
+                        if old_rec and new_dep and new_dep > old_rec:
+                            raise ValueError(f"New deployment is later than stored recovery for line {line}, station {key[1]}. Review event identity.")
+                        updates = {}
+                        for c,v in incoming.items():
+                            if c in protected or v is None:
+                                continue
+                            if c in recovery_cols and not rec_ok:
+                                continue
+                            if c in deployment_cols and not dep_ok:
+                                continue
+                            if c == "Comments" and (not dep_ok or (old_rec and not rec_ok)):
+                                continue
+                            if old[c] != v:
+                                updates[c] = v
+                        if not updates:
+                            continue
+                        conn.execute("UPDATE DSR SET " + ",".join(f'"{c}"=?' for c in updates) + " WHERE ID=?",
+                                     (*updates.values(),old["ID"]))
+                    upserted += 1
+                    changed_lines.add(line)
+                batch.clear()
 
             for row in reader:
                 if not row:
                     continue
-
+                if len(row) != len(file_cols):
+                    raise ValueError(f"Malformed DSR row {reader.line_num}: incorrect column count")
                 line = self._to_int(row[0] if len(row) > 0 else "")
                 station = self._to_int(row[1] if len(row) > 1 else "")
 
@@ -250,14 +293,24 @@ class DSRDB:
                     skipped += 1
                     continue
 
-                node = self._to_node(row[2] if len(row) > 2 else "")
+                if not str(row[2]).strip():
+                    raise ValueError(f"Missing node ID at DSR row {reader.line_num}")
+                node = self._to_node(row[2])
                 node_id = self._node_to_int_12(node)
                 if not node_id:
                     skipped += 1
                     continue
 
                 dt = self._parse_ts(ts_raw)
-                dt1 = self._parse_ts(row[26] if len(row) > 26 else "")
+                dt1 = self._parse_ts(row[26])
+                if dt is None or (str(row[26]).strip() and dt1 is None):
+                    raise ValueError(f"Invalid DSR timestamp at row {reader.line_num}")
+                if dt1 and (dt1 < dt or not str(row[25]).strip()):
+                    raise ValueError(f"Inconsistent recovery event at DSR row {reader.line_num}")
+                identity = (line,station,node_id)
+                if identity in existing and existing[identity] != (tier,rec_idx):
+                    raise ValueError(f"DSR line {line}, station {station}: existing node has different tier/receiver index. Review before import.")
+                existing[identity] = (tier,rec_idx)
 
                 y, m, w, d, j = self._dt_parts(dt)
                 y1, m1, w1, d1, j1 = self._dt_parts(dt1)
@@ -265,11 +318,10 @@ class DSRDB:
                 lp = (line * scaler + station) if scaler > 0 else station
                 lp_idx = (lp * 10 + rec_idx)
 
-                rl_row = conn.execute(sql_rl_fk, (line, tier)).fetchone()
-                rl_fk = int(rl_row[0]) if rl_row else None
+                rl_fk = rl_map.get(line)
 
                 values = {
-                    "Solution_FK": 1,
+                    "Solution_FK": solution_fk,
                     "RLPreplot_FK": rl_fk,
                     "LinePointIdx": lp_idx,
                     "LinePoint": lp,
@@ -308,18 +360,14 @@ class DSRDB:
                     else:
                         values[col] = self._to_float(raw)
 
-                batch.append(tuple(values.get(c) for c in insert_cols))
+                batch.append((tuple(values.get(c) for c in insert_cols),line))
                 processed += 1
-                changed_lines.add(line)
 
                 if len(batch) >= chunk_size:
-                    conn.executemany(sql_upsert, batch)
-                    upserted += len(batch)
-                    batch.clear()
+                    flush()
 
             if batch:
-                conn.executemany(sql_upsert, batch)
-                upserted += len(batch)
+                flush()
 
             conn.commit()
 
@@ -355,15 +403,17 @@ class DSRDB:
             request=request,
         )
     def set_dsr_line_clicked(self,line):
-        with self.pdb._connect() as conn:
-            conn.execute(
-                'UPDATE RLPreplot SET isLineClicked=1 WHERE Line=?',
+        with self._connect() as conn:
+            cur = conn.execute(
+                'UPDATE RLPreplot SET isLineClicked=1 WHERE Line=? AND COALESCE(isLineClicked,0)!=1',
                 (line,)
             )
+            if cur.rowcount:
+                self._mark_dsr_summary_dirty(conn,[line])
             conn.commit()
 
     def get_bbox_db_fieldnames(self):
-        exclude = {"ID", "File_FK"}
+        exclude = {"ID", "File_FK", "TimeStampUTC"}
 
         with self._connect() as conn:
             # SWL_BBOX_PITCH_ROLL_v1
@@ -560,6 +610,9 @@ class DSRDB:
             GROUP BY ProdDate, TRIM(Line), TRIM(ROV1);
         """
         with self._connect() as conn:
+            views = conn.execute("SELECT name,sql FROM sqlite_master WHERE type='view' AND name IN ('Daily_Deployment','Daily_Recovery')").fetchall()
+            if len(views) == 2 and all("ProdDate" in (v["sql"] or "") and "SUBSTR" in (v["sql"] or "").upper() for v in views):
+                return
             conn.executescript(sql)
             conn.commit()
 
@@ -875,74 +928,86 @@ class DSRDB:
 
     import pandas as pd
 
-    def load_blackbox_csv(self, *, uploaded_file, mapping: dict[str, str], file_fk: int, chunk_rows: int = 5000) -> int:
-        """
-        Reads CSV and inserts into BlackBox.
-        mapping: DB field -> CSV column name.
-        """
+    def import_blackbox_file(self, *, uploaded_file, mapping, file_name, config_id,
+                             replace_existing=False, chunk_rows=5000):
+        """Atomically save one file plus statistics and revision metadata."""
+        from contextlib import closing
+        from rov.rov_optimization import ensure_indexes, upload_signature, write_bbox_samples
         self.ensure_blackbox_schema()
-
-        # get DB columns (exclude ID)
-        with self._connect() as conn:
-            schema = conn.execute("PRAGMA table_info(BlackBox)").fetchall()
-        db_cols = [r[1] for r in schema if r[1] not in ("ID",)]  # keep File_FK
-
-        # build numeric columns list (everything except TEXT-like)
-        # Here we treat TimeStamp + RefStation as text; others numeric.
-        text_cols = {"TimeStamp", "GNSS1_RefStation", "GNSS2_RefStation"}
-        numeric_cols = [c for c in db_cols if c not in text_cols and c != "File_FK"]
-
-        insert_cols = [c for c in db_cols if c != "ID"]  # includes File_FK
-        placeholders = ",".join(["?"] * len(insert_cols))
-        sql = f"INSERT INTO BlackBox ({','.join(insert_cols)}) VALUES ({placeholders})"
-
-        total_inserted = 0
-
-        # IMPORTANT: pandas can read Django UploadedFile directly
-        for chunk in pd.read_csv(uploaded_file, chunksize=chunk_rows, low_memory=False):
-            # SWL_BBOX_DOP_QC_v1 — resolve exact then unique trimmed headers.
-            from rov.bbox_dop_qc import resolve_csv_mapping
-            # Keep original header spelling: the resolver returns actual CSV column names.
-            resolved_mapping = resolve_csv_mapping(mapping, chunk.columns)
-            out = pd.DataFrame(index=chunk.index)
-
-            # fill mapped columns
-            for db_field in insert_cols:
-                if db_field == "File_FK":
-                    continue
-                csv_col = resolved_mapping.get(db_field, "")
-                if csv_col and csv_col in chunk.columns:
-                    out[db_field] = chunk[csv_col]
+        self.ensure_blackbox_file_stats_schema()
+        digest, mapping_hash = upload_signature(uploaded_file, mapping)
+        with closing(self._connect()) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                ensure_indexes(conn)
+                existing = conn.execute("""SELECT bf.ID, i.Sha256,i.MappingHash,i.RowCount,i.Revision
+                    FROM BlackBox_Files bf LEFT JOIN SWL_ROV_BBoxImports i ON i.File_FK=bf.ID
+                    WHERE bf.FileName=? AND bf.Config_FK=?""",(file_name,config_id)).fetchone()
+                if existing:
+                    file_fk = int(existing["ID"])
+                    # Counts also detect externally deleted/added samples.
+                    count = conn.execute("SELECT COUNT(*) FROM BlackBox WHERE File_FK=?", (file_fk,)).fetchone()[0]
+                    stats = conn.execute("SELECT RowCount FROM BlackBox_FileStats WHERE File_FK=?", (file_fk,)).fetchone()
+                    if (existing["Sha256"] == digest and existing["MappingHash"] == mapping_hash
+                        and count and count == existing["RowCount"] and stats and stats[0] == count):
+                        return {"file_fk":file_fk,"rows":0,"status":"unchanged","warnings":[]}
+                    if count and not replace_existing:
+                        raise ValueError(f"{file_name} already has {count} samples. If this is a corrected or extended file, select Replace existing Black Box files.")
+                    revision = (existing["Revision"] or 0) + 1
+                    conn.execute("DELETE FROM BlackBox WHERE File_FK=?", (file_fk,))
                 else:
-                    out[db_field] = None
+                    # Identical verified content is a duplicate even under a new name.
+                    duplicate = conn.execute("""SELECT bf.ID,bf.FileName,i.RowCount
+                        FROM SWL_ROV_BBoxImports i JOIN BlackBox_Files bf ON bf.ID=i.File_FK
+                        JOIN BlackBox_FileStats fs ON fs.File_FK=bf.ID
+                        WHERE bf.Config_FK=? AND i.Sha256=? AND i.MappingHash=?
+                          AND i.RowCount=fs.RowCount AND i.RowCount>0
+                        ORDER BY bf.ID LIMIT 1""",(config_id,digest,mapping_hash)).fetchone()
+                    if duplicate and conn.execute("SELECT COUNT(*) FROM BlackBox WHERE File_FK=?",
+                                                  (duplicate["ID"],)).fetchone()[0]==duplicate["RowCount"]:
+                        return {"file_fk":duplicate["ID"],"rows":0,"status":"unchanged",
+                                "warnings":[f"Identical content already imported as {duplicate['FileName']}."]}
+                    file_fk = conn.execute("INSERT INTO BlackBox_Files(FileName,Config_FK) VALUES(?,?)",
+                                           (file_name,config_id)).lastrowid
+                    revision = 1
+                count,cleaned,lo,hi = write_bbox_samples(conn,uploaded_file,mapping,file_fk,chunk_rows)
+                if not self.refresh_blackbox_file_stats(file_fk,conn=conn):
+                    raise RuntimeError("Black Box statistics could not be generated")
+                # Preserve provenance for overlapping files; show explicit warning.
+                overlaps = conn.execute("""SELECT bf.FileName FROM BlackBox_FileStats fs
+                    JOIN BlackBox_Files bf ON bf.ID=fs.File_FK
+                    WHERE bf.Config_FK=? AND bf.ID<>?
+                    AND swl_iso_time(fs.StartTime)<=? AND swl_iso_time(fs.EndTime)>=?
+                    ORDER BY bf.FileName""", (config_id,file_fk,hi,lo)).fetchall()
+                warnings = []
+                if cleaned:
+                    warnings.append(f"{cleaned} invalid numeric sentinel values converted to NULL.")
+                if overlaps:
+                    warnings.append("Overlapping recording period with: " + ", ".join(r[0] for r in overlaps)
+                                    + ". Both files retained; review cross-file overlap before combined QC.")
+                conn.execute("""INSERT INTO SWL_ROV_BBoxImports(File_FK,Sha256,MappingHash,RowCount,Revision)
+                    VALUES(?,?,?,?,?) ON CONFLICT(File_FK) DO UPDATE SET
+                    Sha256=excluded.Sha256,MappingHash=excluded.MappingHash,RowCount=excluded.RowCount,
+                    Revision=excluded.Revision,ImportedAt=CURRENT_TIMESTAMP""",
+                    (file_fk,digest,mapping_hash,count,revision))
+                return {"file_fk":file_fk,"rows":count,"status":"replaced" if existing else "imported",
+                        "warnings":warnings}
 
-            # always set File_FK
-            out["File_FK"] = int(file_fk)
-
-            # coerce numeric
-            for c in numeric_cols:
-                if c in out.columns:
-                    out[c] = pd.to_numeric(out[c], errors="coerce")
-
-            # timestamp as string
-            if "TimeStamp" in out.columns:
-                from rov.survey_time import normalize_import_timestamp, normalize_timestamp
-                out["TimeStamp"] = out["TimeStamp"].map(normalize_import_timestamp)
-                invalid = out["TimeStamp"].notna() & out["TimeStamp"].map(normalize_timestamp).isna()
-                if invalid.any():
-                    print(f"[BlackBox] {int(invalid.sum())} invalid timestamps retained in file {file_fk}; excluded from time comparisons.")
-
-            rows = out[insert_cols].itertuples(index=False, name=None)
-
-            with self._connect() as conn:
-                conn.execute("PRAGMA foreign_keys = ON;")
-                conn.execute("BEGIN")
-                conn.executemany(sql, rows)
-                conn.commit()
-
-            total_inserted += len(out)
-
-        return total_inserted
+    def load_blackbox_csv(self, *, uploaded_file, mapping, file_fk, chunk_rows=5000):
+        """Compatibility path: refuses to append to an already populated file."""
+        from contextlib import closing
+        from rov.rov_optimization import ensure_indexes, write_bbox_samples
+        self.ensure_blackbox_schema()
+        self.ensure_blackbox_file_stats_schema()
+        with closing(self._connect()) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                ensure_indexes(conn)
+                if conn.execute("SELECT 1 FROM BlackBox WHERE File_FK=? LIMIT 1", (file_fk,)).fetchone():
+                    raise ValueError("File already has data. Use the atomic import/replacement method.")
+                n,_,_,_ = write_bbox_samples(conn,uploaded_file,mapping,file_fk,chunk_rows)
+                self.refresh_blackbox_file_stats(file_fk,conn=conn)
+                return n
 
     def get_blackbox_files(self):
         """
@@ -972,11 +1037,11 @@ class DSRDB:
                 params.append(vessel)
 
             if start_day:
-                where.append("date(swl_iso_time(COALESCE(fs.StartTime, bf.UploadedAt))) >= date(swl_iso_time(?))")
+                where.append("date(swl_iso_time(COALESCE(fs.EndTime, bf.UploadedAt))) >= date(swl_iso_time(?))")
                 params.append(start_day)
 
             if end_day:
-                where.append("date(swl_iso_time(COALESCE(fs.EndTime, bf.UploadedAt))) <= date(swl_iso_time(?))")
+                where.append("date(swl_iso_time(COALESCE(fs.StartTime, bf.UploadedAt))) <= date(swl_iso_time(?))")
                 params.append(end_day)
 
             where_sql = f"WHERE {' AND '.join(where)}" if where else ""
@@ -1417,49 +1482,54 @@ class DSRDB:
             try:
                 cur.execute("BEGIN IMMEDIATE")
                 cur.executemany(insert_sql, rows)
+                cur.execute("CREATE INDEX temp.ix_swl_sm_match ON temp_sm_update(Line,Station)")
 
                 match_where = """
                     DSR.Line = s.Line
                     AND DSR.Station = s.Station
                     AND (
-                        TRIM(COALESCE(DSR.Node, '')) = TRIM(COALESCE(s.RemoteUnitMatch, ''))
-                        OR TRIM(COALESCE(DSR.Node, '')) = TRIM(COALESCE(s.AUQRCodeMatch, ''))
+                        (s.RemoteUnitMatch IS NOT NULL AND TRIM(DSR.Node) = TRIM(s.RemoteUnitMatch))
+                        OR (s.AUQRCodeMatch IS NOT NULL AND TRIM(DSR.Node) = TRIM(s.AUQRCodeMatch))
                     )
                 """
 
-                existing_in_dsr = cur.execute(f"""
-                    SELECT COUNT(*)
-                    FROM DSR
-                    WHERE EXISTS (
-                        SELECT 1
-                        FROM temp_sm_update s
-                        WHERE {match_where}
-                    )
-                """).fetchone()[0]
-
-                set_clause = ", ".join([
-                    f"""{c} = (
-                        SELECT s.{c}
-                        FROM temp_sm_update s
-                        WHERE {match_where}
-                        LIMIT 1
-                    )"""
-                    for c in set_cols
-                ])
-
-                update_sql = f"""
-                    UPDATE DSR
-                    SET {set_clause}
-                    WHERE EXISTS (
-                        SELECT 1
-                        FROM temp_sm_update s
-                        WHERE {match_where}
-                    )
-                """
-
-                cur.execute(update_sql)
+                # Materialize one unambiguous match per DSR record. Index by rowid.
+                cur.execute(f"""CREATE TEMP TABLE swl_sm_matches AS
+                    SELECT DSR.ID AS dsr_id,s.rowid AS sm_id FROM temp_sm_update s
+                    JOIN DSR ON {match_where}""")
+                if (cur.execute("SELECT 1 FROM swl_sm_matches GROUP BY dsr_id HAVING count(*)>1 LIMIT 1").fetchone()
+                    or cur.execute("SELECT 1 FROM swl_sm_matches GROUP BY sm_id HAVING count(*)>1 LIMIT 1").fetchone()):
+                    raise ValueError("Ambiguous SM-to-DSR matches; import cancelled.")
+                cur.execute("CREATE UNIQUE INDEX temp.ix_swl_sm_dsr ON swl_sm_matches(dsr_id)")
+                matched = cur.execute("SELECT COUNT(DISTINCT sm_id) FROM swl_sm_matches").fetchone()[0]
+                existing_in_dsr = cur.execute("SELECT COUNT(*) FROM swl_sm_matches").fetchone()[0]
+                # Do not let a previous snapshot regress recovered SM records.
+                # Preserve populated data when the incoming field is absent.
+                recovery_guard = "LOWER(COALESCE(DSR.PickedUp,'')) != 'yes'"
+                if "PickedUp" in set_cols:
+                    recovery_guard = "(LOWER(COALESCE(DSR.PickedUp,'')) != 'yes' OR LOWER(COALESCE(s.PickedUp,'')) = 'yes')"
+                if "PickupTimeEpoch" in set_cols:
+                    recovery_guard += " AND (DSR.PickupTimeEpoch IS NULL OR (s.PickupTimeEpoch IS NOT NULL AND s.PickupTimeEpoch>=DSR.PickupTimeEpoch))"
+                if "DeployTimeEpoch" in set_cols:
+                    recovery_guard += " AND (DSR.DeployTimeEpoch IS NULL OR s.DeployTimeEpoch IS NULL OR s.DeployTimeEpoch>=DSR.DeployTimeEpoch)"
+                values = {}
+                for c in set_cols:
+                    val = f'COALESCE(s."{c}",DSR."{c}")'
+                    if c in ("Deployed","PickedUp","Archived"):
+                        val = f"CASE WHEN LOWER(COALESCE(DSR.{c},''))='yes' AND LOWER(COALESCE(s.{c},''))!='yes' THEN DSR.{c} ELSE {val} END"
+                    values[c] = val
+                set_clause = ", ".join(f'"{c}"={v}' for c,v in values.items())
+                difference = " OR ".join(f'DSR."{c}" IS NOT ({v})' for c,v in values.items())
+                changed_lines = [r[0] for r in cur.execute(f"""SELECT DISTINCT DSR.Line
+                    FROM DSR JOIN swl_sm_matches m ON m.dsr_id=DSR.ID
+                    JOIN temp_sm_update s ON s.rowid=m.sm_id
+                    WHERE ({recovery_guard}) AND ({difference})""")]
+                cur.execute(f"""UPDATE DSR SET {set_clause}
+                    FROM swl_sm_matches m JOIN temp_sm_update s ON s.rowid=m.sm_id
+                    WHERE DSR.ID=m.dsr_id AND ({recovery_guard}) AND ({difference})""")
                 updated_rows = cur.execute("SELECT changes()").fetchone()[0]
-
+                if changed_lines:
+                    self._mark_dsr_summary_dirty(conn, changed_lines)
                 conn.commit()
 
             except Exception as e:
@@ -1475,7 +1545,9 @@ class DSRDB:
             "unique_sm_rows": len(df),
             "existing_in_dsr": int(existing_in_dsr),
             "updated_rows": int(updated_rows),
-            "skipped_missing": int(len(df) - existing_in_dsr),
+            "skipped_missing": int(len(df) - matched),
+            "changed_lines": changed_lines,
+            "matched_rows": int(existing_in_dsr),
             "match_rule": "Line + Station + DSR.Node equals normalized RemoteUnit or AUQRCode",
             "updated_columns": set_cols,
         }
@@ -2259,8 +2331,12 @@ WHERE Area IS NOT NULL
             rows = cur.fetchall()
             return {"data": rows}
     def get_dsr_html_stat(self)->Any:
+        from rov.dsr_production_summary import get_dsr_production_summary
         data = self.get_dsr_statistics("DEPLOY_ROV_Summary")
-        html = render_to_string("rov/partials/dsr_statistic_table.html",{"data":data})
+        html = render_to_string("rov/partials/dsr_statistic_table.html",{
+            "data": data,
+            "dsr_production_summary": get_dsr_production_summary(self),
+        })
         return html
 
     def get_recdb_statistics(self) -> dict:
@@ -4617,6 +4693,18 @@ WHERE Area IS NOT NULL
 
         try:
             with self._connect() as conn:
+                if "TimeStampUTC" in {r[1] for r in conn.execute("PRAGMA table_info(BlackBox)")}:
+                    # UNION ALL separates indexable new rows from unconverted/legacy rows.
+                    sql = sql.replace("FROM BlackBox bb\n        JOIN dsr_time dt", """FROM (
+                        SELECT ID,TimeStamp,TimeStampUTC,VesselEasting,VesselNorthing,VesselHDG,ROV1_INS_Easting,ROV1_INS_Northing,ROV1_USBL_Easting,ROV1_USBL_Northing,ROV2_INS_Easting,ROV2_INS_Northing,ROV2_USBL_Easting,ROV2_USBL_Northing,File_FK FROM BlackBox
+                        WHERE TimeStampUTC >= (SELECT ts_min FROM dsr_time)
+                          AND TimeStampUTC <= (SELECT ts_max FROM dsr_time)
+                        UNION ALL
+                        SELECT ID,TimeStamp,TimeStampUTC,VesselEasting,VesselNorthing,VesselHDG,ROV1_INS_Easting,ROV1_INS_Northing,ROV1_USBL_Easting,ROV1_USBL_Northing,ROV2_INS_Easting,ROV2_INS_Northing,ROV2_USBL_Easting,ROV2_USBL_Northing,File_FK FROM BlackBox WHERE TimeStampUTC IS NULL
+                          AND swl_iso_time(TimeStamp) >= (SELECT ts_min FROM dsr_time)
+                          AND swl_iso_time(TimeStamp) <= (SELECT ts_max FROM dsr_time)
+                        ) bb
+                        JOIN dsr_time dt""").replace("swl_iso_time(bb.TimeStamp)", "COALESCE(bb.TimeStampUTC, swl_iso_time(bb.TimeStamp))")
                 df = pd.read_sql_query(sql, conn, params=(line, config_id, each_point))
         except Exception as e:
             print(f"get_blackbox_for_line error: {e}")
@@ -4828,7 +4916,8 @@ WHERE Area IS NOT NULL
             conn.create_function("sqrt", 1, lambda x: None if x is None else math.sqrt(x))
             from rov.survey_time import register_survey_time
             register_survey_time(conn)
-            self.ensure_blackbox_file_stats_schema()
+            if own_conn:
+                self.ensure_blackbox_file_stats_schema()
 
             cur = conn.cursor()
 
@@ -4944,20 +5033,20 @@ WHERE Area IS NOT NULL
             pos_cte AS (
                 SELECT
                     CASE
-                        WHEN ROV1_INS_Easting IS NOT NULL
-                         AND ROV1_INS_Northing IS NOT NULL
-                         AND ROV1_USBL_Easting IS NOT NULL
-                         AND ROV1_USBL_Northing IS NOT NULL
+                        WHEN ROV1_INS_Easting IS NOT NULL AND ROV1_INS_Easting != 0
+                         AND ROV1_INS_Northing IS NOT NULL AND ROV1_INS_Northing != 0
+                         AND ROV1_USBL_Easting IS NOT NULL AND ROV1_USBL_Easting != 0
+                         AND ROV1_USBL_Northing IS NOT NULL AND ROV1_USBL_Northing != 0
                         THEN sqrt(
                             ((ROV1_INS_Easting - ROV1_USBL_Easting) * (ROV1_INS_Easting - ROV1_USBL_Easting)) +
                             ((ROV1_INS_Northing - ROV1_USBL_Northing) * (ROV1_INS_Northing - ROV1_USBL_Northing))
                         )
                     END AS rov1_posdiff,
                     CASE
-                        WHEN ROV2_INS_Easting IS NOT NULL
-                         AND ROV2_INS_Northing IS NOT NULL
-                         AND ROV2_USBL_Easting IS NOT NULL
-                         AND ROV2_USBL_Northing IS NOT NULL
+                        WHEN ROV2_INS_Easting IS NOT NULL AND ROV2_INS_Easting != 0
+                         AND ROV2_INS_Northing IS NOT NULL AND ROV2_INS_Northing != 0
+                         AND ROV2_USBL_Easting IS NOT NULL AND ROV2_USBL_Easting != 0
+                         AND ROV2_USBL_Northing IS NOT NULL AND ROV2_USBL_Northing != 0
                         THEN sqrt(
                             ((ROV2_INS_Easting - ROV2_USBL_Easting) * (ROV2_INS_Easting - ROV2_USBL_Easting)) +
                             ((ROV2_INS_Northing - ROV2_USBL_Northing) * (ROV2_INS_Northing - ROV2_USBL_Northing))
@@ -5027,19 +5116,19 @@ WHERE Area IS NOT NULL
                     MIN(GNSS2_VDOP) AS GNSS2_VDOP_Min,
                     MAX(GNSS2_VDOP) AS GNSS2_VDOP_Max,
 
-                    MIN(GNSS1_NOS) AS GNSS1_NOS_Min,
-                    MAX(GNSS1_NOS) AS GNSS1_NOS_Max,
+                    MIN(NULLIF(GNSS1_NOS, -2147483648)) AS GNSS1_NOS_Min,
+                    MAX(NULLIF(GNSS1_NOS, -2147483648)) AS GNSS1_NOS_Max,
                     MIN(GNSS1_DiffAge) AS GNSS1_DiffAge_Min,
                     MAX(GNSS1_DiffAge) AS GNSS1_DiffAge_Max,
-                    MIN(GNSS1_FixQuality) AS GNSS1_FixQuality_Min,
-                    MAX(GNSS1_FixQuality) AS GNSS1_FixQuality_Max,
+                    MIN(NULLIF(GNSS1_FixQuality, -2147483648)) AS GNSS1_FixQuality_Min,
+                    MAX(NULLIF(GNSS1_FixQuality, -2147483648)) AS GNSS1_FixQuality_Max,
 
-                    MIN(GNSS2_NOS) AS GNSS2_NOS_Min,
-                    MAX(GNSS2_NOS) AS GNSS2_NOS_Max,
+                    MIN(NULLIF(GNSS2_NOS, -2147483648)) AS GNSS2_NOS_Min,
+                    MAX(NULLIF(GNSS2_NOS, -2147483648)) AS GNSS2_NOS_Max,
                     MIN(GNSS2_DiffAge) AS GNSS2_DiffAge_Min,
                     MAX(GNSS2_DiffAge) AS GNSS2_DiffAge_Max,
-                    MIN(GNSS2_FixQuality) AS GNSS2_FixQuality_Min,
-                    MAX(GNSS2_FixQuality) AS GNSS2_FixQuality_Max,
+                    MIN(NULLIF(GNSS2_FixQuality, -2147483648)) AS GNSS2_FixQuality_Min,
+                    MAX(NULLIF(GNSS2_FixQuality, -2147483648)) AS GNSS2_FixQuality_Max,
 
                     MIN(Barometer) AS Barometer_Min,
                     MAX(Barometer) AS Barometer_Max
@@ -5379,7 +5468,7 @@ WHERE Area IS NOT NULL
 
             FROM DSR d
             LEFT JOIN RLPreplot rl
-              ON rl.Line = d.Line
+              ON rl.ID = d.RLPreplot_FK
             GROUP BY d.Line
         ),
 
@@ -5536,6 +5625,28 @@ WHERE Area IS NOT NULL
         rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
         return [row["name"] for row in rows]
 
+    @staticmethod
+    def _mark_dsr_summary_dirty(conn, lines):
+        conn.execute("CREATE TABLE IF NOT EXISTS SWL_ROV_DirtyLines(Line INTEGER PRIMARY KEY)")
+        conn.executemany("INSERT OR IGNORE INTO SWL_ROV_DirtyLines(Line) VALUES (?)",
+                         [(int(x),) for x in lines])
+
+    @staticmethod
+    def _summary_version(conn):
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='SWL_ROV_Meta'").fetchone():
+            return False
+        return conn.execute("SELECT 1 FROM SWL_ROV_Meta WHERE Key='summary_version' AND Value='1'").fetchone() is not None
+
+    @staticmethod
+    def _summary_done(conn, lines=None):
+        conn.execute("CREATE TABLE IF NOT EXISTS SWL_ROV_Meta(Key TEXT PRIMARY KEY,Value TEXT)")
+        conn.execute("INSERT OR REPLACE INTO SWL_ROV_Meta VALUES('summary_version','1')")
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='SWL_ROV_DirtyLines'").fetchone():
+            if lines is None:
+                conn.execute("DELETE FROM SWL_ROV_DirtyLines")
+            else:
+                conn.executemany("DELETE FROM SWL_ROV_DirtyLines WHERE Line=?",[(int(x),) for x in lines])
+
     def ensure_dsr_line_summary_table(self, conn=None, rebuild_if_schema_changed: bool = True):
         """
         Ensures DSR_LineSummary exists and matches current SELECT output columns.
@@ -5567,7 +5678,6 @@ WHERE Area IS NOT NULL
                 conn.execute(f"""
                     CREATE TABLE DSR_LineSummary AS
                     SELECT * FROM ({sql}) q
-                    WHERE 1 = 0
                 """)
 
                 conn.execute("""
@@ -5596,7 +5706,17 @@ WHERE Area IS NOT NULL
             conn = self._connect()
 
         try:
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
             self.ensure_dsr_line_summary_table(conn=conn)
+            if not self._summary_version(conn):
+                view = conn.execute("SELECT sql FROM sqlite_master WHERE type='view' AND name='V_DSR_LineSummary'").fetchone()
+                if view and view[0]:
+                    corrected = re.sub(r"(?i)(LEFT\s+JOIN\s+RLPreplot\s+rl\s+ON\s+)rl\.Line\s*=\s*d\.Line",
+                                       r"\g<1>rl.ID = d.RLPreplot_FK",view[0])
+                    if corrected != view[0]:
+                        conn.execute("DROP VIEW V_DSR_LineSummary")
+                        conn.execute(corrected)
             sql = self.dsr_line_summary_sql()
 
             conn.execute("DELETE FROM DSR_LineSummary")
@@ -5608,6 +5728,7 @@ WHERE Area IS NOT NULL
             row = conn.execute("SELECT COUNT(*) AS cnt FROM DSR_LineSummary").fetchone()
             count = int(row["cnt"]) if row else 0
 
+            self._summary_done(conn)
             if own_conn:
                 conn.commit()
 
@@ -5628,6 +5749,13 @@ WHERE Area IS NOT NULL
             conn = self._connect()
 
         try:
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
+            if not self._summary_version(conn):
+                count = self.refresh_dsr_line_summary_table(conn=conn)
+                if own_conn:
+                    conn.commit()
+                return count
             self.ensure_dsr_line_summary_table(conn=conn)
 
             if lines is None:
@@ -5650,21 +5778,22 @@ WHERE Area IS NOT NULL
             if not cleaned:
                 return 0
 
-            placeholders = ",".join("?" for _ in cleaned)
-            sql = self.dsr_line_summary_sql()
-
-            conn.execute(
-                f"DELETE FROM DSR_LineSummary WHERE Line IN ({placeholders})",
-                cleaned
-            )
-
-            conn.execute(f"""
-                INSERT INTO DSR_LineSummary
-                SELECT *
-                FROM ({sql}) q
-                WHERE q.Line IN ({placeholders})
-            """, cleaned)
-
+            for offset in range(0,len(cleaned),400):
+                group = cleaned[offset:offset+400]
+                placeholders = ",".join("?" for _ in group)
+                sql = self.dsr_line_summary_sql()
+                # Filter each base CTE before GROUP BY, not only the final result.
+                sql = sql.replace("WITH", "WITH changed_lines(Line) AS (VALUES " +
+                    ",".join("(?)" for _ in group) + "),",1)
+                sql = sql.replace("ON rl.ID = r.Preplot_FK\n            GROUP BY", 
+                                  "ON rl.ID = r.Preplot_FK\n            WHERE rl.Line IN (SELECT Line FROM changed_lines)\n            GROUP BY",1)
+                sql = sql.replace("ON rl.ID = d.RLPreplot_FK\n            GROUP BY",
+                                  "ON rl.ID = d.RLPreplot_FK\n            WHERE d.Line IN (SELECT Line FROM changed_lines)\n            GROUP BY",1)
+                sql = sql.replace("WHERE d.ROV IS NOT NULL", "WHERE d.Line IN (SELECT Line FROM changed_lines) AND d.ROV IS NOT NULL")
+                sql = sql.replace("WHERE d.ROV1 IS NOT NULL", "WHERE d.Line IN (SELECT Line FROM changed_lines) AND d.ROV1 IS NOT NULL")
+                conn.execute(f"DELETE FROM DSR_LineSummary WHERE Line IN ({placeholders})",group)
+                conn.execute(f"INSERT INTO DSR_LineSummary SELECT * FROM ({sql}) q",group)
+            self._summary_done(conn, cleaned)
             if own_conn:
                 conn.commit()
 
@@ -5723,9 +5852,15 @@ WHERE Area IS NOT NULL
 
             rowcount = self.dsr_line_summary_rowcount(conn=conn)
 
-            if rebuild_if_empty and rowcount == 0:
+            if not self._summary_version(conn) or (rebuild_if_empty and rowcount == 0):
                 rowcount = self.refresh_dsr_line_summary_table(conn=conn)
                 refreshed = True
+            elif conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='SWL_ROV_DirtyLines'").fetchone():
+                dirty = [r[0] for r in conn.execute("SELECT Line FROM SWL_ROV_DirtyLines")]
+                if dirty:
+                    self.refresh_dsr_line_summary_lines(dirty,conn=conn)
+                    rowcount = self.dsr_line_summary_rowcount(conn=conn)
+                    refreshed = True
 
             if own_conn:
                 conn.commit()
@@ -5741,90 +5876,47 @@ WHERE Area IS NOT NULL
             if own_conn:
                 conn.close()
 
-    def get_daily_sm_comparison(self, date, day_field="Day",rov_field = "ROV"):
-        if day_field not in ("Day", "Day1"):
+    def _sm_comparison(self, *, day=None, line=None, recovery=False):
+        suffix = "1" if recovery else ""
+        sm_status = "PickedUp" if recovery else "Deployed"
+        sm_valid = f"LOWER(COALESCE({sm_status},''))='yes'"
+        # SM has a single ActualX/Y/Z triplet (no independent recovery coordinates).
+        # Recovery comparison is only available for picked-up records; do not
+        # relabel an as-laid-only position as a measured recovery position.
+        if not recovery:
+            sm_valid += " AND LOWER(COALESCE(PickedUp,''))!='yes'"
+        ep = f"PrimaryEasting{suffix}"
+        np = f"PrimaryNorthing{suffix}"
+        zp = f"PrimaryElevation{suffix}"
+        filters = [f"swl_iso_time(TimeStamp{suffix}) IS NOT NULL"]
+        params = []
+        if day is not None:
+            filters.append(f"Day{suffix}=?")
+            params.append(day)
+        if line is not None:
+            filters.append("Line=?")
+            params.append(line)
+        query = f"""SELECT Line,Station,Node AS DSRNode,
+            CASE WHEN {sm_valid} THEN COALESCE(NULLIF(TRIM(AUQRCode),''),RemoteUnit) END AS SMNode,
+            AUQRCode, ROV{suffix} AS ROV,
+            {ep} AS DsrEasting,{np} AS DsrNorthing,{zp} AS DsrElevation,
+            CASE WHEN {sm_valid} THEN ActualX END AS SMEasting,
+            CASE WHEN {sm_valid} THEN ActualY END AS SMNorthing,
+            CASE WHEN {sm_valid} THEN ActualZ END AS SMElevation,
+            CASE WHEN {sm_valid} THEN {ep}-ActualX END AS dX,
+            CASE WHEN {sm_valid} THEN {np}-ActualY END AS dY,
+            CASE WHEN {sm_valid} THEN ABS({zp})-ABS(ActualZ) END AS dZ,
+            Comments AS DSRComments FROM DSR WHERE {" AND ".join(filters)} ORDER BY Line,Station"""
+        with self._connect() as conn:
+            return [dict(r) for r in conn.execute(query,params)]
+
+    def get_daily_sm_comparison(self,date,day_field="Day",rov_field="ROV"):
+        if day_field not in ("Day","Day1"):
             raise ValueError("Invalid day field")
+        return self._sm_comparison(day=date,recovery=day_field=="Day1")
 
-        query = f"""
-            SELECT
-                    Line,
-                    Station,
-                    Node AS DSRNode,
-                
-                    CASE
-                        WHEN AUQRCode IS NOT NULL AND TRIM(AUQRCode) <> ''
-                            THEN AUQRCode
-                        ELSE RemoteUnit
-                    END AS SMNode,
-                
-                    AUQRCode,
-                    {rov_field} as ROV,
-                
-                    PrimaryEasting AS DsrEasting,
-                    PrimaryNorthing AS DsrNorthing,
-                    PrimaryElevation AS DsrElevation,
-                
-                    ActualX AS SMEasting,
-                    ActualY AS SMNorthing,
-                    ActualZ AS SMElevation,
-                
-                    PrimaryEasting - ActualX AS dX,
-                    PrimaryNorthing - ActualY AS dY,
-                    ABS(ABS(PrimaryElevation) - ABS(ActualZ)) AS dZ,
-                
-                    Comments AS DSRComments
-                
-                FROM DSR
-                WHERE {day_field} = ?
-                ORDER BY Line, Station;
-        """
-
-        with self._connect() as conn:
-            conn.row_factory = sqlite3.Row
-            rows = conn.execute(query, (date,)).fetchall()
-
-        return [dict(row) for row in rows]
-
-    def get_sm_comparison_by_line(self, line):
-        query = """
-            SELECT
-                Line,
-                Station,
-                Node AS DSRNode,
-
-                CASE
-                    WHEN AUQRCode IS NOT NULL
-                         AND TRIM(AUQRCode) <> ''
-                    THEN AUQRCode
-                    ELSE RemoteUnit
-                END AS SMNode,
-
-                ROV,
-
-                PrimaryEasting AS DsrEasting,
-                PrimaryNorthing AS DsrNorthing,
-                PrimaryElevation AS DsrElevation,
-
-                ActualX AS SMEasting,
-                ActualY AS SMNorthing,
-                ActualZ AS SMElevation,
-
-                PrimaryEasting - ActualX AS dX,
-                PrimaryNorthing - ActualY AS dY,
-                ABS(PrimaryElevation) - ABS(ActualZ) AS dZ,
-
-                Comments AS DSRComments
-
-            FROM DSR
-            WHERE Line = ?
-            ORDER BY Line, Station
-        """
-
-        with self._connect() as conn:
-            conn.row_factory = sqlite3.Row
-            rows = conn.execute(query, (line,)).fetchall()
-
-        return [dict(row) for row in rows]
+    def get_sm_comparison_by_line(self,line,recovery=False):
+        return self._sm_comparison(line=line,recovery=recovery)
 
     def get_rlsolution_lines(self):
         query = """

@@ -14,6 +14,9 @@ export function initProdCardToggle() {
     isOpen = !isOpen;
 
     bodyEl.style.display = isOpen ? "" : "none";
+    btnEl.setAttribute("aria-expanded", String(isOpen));
+    btnEl.setAttribute("aria-label", isOpen ? "Collapse production" : "Expand production");
+    btnEl.title = isOpen ? "Collapse production" : "Expand production";
 
     // toggle icon
     iconEl.classList.toggle("fa-window-minimize", isOpen);

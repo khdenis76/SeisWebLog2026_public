@@ -1,0 +1,29 @@
+<template id="rov-dsr-summary-template">
+    <div class="rov-dsr-summary-label">Project totals</div>
+    {% if dsr_production_summary is not None %}
+    <div class="rov-dsr-summary-grid">
+        <div class="rov-dsr-metric rov-dsr-metric-blue" title="Receiver lines with at least one deployment timestamp; includes partially deployed lines">
+            <div class="rov-dsr-metric-label">Deployed lines</div>
+            <div class="rov-dsr-metric-number">{{ dsr_production_summary.deployed_lines }}</div>
+            <div class="rov-dsr-metric-detail">With deployment</div>
+        </div>
+        <div class="rov-dsr-metric rov-dsr-metric-green" title="DSR node records with a deployment timestamp, including co-deployed nodes">
+            <div class="rov-dsr-metric-label">Deployed nodes</div>
+            <div class="rov-dsr-metric-number">{{ dsr_production_summary.deployed_nodes }}</div>
+            <div class="rov-dsr-metric-detail">DSR records</div>
+        </div>
+        <div class="rov-dsr-metric rov-dsr-metric-info" title="DSR node records with a recovery timestamp; lines may be partially recovered">
+            <div class="rov-dsr-metric-label">Recovered nodes</div>
+            <div class="rov-dsr-metric-number">{{ dsr_production_summary.recovered_nodes }}</div>
+            <div class="rov-dsr-metric-detail">{{ dsr_production_summary.recovered_lines }} line{{ dsr_production_summary.recovered_lines|pluralize }} with recovery</div>
+        </div>
+        <div class="rov-dsr-metric {% if dsr_production_summary.awaiting_recovery %}rov-dsr-metric-amber{% else %}rov-dsr-metric-green{% endif %}" title="DSR records with a deployment timestamp but no recorded recovery timestamp; not a confirmation of current physical node location">
+            <div class="rov-dsr-metric-label">Deployed, not recovered</div>
+            <div class="rov-dsr-metric-number">{{ dsr_production_summary.awaiting_recovery }}</div>
+            <div class="rov-dsr-metric-detail">No recovery record</div>
+        </div>
+    </div>
+    {% else %}
+    <div class="rov-dsr-unavailable">DSR production totals unavailable.</div>
+    {% endif %}
+</template>

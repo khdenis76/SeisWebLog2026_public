@@ -70,8 +70,8 @@ def load_attitude_data(bbgr, *, file_name=None, file_id=None):
             columns.append(_sql_column("bb", bb, field, candidates))
         columns.append(_sql_column("cfg", cfg, f"Rov{i}Name", (f"rov{i}_name",)))
     columns.append(_sql_column("cfg", cfg, "VesselName", ("Vessel_name",)))
-    return bbgr.load_bbox_data(file_name=file_name or None,
-                              file_ids=[file_id] if not file_name and file_id else None,
+    return bbgr.load_bbox_data(file_name=file_name if not file_id else None,
+                              file_ids=[file_id] if file_id else None,
                               columns=columns, use_cache=False, force_reload=True)
 
 

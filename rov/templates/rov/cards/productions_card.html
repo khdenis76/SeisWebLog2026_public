@@ -1,10 +1,10 @@
-<div class="card shadow" id="production-card">
-    <div class="card-header bg-primary clearfix p-0">
-        <h6 class="float-start text-white ms-2 mt-1">
+<div class="card" id="production-card">
+    <div class="card-header rov-panel-heading">
+        <h6 class="mb-0">
             <i class="fas fa-person-digging me-2"></i>Production
         </h6>
         <button type="button"
-        class="btn btn-sm float-end"
+        class="btn btn-sm" title="Collapse production" aria-label="Collapse production"
         id="prod-card-toggle-btn"
         aria-controls="prod-card-body"
         aria-expanded="true">
@@ -12,48 +12,36 @@
 </button>
     </div><!--End of card-header -->
     <div class="card-body" id="prod-card-body">
-        <ul class="nav nav-pills mb-1 d-flex align-center" id="pills-tab" role="tablist">
+        <ul class="nav nav-pills" id="pills-tab" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active" id="pills-dsr-tab" data-bs-toggle="pill" data-bs-target="#pills-dsr" type="button" role="tab" aria-controls="pills-dsr" aria-selected="true">DSR</button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="pills-recdb-stat-tab" data-bs-toggle="pill"
-                        data-bs-target="#pills-recdb-stat" type="button" role="tab"
-                        aria-controls="pills-recdb-stat" aria-selected="false">
-                    <i class="fa-solid fa-database me-1"></i>REC_DB STATISTICS
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="pills-bbox-list-tab" data-bs-toggle="pill" data-bs-target="#pills-bbox-list" type="button" role="tab" aria-controls="pills-bbox-list" aria-selected="false">BLACK BOX</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link"
-                        id="daily-prod-tab" data-bs-toggle="pill"
-                        data-bs-target="#pills-daily-prod"
-                        type="button" role="tab" aria-controls="pills-daily-prod" aria-selected="false">
-                    <i class="fas fa-calendar"></i>
-                            DAILY PRODUCTION
-                       </button>
+                <button class="nav-link" id="pills-bbox-list-tab" data-bs-toggle="pill" data-bs-target="#pills-bbox-list" type="button" role="tab" aria-controls="pills-bbox-list" aria-selected="false">BBOX</button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link"
                         id="sm-tab" data-bs-toggle="pill"
                         data-bs-target="#pills-sm"
-                        type="button" role="tab" aria-controls="pills-sm" aria-selected="false">
-                    <i class="fas fa-calendar"></i>
-                            SM(Survey manager)
-                       </button>
+                        type="button" role="tab" aria-controls="pills-sm" aria-selected="false">SM</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link"
+                        id="daily-prod-tab" data-bs-toggle="pill"
+                        data-bs-target="#pills-daily-prod"
+                        type="button" role="tab" aria-controls="pills-daily-prod" aria-selected="false">Daily Production</button>
             </li>
         </ul>
         <div class="tab-content mt-0" id="pills-tabContent">
                <div class="tab-pane fade show active" id="pills-dsr" role="tabpanel" aria-labelledby="pills-dsr-tab" tabindex="0">
-                     <div class="clearfix mb-2 mt-2 bg-body">
+                     <div id="rov-dsr-summary" role="region" aria-label="DSR project production totals" aria-live="polite"></div>
+                     <div class="rov-actionbar my-2">
                           {% include "rov/partials/dsr_sort_button.html" %}
                      </div>
                      {% include "rov/partials/dsr_line_table.html" %}
-                      <div class="clearfix mt-2">
+                      <div class="rov-actionbar mt-2">
                        <button type="button"
-                                     class="btn btn-success float-start"
+                                     class="btn btn-outline-secondary"
                                      id="export-dsr2sps-btn"
                                      data-bs-toggle="modal"
                                      data-bs-target="#export-sps-modal"
@@ -64,7 +52,7 @@
                        <button
                            type="button"
                            id="btn-eol-report"
-                           class="btn btn-sm btn-danger shadow"
+                           class="btn btn-outline-secondary"
                            data-bs-toggle="modal"
                            data-bs-target="#eolReportModal"
                            data-generate-url="{% url 'eol_generate_reports' %}"
@@ -75,7 +63,7 @@
                        <div class="btn-group">
                            <button type="button"
                                    id="btn-export-node-position-reports"
-                                   class="btn btn-outline-danger dropdown-toggle"
+                                   class="btn btn-outline-secondary dropdown-toggle"
                                    data-bs-toggle="dropdown"
                                    data-pdf-url="{% url 'export_selected_node_position_comparison_pdfs' %}"
                                    data-html-url="{% url 'export_selected_node_position_comparison_html' %}"
@@ -88,10 +76,10 @@
                                <li><a class="dropdown-item position-report-option" data-format="html" href="#"><i class="fa-solid fa-code me-2 text-primary"></i>Interactive HTML</a></li>
                            </ul>
                        </div>
-                       <div class="btn-group float-end" role="group">
+                       <div class="btn-group ms-auto" role="group">
 
                              <button type="button"
-                                     class="btn btn-danger dropdown-toggle"
+                                     class="btn btn-outline-danger dropdown-toggle"
                                      data-bs-toggle="dropdown"
                                      id="dsr-delete-btn"
                                      aria-expanded="false"
@@ -107,21 +95,17 @@
                    </div>
 
                </div>
-               <div class="tab-pane fade" id="pills-recdb-stat" role="tabpanel"
-                    aria-labelledby="pills-recdb-stat-tab" tabindex="0">
-                   {% include "rov/partials/recdb_statistics_tab.html" with stats=recdb_statistics %}
-               </div>
                <div class="tab-pane fade" id="pills-bbox-list" role="tabpanel" aria-labelledby="pills-bbox-list-tab" tabindex="0">
-                   <div class="clearfix mb-2">
+                   <div class="rov-actionbar mb-2">
                         <!-- SWL_BBOX_QC_REPORT_V1 -->
-                        <button type="button" class="btn btn-primary float-start me-2"
+                        <button type="button" class="btn btn-primary"
                                 id="btn-bbox-qc-report"
                                 data-url="{% url 'bbox_qc_report' %}"
                                 data-project-id="{{ project.id }}" disabled>
                             <i class="fas fa-file-export me-2"></i>Black Box QC Report
                         </button>
                         <button type="button"
-                                class="btn btn-success float-end me-2"
+                                class="btn btn-outline-secondary"
                                 id="bbox-filter-button"
                                 data-url="{% url 'bbox_file_filter' %}">
                             <i class="fas fa-filter me-2"></i>Filter
@@ -129,7 +113,7 @@
                    </div>
                     <div class="table-responsive bbox-file-table-container">
                           <table class="table table-sm table-hover table-bordered align-middle text-nowrap" id="bbox-file-table">
-                                <thead class="table-dark">
+                                <thead class="rov-table-heading">
                                     <tr>
                                         <th class="sticky-check text-center align-middle">
                                             <div class="form-check d-flex justify-content-center mb-0">
@@ -137,7 +121,7 @@
                                                     class="form-check-input"
                                                     type="checkbox"
                                                     id="bbox-file-check-all"
-                                                    title="Select all visible rows"
+                                                    title="Select all visible rows" aria-label="Select all visible Black Box files"
                                                 >
                                             </div>
                                         </th>
@@ -168,10 +152,10 @@
                        </table>
                      </div>
 
-                    <div class="clearfix mt-2">
+                    <div class="rov-actionbar mt-2">
 
                            <button type="button"
-                                    class="btn btn-danger float-end me-2"
+                                    class="btn btn-outline-danger ms-auto"
                                     id="btn-delete-bbox-files"
                                     data-url="{% url 'delete_bbox_files' %}"
                                     disabled>
@@ -179,15 +163,16 @@
                             </button>
                             <button type = "button"
                                 id="btn-recalc-all-bbox-stats"
-                                class="btn btn btn-warning shadow float-end me-2"
+                                class="btn btn-outline-secondary"
                                 data-url="{% url 'recalc_all_bbox_file_stats' %}">
                                 <i class="fa fa-sync me-2"></i> Recalc All
                             </button>
                     </div>
                </div>
                <div class="tab-pane fade" id="pills-daily-prod" role="tabpanel" aria-labelledby="daily-prod-tab" tabindex="0">
-                     <div class="row">
-                            <input type="date" id="production-day-select" data-dayurl ="{% url 'select_prod_day' %}">
+                     <div class="rov-date-filter">
+                            <label for="production-day-select">Production date</label>
+                            <input type="date" class="form-control form-control-sm" id="production-day-select" data-dayurl ="{% url 'select_prod_day' %}">
                      </div>
                      <div class="w-100" id="daily-prod-container" style="height:45vh"></div>
                </div>
@@ -203,7 +188,7 @@
             <input
                 type="date"
                 class="form-control form-control-sm"
-                id="sm-day-select"
+                id="sm-day-select" aria-label="Survey Manager date"
                 data-dayurl="{% url 'select_sm_day' %}">
         </div>
         <div class="col-auto">
@@ -211,7 +196,7 @@
               <input
                   type="text"
                   class="form-control form-control-sm"
-                  id="sm-line-input"
+                  id="sm-line-input" aria-label="Survey Manager line"
                   list="sm-line-list"
                   placeholder="Select or enter line"
                   autocomplete="off"

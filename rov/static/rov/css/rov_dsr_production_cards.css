@@ -1,0 +1,69 @@
+/* Professional DSR statistics — match the REC_DB visual hierarchy,
+   but adapt to the actual width of the draggable production panel. */
+#rov-workspace #rov-dsr-summary {
+    container-type: inline-size;
+    min-width: 0;
+    margin: 4px 0 10px;
+}
+#rov-workspace .rov-dsr-summary-label {
+    color: var(--rw-muted, #5d6c7f);
+    font-size: 11px;
+    font-weight: 600;
+    margin: 0 0 6px;
+}
+#rov-workspace .rov-dsr-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+@container (min-width: 500px) {
+    #rov-workspace .rov-dsr-summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (max-width: 245px) {
+    #rov-workspace .rov-dsr-summary-grid { grid-template-columns: minmax(0, 1fr); }
+}
+#rov-workspace .rov-dsr-metric {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 9px 10px 8px;
+    border: 1px solid var(--metric-color);
+    border-radius: 5px;
+    background: var(--rw-panel, #fff);
+}
+#rov-workspace .rov-dsr-metric-blue { --metric-color: #386bb2; }
+#rov-workspace .rov-dsr-metric-green { --metric-color: var(--rw-success, #21643c); }
+#rov-workspace .rov-dsr-metric-info { --metric-color: var(--rw-info, #235e85); }
+#rov-workspace .rov-dsr-metric-amber { --metric-color: var(--rw-warning, #805000); }
+[data-bs-theme="dark"] #rov-workspace .rov-dsr-metric-blue,
+#rov-workspace[data-bs-theme="dark"] .rov-dsr-metric-blue { --metric-color: #92b8ee; }
+#rov-workspace .rov-dsr-metric-label {
+    font-size: 11px;
+    line-height: 1.35;
+    font-weight: 550;
+    color: var(--rw-muted, #5d6c7f);
+    overflow-wrap: anywhere;
+}
+#rov-workspace .rov-dsr-metric-number {
+    margin: 3px 0 1px;
+    font-size: clamp(20px, 6cqi, 29px);
+    line-height: 1.15;
+    font-weight: 700;
+    color: var(--metric-color);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+#rov-workspace .rov-dsr-metric-detail {
+    color: var(--rw-muted, #5d6c7f);
+    font-size: 10px;
+    line-height: 1.25;
+    margin-top: auto;
+    padding-top: 2px;
+    overflow-wrap: anywhere;
+}
+#rov-workspace .rov-dsr-unavailable {
+    padding: 8px;
+    border: 1px solid var(--rw-line);
+    border-radius: 4px;
+    color: var(--rw-muted);
+}

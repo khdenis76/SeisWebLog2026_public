@@ -1,0 +1,37 @@
+{
+  "root": "D:\\SeisWebLog2026_develop",
+  "files": {
+    "rov/bbox_attitude_qc.py": {
+      "original": "297c791de69f2da12e68fc15de96e7170a5b5b4a2bee25de2d00dd2be514a277",
+      "installed": "7992cb15b7ba4f6089b9b10caf354803398b6aca3c5c3f7cd7b04776408bb568"
+    },
+    "rov/bbox_graphics.py": {
+      "original": "174afc313a2fb512c1417e90428215c662422e048718b0ccd340998b5392754c",
+      "installed": "70167aed274fb86785d331dcb455cd5dbb347092d64de676aafc427fc42a8d95"
+    },
+    "rov/dsrclass.py": {
+      "original": "9316404130e5996e60ac5b3b78222632f43af75ab24bcb406c7e13dac5ac72a9",
+      "installed": "b9abe8255eef0a42868bf8dbc03059afc6d8390df985001cf659ab76a41379aa"
+    },
+    "rov/rov_optimization.py": {
+      "original": null,
+      "installed": "c8c6aea4456637d42e0018804303008acd23ad44565ff7d4f2a3c61c5cd18eea"
+    },
+    "rov/static/rov/js/rovUpload.js": {
+      "original": "cdbbf008435e2d31423baac3b562c207a510c2d30601de1e27e71d6bf097f885",
+      "installed": "137bb69f23159d8e9cccc81ec96f547e25b205147a69633e679b10d2e4279394"
+    },
+    "rov/templates/rov/modals/rov_upload_modal.html": {
+      "original": "9f1eb0767bbf7dcb0eefc53b496cb3a3530a2b38142d1c53260c3267feb98b14",
+      "installed": "00747af679ca51093360748f1ef0fcd4a2377b47ed9671dfe1df4bac2a5636c3"
+    },
+    "rov/templates/rov/partials/sm_daily_table.html": {
+      "original": "febd9fe0228a038de7ca70a1cacfab06f1302bae5144c8aa3e555d63f94f644b",
+      "installed": "7e3cfdaf961c651fcd5081bb2acf4c4bf778ec36a6fe211657e8686352d824d3"
+    },
+    "rov/views.py": {
+      "original": "1426bf95156d33dea1b9e0d20ba07142636770d8e3be49bf482254a9738642bd",
+      "installed": "12cc57bd4221ea53950bc99fabe43e83e6a370ad68fb6d0d5e3b70fd4a09a862"
+    }
+  }
+}

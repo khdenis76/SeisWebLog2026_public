@@ -458,3 +458,72 @@
   background: #e0f2fe !important;
   color: #0f172a !important;
 }
+
+/* SWL RECEIVER DEPLOYMENT STATUS V1
+   Distinct receiver-line states; source matrix and vessel cells unchanged. */
+.visual-offset-table .vo-rline-preplot {
+  background-color: #ffffff !important;
+  color: #475569 !important;
+}
+.visual-offset-table .vo-rline-partial-deployed {
+  background-color: #fff2b3 !important;
+  color: #674100 !important;
+}
+.visual-offset-table .vo-rline .vo-rline-counts {
+  color: inherit !important;
+  font-variant-numeric: tabular-nums;
+}
+.visual-offset-table .vo-rline-preplot .vo-rline-counts {
+  color: #475569 !important;
+}
+.visual-offset-table .vo-rline-partial-deployed .vo-rline-counts {
+  color: #674100 !important;
+}
+/* Preserve status distinction while highlighting a hovered receiver row. */
+.visual-offset-table .vo-rline-preplot.vo-hover-col,
+.visual-offset-table tr.vo-hover-row .vo-rline-preplot {
+  background-color: #e9eef5 !important;
+}
+.visual-offset-table .vo-rline-partial-deployed.vo-hover-col,
+.visual-offset-table tr.vo-hover-row .vo-rline-partial-deployed {
+  background-color: #ffe28a !important;
+}
+.vo-dot-partial-deployed {
+  background-color: #fff2b3;
+  border-color: #b98b23;
+}
+
+/* Respect the project's existing Bootstrap dark/light selection. */
+[data-bs-theme="dark"] .visual-offset-table .vo-rline-preplot {
+  background-color: #263342 !important;
+  color: #d5dee9 !important;
+}
+[data-bs-theme="dark"] .visual-offset-table .vo-rline-preplot .vo-rline-counts {
+  color: #c5d1df !important;
+}
+[data-bs-theme="dark"] .visual-offset-table .vo-rline-partial-deployed {
+  background-color: #78520d !important;
+  color: #fff5cf !important;
+}
+[data-bs-theme="dark"] .visual-offset-table .vo-rline-partial-deployed .vo-rline-counts {
+  color: #fff5cf !important;
+}
+[data-bs-theme="dark"] .visual-offset-table .vo-rline-preplot.vo-hover-col,
+[data-bs-theme="dark"] .visual-offset-table tr.vo-hover-row .vo-rline-preplot {
+  background-color: #37485d !important;
+}
+[data-bs-theme="dark"] .visual-offset-table .vo-rline-partial-deployed.vo-hover-col,
+[data-bs-theme="dark"] .visual-offset-table tr.vo-hover-row .vo-rline-partial-deployed {
+  background-color: #876018 !important;
+}
+[data-bs-theme="dark"] .vo-dot-preplot {
+  background-color: #263342;
+  border-color: #708197;
+}
+[data-bs-theme="dark"] .vo-dot-partial-deployed {
+  background-color: #78520d;
+  border-color: #eab54a;
+}
+[data-bs-theme="dark"] .vo-matrix-shell .vo-legend {
+  color: #d5dee9;
+}

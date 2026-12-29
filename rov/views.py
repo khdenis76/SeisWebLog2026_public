@@ -10,6 +10,7 @@ import pickle
 
 import numpy as np
 from bokeh.embed import json_item, components
+from .overview_theme import prepare_overview_bokeh
 from bokeh.layouts import column, gridplot
 from bokeh.palettes import Category20, Turbo256
 from bokeh.models import (
@@ -441,13 +442,13 @@ def rov_main_view(request):
             alpha=0.9,
             color='blue',
             # color_col="ROV",                       # categorical color mapping
-            where="ROV.notna() and ROV1 != ''",  # filter: ROV not empty
+            where="ROV.notna() and ROV != '' and TimeStamp.notna()",  # filter: ROV not empty
         ),
         dict(
             name="SM (Deployment)",
             df='dsr',
-            x_col="PrimaryEasting",
-            y_col="PrimaryNorthing",
+            x_col="ActualX",
+            y_col="ActualY",
             marker="circle",
             size=6,
             alpha=0.9,
@@ -457,8 +458,8 @@ def rov_main_view(request):
         dict(
             name="SM (Collected)",
             df='dsr',
-            x_col="PrimaryEasting",
-            y_col="PrimaryNorthing",
+            x_col="ActualX",
+            y_col="ActualY",
             marker="circle",
             size=6,
             alpha=0.9,
@@ -508,26 +509,35 @@ def rov_main_view(request):
     )
     d_dep = dsr_map_plot.day_by_day_deployment(json_return=False)
     d_rec = dsr_map_plot.day_by_day_recovery(json_return=False)
+    prepare_overview_bokeh(d_dep, "deployment")
     d_dep_script, d_dep_div= components(d_dep)
+    prepare_overview_bokeh(d_rec, "recovery")
     d_rec_script, d_rec_div= components(d_rec)
+    prepare_overview_bokeh(progress_map, "progress")
     pp_map_script, pp_map_div = components(progress_map)
     deployment_pie = dsr_map_plot.sunburst_prod_3layers_plotly(metric="Stations",
                                                                title="Node Deployment",
                                                                labels={"total": "Deployment"},
-                                                               json_return=False,
+                                                               json_return=True,
                                                                template=plotly_template)
     recovery_pie = dsr_map_plot.sunburst_prod_3layers_plotly(metric="RECStations",
                                                              title="Node Recovery",
                                                              labels={"total": "Recovery"},
-                                                             json_return=False,
+                                                             json_return=True,
                                                              template=plotly_template)
     dsr_lines_body = dsrdb.render_dsr_line_summary_body()
     bbox_fields_selectors = dsrdb.get_config_selector_table()
     bbox_config_list = dsrdb.get_bbox_configs_list()
     dsrdb.ensure_blackbox_file_stats_schema()
-    rows = dsrdb.get_bbox_configs_list()  # you already have this
+    rows = bbox_config_list
     sm_file_name = Path(project.export_csv / "sm.csv")
-    dsrdb.export_dsr_to_csv(file_name=sm_file_name, sql=dsrdb.build_dsr_export_sql())
+    # Preserve the historical export contract without regenerating unchanged CSVs.
+    db_file = Path(project.db_path)
+    wal_file = Path(str(db_file) + "-wal")
+    db_mtime = max(db_file.stat().st_mtime_ns,
+                   wal_file.stat().st_mtime_ns if wal_file.exists() else 0)
+    if not sm_file_name.exists() or sm_file_name.stat().st_mtime_ns < db_mtime:
+        dsrdb.export_dsr_to_csv(file_name=sm_file_name, sql=dsrdb.build_dsr_export_sql())
     dsr_statistics_table =dsrdb.get_dsr_html_stat()
     recdb_statistics = dsrdb.get_recdb_statistics()
     recdb_offsets_script = ""
@@ -598,18 +608,21 @@ def rov_progress_map_item(request):
                 size=6,
                 alpha=0.9,
                 color="blue",
-                where="ROV.notna() and ROV1 != ''",
+                where="ROV.notna() and ROV != '' and TimeStamp.notna()",
             ),
             dict(
                 name="SM (Deployment)",
-                df="sm",
-                x_col="PrimaryEasting1",
-                y_col="PrimaryNorthing1",
+                df="dsr",
+                x_col="ActualX",
+                y_col="ActualY",
                 marker="circle",
                 size=6,
                 alpha=0.9,
                 color="lightblue",
+                where="Deployed == 'Yes'",
             ),
+            dict(name="SM (Collected)",df="dsr",x_col="ActualX",y_col="ActualY",
+                 marker="circle",size=6,alpha=0.9,color="magenta",where="PickedUp == 'Yes'"),
             dict(
                 name="Recovered Nodes",
                 df="dsr",
@@ -646,6 +659,7 @@ def rov_progress_map_item(request):
             show_tiles=True,
         )
 
+        prepare_overview_bokeh(progress_map, "progress")
         return JsonResponse({
             "ok": True,
             "item": json_item(progress_map, target="rov-progress-map-target"),
@@ -701,6 +715,7 @@ def rov_upload_dsr(request):
                 file_obj=f.file,
                 rec_idx=rec_idx,
                 tier=tier,
+                solution_fk=dsrdb.get_or_create_solution(solution_name),
             )
 
             total_processed += processed
@@ -762,6 +777,8 @@ def rov_upload_dsr(request):
     try:
         file_name = Path(project.export_csv) / "dsr.csv"
         dsrdb.export_dsr_to_csv(file_name=file_name)
+        if all_changed_lines:
+            dsrdb.export_dsr_to_csv(file_name=Path(project.export_csv) / "sm.csv", sql=dsrdb.build_dsr_export_sql())
     except Exception:
         # CSV export should not break successful upload
         file_name = None
@@ -816,6 +833,8 @@ def rov_upload_survey_manager(request):
     input_total = 0
     unmatched_total = 0
     imported_files = 0
+    changed_lines = set()
+    matched_total = 0
     warnings = []
     for f in files:
         try:
@@ -830,6 +849,8 @@ def rov_upload_survey_manager(request):
                 input_total += int(res.get("rows_in_file_raw", res.get("unique_sm_rows", 0)) or 0)
                 unmatched_total += max(0, int(res.get("skipped_missing", 0) or 0))
                 updated_total += count
+                matched_total += int(res.get("matched_rows", count))
+                changed_lines.update(res.get("changed_lines", []))
                 imported_files += 1
             results.append(res)
         except Exception as exc:
@@ -854,7 +875,11 @@ def rov_upload_survey_manager(request):
     # table, not a live view. Rebuild all lines once per successful batch:
     # this also repairs stale summaries left behind by earlier SM uploads.
     try:
-        refreshed_count = dsrdb.refresh_dsr_line_summary_table()
+        if changed_lines:
+            refreshed_count = dsrdb.refresh_dsr_line_summary_lines(sorted(changed_lines))
+        else:
+            readiness = dsrdb.ensure_dsr_line_summary_ready()
+            refreshed_count = readiness["rowcount"] if readiness["refreshed"] else 0
     except Exception as exc:
         logger.exception("SM rows committed but line summary refresh failed")
         return JsonResponse({
@@ -876,18 +901,19 @@ def rov_upload_survey_manager(request):
         warnings.append(f"Summary HTML refresh failed: {exc}")
     try:
         sm_file_name = Path(project.export_csv) / "sm.csv"
-        dsrdb.export_dsr_to_csv(file_name=sm_file_name, sql=dsrdb.build_dsr_export_sql())
+        if updated_total or not sm_file_name.exists():
+            dsrdb.export_dsr_to_csv(file_name=sm_file_name, sql=dsrdb.build_dsr_export_sql())
     except Exception as exc:
         logger.exception("SM import succeeded but CSV export failed")
         warnings.append(f"SM CSV export failed: {exc}")
 
     message = (
         f"Imported {imported_files}/{len(files)} file(s). CSV rows: {input_total}; "
-        f"DSR rows matched/updated: {updated_total}; "
+        f"DSR matched: {matched_total}; changed: {updated_total}; "
         f"unmatched SM rows: {unmatched_total}. "
         f"Refreshed {refreshed_count} line summaries."
     )
-    if updated_total == 0:
+    if matched_total == 0:
         warnings.append("No DSR rows matched. Load the corresponding DSR first and check Line, Station and Node ID.")
     elif unmatched_total:
         warnings.append("Some SM records did not match DSR Line, Station and Node ID; they were not attached to a different node.")
@@ -948,37 +974,32 @@ def rov_upload_black_box(request):
                 status=400
             )
 
-        # --- import files ---
+        # Each file commits independently; report partial success accurately.
         inserted_total = 0
         processed = []
-
+        errors = []
+        warnings = []
+        replace_existing = request.POST.get("replace_existing") == "1"
         for f in files:
-            # 1) create/get file FK
-            file_fk = dsr.upsert_blackbox_file(f.name, config_id)
-
-            # 2) load CSV into BlackBox
-            n = dsr.load_blackbox_csv(
-                uploaded_file=f,
-                mapping=mapping,
-                file_fk=file_fk,
-                chunk_rows=5000,
-            )
-            dsr.refresh_blackbox_file_stats(file_fk)
-
-            inserted_total += n
-            processed.append({"file": f.name, "rows": n, "file_fk": file_fk})
-        bbox_file_tbody = dsr.get_bbox_file_table()
-
+            try:
+                result = dsr.import_blackbox_file(uploaded_file=f,mapping=mapping,
+                    file_name=f.name,config_id=config_id,replace_existing=replace_existing)
+                result["file"] = f.name
+                inserted_total += result["rows"]
+                warnings.extend(result["warnings"])
+                processed.append(result)
+            except Exception as exc:
+                errors.append(f"{f.name}: {exc}")
+        if not processed:
+            return JsonResponse({"ok":False,"error":"; ".join(errors)},status=400)
+        unchanged = sum(r["status"]=="unchanged" for r in processed)
+        message = (f"Saved {inserted_total} rows; {unchanged} unchanged file(s) skipped. "
+                   + " ".join(warnings + errors))
         return JsonResponse({
-            "ok": True,
-            "toast": {
-                "title": "Black Box upload",
-                "message": f"Imported {inserted_total} rows from {len(processed)} file(s).",
-                "type": "success",
-            },
-            "rows": inserted_total,
-            "files": processed,
-            "bbox_file_tbody": bbox_file_tbody,
+            "ok":True,"rows":inserted_total,"files":processed,"warnings":warnings,
+            "errors":errors,"bbox_file_tbody":dsr.get_bbox_file_table(),
+            "toast":{"title":"Black Box upload","message":message,
+                     "type":"warning" if warnings or errors else "success"}
         })
 
     except Exception as e:
@@ -1097,8 +1118,10 @@ def rov_dsr_line_click(request):
 
     project = user_settings.active_project
     pdsr=DSRDB(project.db_path)
-    # Optional: mark line as clicked
-    pdsr.set_dsr_line_clicked(line)
+    if not project.can_view(request.user):
+        raise PermissionDenied("You are not a member of this project.")
+    if project.can_edit(request.user):
+        pdsr.set_dsr_line_clicked(line)
     
 
     return JsonResponse({
@@ -1308,15 +1331,13 @@ def delete_bbox_files(request):
         dsrdb=DSRDB(project.db_path)
         with dsrdb._connect() as conn:
             cursor=conn.cursor()
-            cursor.execute("BEGIN IMMEDIATE")
-            # (optional but recommended for sqlite FK cascade)
             cursor.execute("PRAGMA foreign_keys = ON;")
-            # delete files
-            cursor.execute(
-                f"DELETE FROM main.BlackBox_Files WHERE ID IN ({placeholders})",
-                ids,
-            )
-            dsrdb._connect().commit()
+            cursor.execute("BEGIN IMMEDIATE")
+            for table in ("BlackBox_FileStats","BlackBox","SWL_ROV_BBoxImports"):
+                if cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                    cursor.execute(f"DELETE FROM {table} WHERE File_FK IN ({placeholders})", ids)
+            cursor.execute(f"DELETE FROM main.BlackBox_Files WHERE ID IN ({placeholders})", ids)
+            conn.commit()
         bbox_file_tbody = dsrdb.get_bbox_file_table()
         return JsonResponse({"ok": True,
                              "deleted": len(ids),
@@ -1335,6 +1356,9 @@ def bbox_file_selected(request):
     if not project:
         return JsonResponse({"ok": False, "error": "No active project"}, status=400)
 
+    if not project.can_view(request.user):
+        raise PermissionDenied("You are not a member of this project.")
+
     try:
         payload = json.loads(request.body or "{}")
 
@@ -1350,19 +1374,17 @@ def bbox_file_selected(request):
 
         bbgr = BlackBoxGraphics(project.db_path)
 
-        file_details = (
-            bbgr.get_bbox_config_names_by_filename(file_name)
-            if file_name
-            else {}
-        )
+        from rov.rov_optimization import file_identity
+        with bbgr._connect() as conn:
+            file_details = file_identity(conn,file_id,file_name)
+        file_id, file_name = file_details["FileID"], file_details["FileName"]
 
         if plot_key == "pitch_roll":
             from rov.bbox_attitude_qc import load_attitude_data
             data = load_attitude_data(bbgr, file_name=file_name, file_id=file_id)
         else:
             data = bbgr.load_bbox_data(
-                file_name=file_name if file_name else None,
-                file_ids=[file_id] if (not file_name and file_id) else None,
+                file_ids=[file_id],
             )
 
         if data is None or data.empty:
@@ -1784,6 +1806,9 @@ def select_sm_day(request):
             status=400,
         )
 
+    if not project.can_view(request.user):
+        raise PermissionDenied("You are not a member of this project.")
+
     try:
         payload = json.loads(request.body.decode("utf-8"))
         day = str(payload.get("day") or "").strip()
@@ -1874,6 +1899,9 @@ def select_sm_line(request):
             status=400,
         )
 
+    if not project.can_view(request.user):
+        raise PermissionDenied("You are not a member of this project.")
+
     try:
         payload = json.loads(request.body.decode("utf-8"))
         line = str(payload.get("line") or "").strip()
@@ -1892,9 +1920,8 @@ def select_sm_line(request):
     try:
         dsrdb = DSRDB(project.db_path)
 
-        # The same line query is used for both tabs.
-        # No Day or Day1 filter is applied.
         rows = dsrdb.get_sm_comparison_by_line(line=line)
+        recovery_rows = dsrdb.get_sm_comparison_by_line(line=line,recovery=True)
 
         deployment_html = render_to_string(
             "rov/partials/sm_daily_table.html",
@@ -1909,7 +1936,7 @@ def select_sm_line(request):
         recovery_html = render_to_string(
             "rov/partials/sm_daily_table.html",
             {
-                "sm_rows": rows,
+                "sm_rows": recovery_rows,
                 "mode": "Recovery",
                 "selected_line": line,
             },
@@ -1921,7 +1948,7 @@ def select_sm_line(request):
             "deployment_html": deployment_html,
             "recovery_html": recovery_html,
             "deployment_count": len(rows),
-            "recovery_count": len(rows),
+            "recovery_count": len(recovery_rows),
             "selected_line": line,
         })
 
@@ -2203,6 +2230,9 @@ def bbox_plot_item(request):
     if not project:
         return JsonResponse({"ok": False, "error": "No active project"}, status=400)
 
+    if not project.can_view(request.user):
+        raise PermissionDenied("You are not a member of this project.")
+
     try:
         payload = json.loads(request.body or "{}")
 
@@ -2228,25 +2258,37 @@ def bbox_plot_item(request):
 
         bbgr = BlackBoxGraphics(project.db_path)
 
-        file_details = (
-            bbgr.get_bbox_config_names_by_filename(file_name)
-            if file_name
-            else {}
-        )
+        from rov.rov_optimization import file_identity
+        with bbgr._connect() as conn:
+            file_details = file_identity(conn,file_id,file_name)
+        file_id, file_name = file_details["FileID"], file_details["FileName"]
 
-        cache_key = f"bbox_df:{project.id}:{file_name or file_id}"
-        # SWL_BBOX_DOP_QC_v1 — avoid stale DOP data after re-import.
-        cached_data = None if plot_key in ("hdop", "vessel_sog", "vessel_cog", "vessel_hdg") else cache.get(cache_key)
-
+        import hashlib
+        with bbgr._connect() as conn:
+            rev = None
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='SWL_ROV_BBoxImports'").fetchone():
+                r = conn.execute("SELECT Sha256,MappingHash,Revision FROM SWL_ROV_BBoxImports WHERE File_FK=?",(file_id,)).fetchone()
+                rev = tuple(r) if r else None
+        cache_key = "bbox_v1:" + hashlib.sha256(repr((str(project.db_path),file_id,rev,file_details)).encode()).hexdigest()
+        cached_data = None
+        if rev is not None and plot_key != "pitch_roll":
+            try:
+                cached_data = cache.get(cache_key)
+            except Exception:
+                pass
         if plot_key == "pitch_roll":
             from rov.bbox_attitude_qc import load_attitude_data
-            data = load_attitude_data(bbgr, file_name=file_name, file_id=file_id)
+            data = load_attitude_data(bbgr,file_id=file_id)
         elif cached_data is None:
-            data = bbgr.load_bbox_data(
-                file_name=file_name if file_name else None,
-                file_ids=[file_id] if (not file_name and file_id) else None,
-            )
-            cache.set(cache_key, pickle.dumps(data), timeout=15 * 60)
+            data = bbgr.load_bbox_data(file_ids=[file_id])
+            if rev is not None:
+                # Avoid over-large shared cache entries and repeated pickling.
+                try:
+                    payload_bytes = pickle.dumps(data,protocol=pickle.HIGHEST_PROTOCOL)
+                    if len(payload_bytes) <= 16*1024*1024:
+                        cache.set(cache_key,payload_bytes,timeout=300)
+                except Exception:
+                    pass
         else:
             data = pickle.loads(cached_data)
 
@@ -2364,6 +2406,9 @@ def dsr_line_qc_plot_item(request):
     if not project:
         return JsonResponse({"ok": False, "error": "No active project"}, status=400)
 
+    if not project.can_view(request.user):
+        raise PermissionDenied("You are not a member of this project.")
+
     try:
         payload = json.loads(request.body or "{}")
         line = (payload.get("line") or "").strip()
@@ -2375,16 +2420,49 @@ def dsr_line_qc_plot_item(request):
         # You already have DSRLineGraphics class:
         g = DSRLineGraphics(project.db_path)
         pdb=ProjectDB(project.db_path)
-        pdb.set_line_clicked (line)
+        if project.can_edit(request.user):
+            ldb_click = DSRDB(project.db_path)
+            ldb_click.set_dsr_line_clicked(int(line))
         ldb=DSRDB(project.db_path)
         # Load df for this line (use your existing DB method)
         # Example: df = g.read_dsr_for_line(line)  (use your real function)
         df = g.line_df = g.read_dsr_for_line(line)
+        # SWL GROUPED LINE QC V1
+        from .line_qc_grouped import PLOT_KEYS, COMPARISONS, build_grouped_plot
+        if plot_key in PLOT_KEYS:
+            color_scheme = payload.get("color_scheme")
+            if color_scheme not in ("light", "dark"):
+                color_scheme = getattr(pdb.get_main(), "color_scheme", "light")
+            # SWL FB RESPONSIVE V2
+            if plot_key == "fbbullseye" and payload.get("fb_layout") == "responsive":
+                from .line_qc_fb_bullseye import build_fb_bullseye_payload
+                parts = build_fb_bullseye_payload(df,line,project.db_path,color_scheme)
+                return JsonResponse({"ok": True, "plot_key": plot_key, **parts})
+            heading = getattr(pdb.get_geometry(), "rl_heading", None) if plot_key in COMPARISONS else None
+            layout = build_grouped_plot(
+                g, ldb, df, line, plot_key, project.db_path, heading, color_scheme
+            )
+            return JsonResponse({"ok": True, "plot_key": plot_key, "item": json_item(layout)})
+        # END SWL GROUPED LINE QC V1
+        # SWL LINE QC DEPLOYMENT V1
+        if plot_key in {"deplxyz", "deplpre"}:
+            from .line_qc_offsets import build_deployment_qc_layout
+            color_scheme = payload.get("color_scheme")
+            if color_scheme not in ("light", "dark"):
+                color_scheme = getattr(pdb.get_main(), "color_scheme", "light")
+            geometry = pdb.get_geometry()
+            layout = build_deployment_qc_layout(
+                df=df, line=line, db_path=project.db_path,
+                mode="xyz" if plot_key == "deplxyz" else "offsets",
+                line_bearing=getattr(geometry, "rl_heading", None),
+                color_scheme=color_scheme,
+            )
+            return JsonResponse({"ok": True, "plot_key": plot_key, "item": json_item(layout)})
         df['Primary_e95']= df['Sigma']*math.sqrt(5.991)
         df['Primary_n95']= df['Sigma1']*math.sqrt(5.991)
         df['Primary_z95']= df['Sigma4']*math.sqrt(5.991)  # <-- replace with YOUR method
-        df['Secondary_e95'] = df['Sigma3'] * math.sqrt(5.991)
-        df['Secondary_n95'] = df['Sigma4'] * math.sqrt(5.991)
+        df['Secondary_e95'] = df['Sigma2'] * math.sqrt(5.991)
+        df['Secondary_n95'] = df['Sigma3'] * math.sqrt(5.991)
 
         df['dX_primary'] = df['PreplotEasting'] - df['PrimaryEasting']
         df['dX_secondary'] = df['PreplotEasting'] - df['SecondaryEasting']
@@ -2494,7 +2572,7 @@ def dsr_line_qc_plot_item(request):
                 p_sma_n95_col="Primary_n95",
                 s_sma_e95_col="Secondary_e95",
                 s_sma_n95_col="Secondary_n95",
-                title="Line 13210 - dX/dY Primary & Secondary",
+                title=f"Line {line} - dX/dY Primary & Secondary",
                 p_name="Primary",
                 s_name="Secondary",
                 red_radius_mode="max",

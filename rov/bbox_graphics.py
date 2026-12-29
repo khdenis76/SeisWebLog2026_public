@@ -140,15 +140,33 @@ class BlackBoxGraphics(object):
             with self._connect() as conn:
                 rows = conn.execute(q, tuple(file_names)).fetchall()
 
-            found = {r["FileName"]: int(r["ID"]) for r in rows} if rows else {}
+            found = {}
+            for r in rows:
+                if config_fk is not None and r["Config_FK"] != config_fk:
+                    continue
+                if r["FileName"] in found:
+                    raise ValueError("Ambiguous Black Box filename; select by file ID.")
+                found[r["FileName"]] = int(r["ID"])
             missing = [fn for fn in file_names if fn not in found]
             if missing:
                 raise ValueError(f"BlackBox_Files: FileName not found: {missing}")
 
             file_ids = list(set(list(file_ids) + list(found.values())))
 
+        # Use indexed shadow timestamps for completely normalized selections.
+        # Legacy/malformed rows remain accessible through the old parser.
+        time_expr = "swl_iso_time(bb.TimeStamp)"
+        with self._connect() as conn:
+            if "TimeStampUTC" in {r[1] for r in conn.execute("PRAGMA table_info(BlackBox)")}:
+                check = "SELECT 1 FROM BlackBox WHERE TimeStampUTC IS NULL"
+                args = []
+                if file_ids:
+                    check += " AND File_FK IN (" + ",".join("?" for _ in file_ids) + ")"
+                    args = file_ids
+                if not conn.execute(check+" LIMIT 1",args).fetchone():
+                    time_expr = "bb.TimeStampUTC"
         # WHERE
-        where = ["swl_iso_time(bb.TimeStamp) IS NOT NULL"]
+        where = [f"{time_expr} IS NOT NULL"]
         params: list = []
 
         if file_ids:
@@ -166,14 +184,14 @@ class BlackBoxGraphics(object):
             selected_day = parse_survey_timestamp(f"{day} 00:00:00")
             if selected_day is None:
                 raise ValueError(f"Invalid BlackBox day: {day}")
-            where.append("swl_iso_time(bb.TimeStamp) >= swl_iso_time(?) AND swl_iso_time(bb.TimeStamp) < swl_iso_time(?)")
+            where.append(f"{time_expr} >= swl_iso_time(?) AND {time_expr} < swl_iso_time(?)")
             params.extend([selected_day.isoformat(sep=" "), (selected_day + timedelta(days=1)).isoformat(sep=" ")])
 
         if start_ts:
-            where.append("swl_iso_time(bb.TimeStamp) >= swl_iso_time(?)")
+            where.append(f"{time_expr} >= swl_iso_time(?)")
             params.append(start_ts)
         if end_ts:
-            where.append("swl_iso_time(bb.TimeStamp) <= swl_iso_time(?)")
+            where.append(f"{time_expr} <= swl_iso_time(?)")
             params.append(end_ts)
 
         sql = f"""
@@ -183,7 +201,7 @@ class BlackBoxGraphics(object):
             JOIN BlackBox_Files bf ON bf.ID = bb.File_FK
             LEFT JOIN BBox_Configs_List cfg ON cfg.ID = bf.Config_FK
             WHERE {" AND ".join(where)}
-            ORDER BY swl_iso_time(bb.TimeStamp), bb.ID
+            ORDER BY {time_expr}, bb.ID
         """
 
         with self._connect() as conn:

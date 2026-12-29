@@ -1,0 +1,42 @@
+/* ROV plot theme only — follows existing Bootstrap day/night theme. */
+#rov-workspace[data-swl-plot-theme="light"], #rov-tides-modal[data-swl-plot-theme="light"] {
+  --swl-qc-plot-bg:#ffffff; --swl-qc-plot-fg:#25354b; color-scheme:light;
+}
+#rov-workspace[data-swl-plot-theme="dark"], #rov-tides-modal[data-swl-plot-theme="dark"] {
+  --swl-qc-plot-bg:#19232f; --swl-qc-plot-fg:#e3eaf3; color-scheme:dark;
+}
+#rov-workspace .qc-plot-slot, #rov-workspace .js-plotly-plot,
+#rov-workspace [data-root-id], #rov-tides-modal .js-plotly-plot {
+  color:var(--swl-qc-plot-fg,inherit);
+  color-scheme:inherit;
+}
+#rov-workspace .qc-plot-slot {background:var(--swl-qc-plot-bg,transparent);}
+
+/* SWL BBOX WIDGET THEMES V1 — Black Box QC only. */
+#rov-workspace[data-swl-plot-theme="dark"] #pills-bbox {
+  --bs-body-color:#e3eaf3;
+  --bs-secondary-color:#b7c6d6;
+  --bs-border-color:#586a7e;
+  color:#e3eaf3;
+  color-scheme:dark;
+}
+#rov-workspace[data-swl-plot-theme="dark"] #pills-bbox :is(.bbox-plot-slot,.text-muted) {
+  color:#b7c6d6 !important;
+}
+#rov-workspace[data-swl-plot-theme="dark"] #pills-bbox #bboxPlotsTabs .qc-tab-btn:not(.active) {
+  background:#243344 !important;
+  color:#e3eaf3 !important;
+  border-color:#586a7e !important;
+}
+#rov-workspace[data-swl-plot-theme="dark"] #pills-bbox #bboxPlotsTabs .qc-tab-btn.active {
+  background:#375b83 !important;
+  color:#fff !important;
+}
+#rov-workspace[data-swl-plot-theme="dark"] #pills-bbox :is(.form-control,.form-select) {
+  background-color:#243344;
+  color:#e3eaf3;
+  border-color:#586a7e;
+}
+#rov-workspace[data-swl-plot-theme="dark"] #pills-bbox :is(.form-check-label,.small) {
+  color:#e3eaf3;
+}

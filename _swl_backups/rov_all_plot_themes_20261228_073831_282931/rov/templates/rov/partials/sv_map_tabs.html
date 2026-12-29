@@ -1,0 +1,337 @@
+<ul class="nav mixed-pills" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link pill-map active"
+                data-bs-toggle="pill"
+                data-bs-target="#batterylife-map-tab"
+                type="button"
+                role="tab"
+                aria-selected="true" aria-controls="batterylife-map-tab">
+          <i class="fa-solid fa-battery-car me-1"></i> Battery Life
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link pill-map"
+                data-bs-toggle="pill"
+                data-bs-target="#batteryliferest-map-tab"
+                type="button"
+                role="tab"
+                aria-selected="false" aria-controls="batteryliferest-map-tab">
+          <i class="fa-solid fa-skull-car me-1"></i> Battery Life (Days Left)
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+          <button class="nav-link lazy-bokeh-map-tab"
+                  id="dsr-deployment-rov-tab"
+                  data-bs-toggle="tab"
+                  data-bs-target="#dsr-deployment-rov-pane"
+                  data-map-url="{% url 'rov_dsr_rov_map_json' 'deployment' %}"
+                  data-map-target="dsr-deployment-rov-map"
+                  type="button"
+                  role="tab" aria-selected="false" aria-controls="dsr-deployment-rov-pane">
+              Deployment by ROV
+          </button>
+      </li>
+      <li class="nav-item" role="presentation">
+          <button class="nav-link lazy-bokeh-map-tab"
+                  id="dsr-recovery-rov-tab"
+                  data-bs-toggle="tab"
+                  data-bs-target="#dsr-recovery-rov-pane"
+                  data-map-url="{% url 'rov_dsr_rov_map_json' 'recovery' %}"
+                  data-map-target="dsr-recovery-rov-map"
+                  type="button"
+                  role="tab" aria-selected="false" aria-controls="dsr-recovery-rov-pane">
+              Recovery by ROV
+          </button>
+      </li>
+      <li class="nav-item" role="presentation">
+           <button class="nav-link pill-hist"
+                   id="dsr-speed-heading-tab"
+                   data-bs-toggle="tab"
+                   data-bs-target="#dsr-speed-heading-pane"
+                   type="button"
+                   role="tab" aria-selected="false" aria-controls="dsr-speed-heading-pane">
+               DSR Speed / Heading
+           </button>
+      </li>
+      <li class="nav-item" role="presentation">
+           <button class="nav-link pill-hist"
+                   id="dsr-recovery-speed-heading-tab"
+                   data-bs-toggle="tab"
+                   data-bs-target="#dsr-recovery-speed-heading-pane"
+                   type="button"
+                   role="tab" aria-selected="false" aria-controls="dsr-recovery-speed-heading-pane">
+               DSR Recovery Speed / Heading
+           </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link pill-hist"
+                data-bs-toggle="pill"
+                data-bs-target="#tabHist"
+                type="button"
+                role="tab"
+                aria-selected="false" aria-controls="tabHist">
+          <i class="fa-solid fa-chart-column me-1"></i> Histogram
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link pill-hist"
+                data-bs-toggle="pill"
+                data-bs-target="#min-max-line-qc-tab"
+                type="button"
+                role="tab"
+                aria-selected="false" aria-controls="min-max-line-qc-tab">
+          <i class="fa-solid fa-chart-column me-1"></i> MIN/MAX/AVG
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+                <button class="nav-link pill-hist"
+                        id="recdb-preplot-tab"
+                        data-bs-toggle="tab"
+                        data-bs-target="#recdb-preplot-pane"
+                        type="button"
+                        role="tab" aria-selected="false" aria-controls="recdb-preplot-pane">
+                    REC_DB vs Preplot
+                </button>
+      </li>
+      <li class="nav-item" role="presentation">
+          <button class="nav-link pill-hist"
+                  id="recdb-primary-tab"
+                  data-bs-toggle="tab"
+                  data-bs-target="#recdb-primary-pane"
+                  type="button"
+                  role="tab" aria-selected="false" aria-controls="recdb-primary-pane">
+              REC_DB vs DSR Primary
+          </button>
+      </li>
+      <li class="nav-item" role="presentation">
+           <button class="nav-link pill-hist lazy-plotly-polar-tab"
+                   id="dsr-polar-tab"
+                   data-bs-toggle="tab"
+                   data-bs-target="#dsr-polar-pane"
+                   data-url="{% url 'load_dsr_polar_histograms' %}"
+                   data-target="dsr-polar-container"
+                   type="button"
+                   role="tab" aria-selected="false" aria-controls="dsr-polar-pane">
+               DSR Polar Histogram
+           </button>
+       </li>
+      <li class="nav-item" role="presentation">
+           <button class="nav-link pill-hist lazy-plotly-polar-tab"
+                   id="recdb-polar-tab"
+                   data-bs-toggle="tab"
+                   data-bs-target="#recdb-polar-pane"
+                   data-url="{% url 'load_recdb_polar_histograms' %}"
+                   data-target="recdb-polar-container"
+                   type="button"
+                   role="tab" aria-selected="false" aria-controls="recdb-polar-pane">
+               REC_DB Polar Histogram
+           </button>
+       </li>
+      <li class="nav-item" role="presentation">
+           <button class="nav-link pill-hist lazy-plotly-polar-tab"
+                   id="recdb-polar-rov-tab" data-bs-toggle="tab"
+                   data-bs-target="#recdb-polar-rov-pane"
+                   data-url="{% url 'load_recdb_polar_histograms_by_rov' %}"
+                   data-target="recdb-polar-rov-container" type="button" role="tab" aria-selected="false" aria-controls="recdb-polar-rov-pane">
+               REC_DB Polar by ROV
+           </button>
+       </li>
+</ul>
+
+<div class="tab-content mt-3">
+       
+       <div class="tab-pane fade show active" id="batterylife-map-tab" role="tabpanel">
+            <div class="row">
+                <button type="button"
+                        id="bl-load-button"
+                        class="btn btn-warning btn-sm"
+                        data-url="{% url 'load_battery_life_map' %}">
+                    <i class="fas fa-image me-2"></i>
+                    Load map
+                </button>
+            </div>
+            <div class="w-100 bokeh-light-scope" style="height: 80vh" id="bl-map-container">
+
+      </div>
+       </div>
+       <div class="tab-pane fade" id="batteryliferest-map-tab" role="tabpanel">
+             <div class="row align-items-center g-2">
+
+    <!-- Button -->
+    <div class="col-auto">
+        <button type="button"
+                class="btn btn-sm btn-warning"
+                id="bl-load-button2"
+                data-url="{% url 'load_battery_rest_days_map' %}">
+            <i class="fas fa-image me-2"></i>
+            Load map
+        </button>
+    </div>
+
+    <!-- Max Days -->
+    <div class="col-auto">
+        <div class="input-group input-group-sm">
+            <span class="input-group-text">
+                MAX DAYS UNDER THE WATER
+            </span>
+            <input type="number"
+                   class="form-control"
+                   min="1"
+                   max="200"
+                   step="1"
+                   name="max_days_in_water"
+                   id="max-days-in-water"
+                   value="130">
+        </div>
+    </div>
+
+    <!-- Number of Groups -->
+    <div class="col-auto">
+        <div class="input-group input-group-sm">
+            <span class="input-group-text">
+                NUMBER OF GROUPS
+            </span>
+            <input type="number"
+                   class="form-control"
+                   min="2"
+                   max="20"
+                   step="1"
+                   name="bins_number"
+                   id="bins-number"
+                   value="2">
+        </div>
+    </div>
+
+</div>
+            <div class="w-100 bokeh-light-scope" style="height: 100vh" id="bl2-map-container"></div>
+       </div>
+
+       
+        
+       <div class="tab-pane fade" id="tabHist" role="tabpanel">
+           <div class="d-flex flex-wrap gap-2 align-items-end">
+
+  <div>
+    <label class="form-label mb-1 small text-muted">Bins</label>
+    <input id="hist-bins" type="number" class="form-control form-control-sm"
+           value="40" min="5" max="300" step="1" style="width: 110px;">
+  </div>
+
+  <div>
+    <label class="form-label mb-1 small text-muted">Max offset (radial)</label>
+    <input id="hist-max-offset" type="number" class="form-control form-control-sm"
+           value="150" min="1" max="100000" step="1" style="width: 160px;">
+  </div>
+
+  <div class="form-check">
+    <input class="form-check-input" type="checkbox" id="hist-kde" checked>
+    <label class="form-check-label small" for="hist-kde">KDE</label>
+  </div>
+
+  <div class="form-check">
+    <input class="form-check-input" type="checkbox" id="hist-std" checked>
+    <label class="form-check-label small" for="hist-std">STD lines</label>
+  </div>
+
+  <div class="form-check">
+    <input class="form-check-input" type="checkbox" id="hist-show" checked>
+    <label class="form-check-label small" for="hist-show">Show plot</label>
+  </div>
+
+  <div>
+    <button type="button"
+            class="btn btn-sm btn-warning"
+            data-url="{% url 'load_dsr_historgram' %}"
+            id="load-dsr-hist-button">
+      <i class="fas fa-file-image me-2"></i>Load
+    </button>
+  </div>
+
+</div>
+
+            <div id="hist-container" class="w-100 mt-2" style="height: 100vh"></div>
+       </div>
+       <div class="tab-pane fade" id="min-max-line-qc-tab" role="tabpanel">
+             <div class="row">
+                 <button type="button"
+                         id="line-qc-load-button"
+                         class="btn btn-warning btn-sm"
+                         data-url="{% url 'load_min_max_line_qc' %}">
+                     <i class="fas fa-image me-2"></i>
+                     Load map
+                 </button>
+             </div>
+             <div class="w-100" style="height: 120vh" id="lines-min-max-qc-container">
+
+             </div>
+       </div>
+       <div class="tab-pane fade"
+                 id="recdb-preplot-pane"
+                 role="tabpanel"
+                 data-url="{% url 'load_recdb_preplot_histograms' %}">
+                <div id="recdb-preplot-hist-container"
+                     class="w-100"
+                     style="min-height: 650px;">
+                    <div class="text-muted small">Click REC_DB vs Preplot to load chart.</div>
+                </div>
+            </div>
+       <div class="tab-pane fade"
+            id="recdb-primary-pane"
+            role="tabpanel"
+            data-url="{% url 'load_recdb_primary_histograms' %}">
+           <div id="recdb-primary-hist-container"
+                class="w-100"
+                style="min-height: 650px;">
+               <div class="text-muted small">Click REC_DB vs DSR Primary to load chart.</div>
+           </div>
+       </div>
+       <div class="tab-pane fade" id="dsr-deployment-rov-pane" role="tabpanel">
+            <div class="text-muted small py-2">Map will load when tab opens...</div>
+             <div id="dsr-deployment-rov-map"
+                  class="w-100 bokeh-light-scope" style="height: 80vh;">
+
+             </div>
+       </div>
+      <div class="tab-pane fade" id="dsr-recovery-rov-pane" role="tabpanel">
+            <div class="text-muted small py-2">Map will load when tab opens...</div>
+            <div id="dsr-recovery-rov-map"
+                 class="w-100 bokeh-light-scope"
+                 style="height: 80vh;">
+            </div>
+      </div>
+      <div class="tab-pane fade" id="dsr-speed-heading-pane" role="tabpanel">
+            <div class="text-muted small py-2">
+                Map will load when tab opens...
+           </div>
+
+          <div id="dsr-speed-heading-map"
+               class="w-100 bokeh-light-scope"
+               style="height: 80vh;">
+          </div>
+
+      </div>
+      <div class="tab-pane fade" id="dsr-recovery-speed-heading-pane" role="tabpanel">
+          <div class="text-muted small py-2">Map will load when tab opens...</div>
+          <div id="dsr-recovery-speed-heading-map"
+               class="w-100 bokeh-light-scope"
+               style="height: 80vh;">
+          </div>
+      </div>
+      <div class="tab-pane fade" id="dsr-polar-pane"role="tabpanel">
+         <div id="dsr-polar-container" class="w-100" style="min-height: 900px;">
+                 <div class="text-muted small">Click DSR Polar Histogram to load plots.</div>
+         </div>
+      </div>
+      <div class="tab-pane fade"
+         id="recdb-polar-pane"
+         role="tabpanel">
+        <div id="recdb-polar-container" class="w-100" style="min-height: 650px;">
+            <div class="text-muted small">Click REC_DB Polar Histogram to load plots.</div>
+        </div>
+    </div>
+    <div class="tab-pane fade" id="recdb-polar-rov-pane" role="tabpanel">
+        <div id="recdb-polar-rov-container" class="w-100" style="min-height: 650px;">
+            <div class="text-muted small">Click REC_DB Polar by ROV to load plots.</div>
+        </div>
+    </div>
+</div>

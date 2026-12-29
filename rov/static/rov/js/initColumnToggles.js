@@ -22,17 +22,20 @@ export function initColumnToggles(btn_id, div_id, icon_id, opts = {}) {
   } = opts;
 
   const toggleEl = toggleElId ? document.getElementById(toggleElId) : null;
+  const normalClass = [...div.classList].find(c => /^col-(?!12$)\d+$/.test(c)) || divOff;
 
   btn.addEventListener("click", () => {
     // Toggle div classes (e.g. col-12 <-> col-4)
-    div.classList.toggle(divOn);
-    div.classList.toggle(divOff);
+    const expanded = !div.classList.contains(divOn);
+    div.classList.toggle(divOn, expanded);
+    div.classList.toggle(normalClass, !expanded);
+    btn.setAttribute("aria-expanded", String(expanded));
 
     // Toggle icon classes (e.g. expand <-> compress)
-    icon.classList.toggle(iconOn);
-    icon.classList.toggle(iconOff);
+    icon.classList.toggle(iconOn, expanded);
+    icon.classList.toggle(iconOff, !expanded);
 
     // Optional: toggle another element visibility
-    if (toggleEl) toggleEl.classList.toggle(hideClass);
+    if (toggleEl) toggleEl.classList.toggle(hideClass, expanded);
   });
 }

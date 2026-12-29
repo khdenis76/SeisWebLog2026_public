@@ -99,15 +99,51 @@ export function initRovUploadModal() {
         document.body.style.removeProperty("padding-right");
     };
 
-    function setCfgVisibility(fileType) {
-        if (!cfgSelect) return;
 
-        const show = fileType === "BLACK_BOX";
-        cfgSelect.disabled = !show;
-
-        if (cfgGroup) {
-            cfgGroup.classList.toggle("d-none", !show);
+    // SWL_BBOX_REPLACE_V1_1 — also create the control if the server returned
+    // a cached upload template from before V1. Never pre-check replacement.
+    function ensureBBoxReplaceControl() {
+        let group = form.querySelector("#bbox-replace-group");
+        if (!group) {
+            group = document.createElement("div");
+            group.id = "bbox-replace-group";
+            group.className = "form-check mt-3";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.className = "form-check-input";
+            input.id = "bbox-replace-existing";
+            input.name = "replace_existing";
+            input.value = "1";
+            const label = document.createElement("label");
+            label.className = "form-check-label fw-semibold";
+            label.htmlFor = input.id;
+            label.textContent = "Replace existing Black Box files";
+            const hint = document.createElement("div");
+            hint.className = "form-text";
+            hint.textContent = "Only enable for corrected, extended or legacy files with the same name and configuration. Existing data is retained if replacement fails.";
+            group.append(input, label, hint);
+            const container = cfgSelect?.closest(".rov-section-body");
+            if (container) container.append(group);
+            else fileInput.parentElement.insertBefore(group, fileInput);
         }
+        const checkbox = group.querySelector("#bbox-replace-existing");
+        if (!checkbox) throw new Error("Black Box replacement checkbox is missing.");
+        checkbox.name = "replace_existing";
+        checkbox.value = "1";
+        return {group, checkbox};
+    }
+
+    function setCfgVisibility(fileType) {
+        const show = fileType === "BLACK_BOX";
+        if (cfgSelect) cfgSelect.disabled = !show;
+        const {group, checkbox} = ensureBBoxReplaceControl();
+        // Remove V1's hidden Bootstrap class. Do not depend on it for display.
+        group.classList.remove("d-none");
+        group.hidden = !show;
+        group.style.display = show ? "" : "none";
+        checkbox.disabled = !show;
+        if (!show) checkbox.checked = false;
+        if (cfgGroup) cfgGroup.classList.toggle("d-none", !show);
     }
 
     function resetForm() {
@@ -191,7 +227,8 @@ Processed: ${data.total_processed ?? 0}, upserted: ${data.total_upserted ?? 0}, 
         target.innerHTML = "";
 
         if (window.Bokeh && data.item) {
-            window.Bokeh.embed.embed_item(data.item);
+            await window.Bokeh.embed.embed_item(data.item);
+            document.dispatchEvent(new CustomEvent("swl:overview-plot-ready"));
         }
     }
 
@@ -231,6 +268,7 @@ Processed: ${data.total_processed ?? 0}, upserted: ${data.total_upserted ?? 0}, 
     });
 
     fileInput.addEventListener("change", () => {
+        ensureBBoxReplaceControl().checkbox.checked = false;
         const n = fileInput.files?.length || 0;
         setCount(n ? `Selected: ${n} file(s)` : "");
     });
@@ -276,6 +314,11 @@ Processed: ${data.total_processed ?? 0}, upserted: ${data.total_upserted ?? 0}, 
             }
 
             fd.append("config_id", cfgId);
+            const {checkbox} = ensureBBoxReplaceControl();
+            if (checkbox.checked && !checkbox.disabled) {
+                fd.append("replace_existing", "1");
+            }
+
         }
 
         for (const f of files) {
@@ -368,5 +411,8 @@ Processed: ${data.total_processed ?? 0}, upserted: ${data.total_upserted ?? 0}, 
         }
     });
 
-    setCfgVisibility("");
+    cfgSelect?.addEventListener("change", () => {
+        ensureBBoxReplaceControl().checkbox.checked = false;
+    });
+    setCfgVisibility(typeSelect.value);
 }

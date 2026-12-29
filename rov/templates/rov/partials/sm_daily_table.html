@@ -1,3 +1,8 @@
+{% if mode == "Recovery" %}
+<div class="small text-muted mb-2">SM exports provide one ActualX/Y/Z position, not separate measured recovery coordinates. Values are shown only for picked-up nodes; verify that the file represents the intended recovery position.</div>
+{% else %}
+<div class="small text-muted mb-2">SM positions are shown for deployed nodes not yet marked picked up. The export has only one ActualX/Y/Z position.</div>
+{% endif %}
 <div class="table-responsive h-100">
     <table
         id="dep-sm-daily-table"
@@ -78,19 +83,19 @@
                         {% endif %}
                     </td>
 
-                    <td {% if row.dX >= 1 %}class="text-danger fw-bold"{% endif %}>
+                    <td {% if row.dX >= 1 or row.dX <= -1 %}class="text-danger fw-bold"{% endif %}>
                         {% if row.dX is not None %}
                             {{ row.dX|floatformat:1 }}
                         {% endif %}
                     </td>
 
-                    <td {% if row.dY >= 1 %}class="text-danger fw-bold"{% endif %}>
+                    <td {% if row.dY >= 1 or row.dY <= -1 %}class="text-danger fw-bold"{% endif %}>
                         {% if row.dY is not None %}
                             {{ row.dY|floatformat:1 }}
                         {% endif %}
                     </td>
 
-                    <td {% if row.dZ >= 1 %}class="text-danger fw-bold"{% endif %}>
+                    <td {% if row.dZ >= 1 or row.dZ <= -1 %}class="text-danger fw-bold"{% endif %}>
                         {% if row.dZ is not None %}
                             {{ row.dZ|floatformat:1 }}
                         {% endif %}

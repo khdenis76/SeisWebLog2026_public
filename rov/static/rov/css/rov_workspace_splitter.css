@@ -1,0 +1,85 @@
+/* SeisWebLog ROV splitter v1. Scoped to the professional ROV workspace. */
+#rov-workspace .rov-panel-divider { display: none; }
+@media (min-width: 1200px) {
+  /* Keep the 1:2 default even when the divider script is unavailable. */
+  #rov-workspace #left-rov-col:not(.col-12) {
+    flex: 0 0 calc(33.333333% - 4px);
+    width: calc(33.333333% - 4px);
+    max-width: calc(33.333333% - 4px);
+  }
+  #rov-workspace #right-rov-col:not(.col-12) {
+    flex: 0 0 calc(66.666667% - 8px);
+    width: calc(66.666667% - 8px);
+    max-width: calc(66.666667% - 8px);
+  }
+  #rov-workspace .rov-workspace-grid.rov-split-active {
+    flex-wrap: nowrap; gap: 0; align-items: flex-start;
+  }
+  #rov-workspace .rov-split-active > #left-rov-col:not(.col-12) {
+    flex: 0 0 var(--rov-split-left-width, calc(33.333333% - 4px));
+    width: var(--rov-split-left-width, calc(33.333333% - 4px));
+    max-width: var(--rov-split-left-width, calc(33.333333% - 4px));
+    min-width: 0;
+  }
+  #rov-workspace .rov-split-active > #right-rov-col:not(.col-12) {
+    flex: 1 1 0;
+    width: auto; max-width: none; min-width: 0;
+  }
+  #rov-workspace .rov-split-active > .rov-panel-divider:not([hidden]) {
+    display: block;
+    position: relative;
+    flex: 0 0 12px;
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    align-self: stretch;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    border-radius: 4px;
+    outline-offset: -1px;
+  }
+  #rov-workspace .rov-panel-divider::before {
+    content: "";
+    position: absolute;
+    inset: 0 5px;
+    border-radius: 2px;
+    background: var(--rw-line, #c2ceda);
+    opacity: .78;
+  }
+  #rov-workspace .rov-panel-divider::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 32px;
+    width: 8px;
+    height: 32px;
+    border-radius: 4px;
+    border: 1px solid var(--rw-line, #c2ceda);
+    background: repeating-linear-gradient(
+      to bottom,
+      var(--rw-muted, #5d6c7f) 0 2px,
+      var(--rw-panel, #fff) 2px 6px
+    );
+  }
+  #rov-workspace .rov-panel-divider:hover::before,
+  #rov-workspace .rov-panel-divider:focus-visible::before,
+  #rov-workspace .rov-split-dragging > .rov-panel-divider::before {
+    background: var(--rw-accent, #244e79);
+    opacity: 1;
+  }
+  #rov-workspace .rov-panel-divider:focus-visible {
+    outline: 2px solid var(--rw-accent, #244e79);
+  }
+  #rov-workspace .rov-split-dragging {
+    cursor: col-resize;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+#rov-workspace .rov-panel-divider[hidden] { display: none !important; }

@@ -343,6 +343,7 @@ class ProjectDB:
                 kill_code=row["kill_code"],
                 rl_mask=row["rl_mask"] or "",
                 sl_mask=row["sl_mask"] or "",
+                sail_line_mask=row["sail_line_mask"] or "",
             )
     def get_node_qc(self) -> NodeQCSettings:
         with self._connect() as conn:
@@ -454,14 +455,14 @@ class ProjectDB:
                 SET rpi = ?, rli = ?, spi = ?, sli = ?,
                     rl_heading = ?, sl_heading = ?,
                     production_code = ?, non_production_code = ?,kill_code = ?,
-                    rl_mask = ?, sl_mask = ?
+                    rl_mask = ?, sl_mask = ?, sail_line_mask = ?
                 WHERE id = 1;
                 """,
                 (
                     data.rpi, data.rli, data.spi, data.sli,
                     data.rl_heading, data.sl_heading,
                     data.production_code, data.non_production_code,data.kill_code,
-                    data.rl_mask, data.sl_mask,
+                    data.rl_mask, data.sl_mask, data.sail_line_mask,
                 ),
             )
             conn.commit()

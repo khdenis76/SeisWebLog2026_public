@@ -42,6 +42,58 @@ from pathlib import Path
 from django.template.loader import render_to_string
 
 
+def production_span_length(rows):
+    """Unique acquired span in metres, from production endpoints only.
+
+    For a single sequence this is its actual FGSP-LGSP coordinate distance.
+    For overlapping sequences, assign each station interval to the newest
+    SLSolution record and scale its length by the uncovered fraction.
+    This is a geometric span metric, not the percentage of valid shot points;
+    isolated killed shots inside a valid span do not shorten the span.
+    """
+    import math
+
+    spans = []
+    for row in rows:
+        try:
+            if int(row.get("ProductionCount") or 0) <= 0:
+                continue
+            a = float(row["FGSP"])
+            b = float(row["LGSP"])
+            length = float(row["LineLength"])
+            seq_id = int(row.get("SourceSummaryID") or 0)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if not all(math.isfinite(x) for x in (a, b, length)):
+            continue
+        lo, hi = sorted((a, b))
+        if hi <= lo or length <= 0:
+            continue
+        spans.append((seq_id, lo, hi, length))
+
+    if not spans:
+        return 0.0
+    if len(spans) == 1:
+        return spans[0][3]
+
+    # Newer sequences take priority only on an overlap. Disjoint sections
+    # remain separate and unsurveyed gaps do not contribute any length.
+    covered = []
+    total = 0.0
+    for _, lo, hi, length in sorted(spans, reverse=True):
+        overlap = sum(max(0.0, min(hi, end) - max(lo, start))
+                      for start, end in covered)
+        total += length * max(0.0, (hi - lo) - overlap) / (hi - lo)
+        merged = []
+        for start, end in sorted([*covered, (lo, hi)]):
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+            else:
+                merged.append((start, end))
+        covered = merged
+    return total
+
+
 class ProjectTemplateDB:
     """
     Helper class for managing the `project_template` table in a project SQLite DB.
@@ -816,8 +868,8 @@ class ProjectTemplateDB:
         Build matrix data for Template Matrix / Production Status.
 
         Important:
-        - Source Line header is calculated ONLY from production seqs.
-        - If one Source Line has multiple production seqs, LineLength and PP_Length are summed.
+        - Source Line header is calculated ONLY from production sequences with valid production shots.
+        - Multiple production spans are combined without counting overlaps twice.
         - Header color is applied only when Source Line has production PP_Length.
         """
 
@@ -1006,6 +1058,10 @@ class ProjectTemplateDB:
                     s.Seq,
                     s.Vessel_FK,
                     s.LineLength,
+                    s.ID AS SourceSummaryID,
+                    s.ProductionCount,
+                    s.FGSP,
+                    s.LGSP,
                     s.PP_Length,
                     s.purpose_id,
                     f.vessel_name AS VesselName
@@ -1024,6 +1080,10 @@ class ProjectTemplateDB:
                 1. SLSolution.purpose_id = 1, OR
                 2. Seq belongs to an active production assignment for the same vessel.
                 """
+
+                # SWL_PRODUCTION_MATRIX_SPAN_V1: a production assignment alone is not a production shot.
+                if int(row.get("ProductionCount") or 0) <= 0:
+                    return False
 
                 purpose_id = int(row.get("purpose_id") or 0)
 
@@ -1150,11 +1210,15 @@ class ProjectTemplateDB:
                 rline_recovered = bool(status.get("is_recovered"))
                 rline_partial_retrieved = bool(status.get("is_partial_retrieved"))
 
+                # SWL RECEIVER DEPLOYMENT STATUS V1
                 if rline_recovered:
                     rline_status_class = "vo-rline-recovered"
                 elif rline_partial_retrieved:
                     rline_status_class = "vo-rline-partial-recovered"
-                elif all_completed:
+                elif not rline_deployed and (status.get("deployed_count", 0) > 0
+                                             or status.get("deployed_pct", 0) > 0):
+                    rline_status_class = "vo-rline-partial-deployed"
+                elif rline_deployed and all_completed:
                     rline_status_class = "vo-rline-ready-recovery"
                 elif rline_deployed:
                     rline_status_class = "vo-rline-deployed"
@@ -1213,33 +1277,19 @@ class ProjectTemplateDB:
 
                 sl_source_rows = sl_source_rows_by_line.get(sl, [])
 
-                # ---------------------------------------------------------
-                # IMPORTANT:
-                # Get ALL production seqs for this Source Line.
-                # Example: "1892,1893" becomes {1892, 1893}.
-                # Then sum LineLength and PP_Length for BOTH rows.
-                # ---------------------------------------------------------
-                production_seq_set = {
-                    int(x)
-                    for x in str(sl_seq_map.get(sl, "")).split(",")
-                    if str(x).strip().isdigit()
-                }
-
+                # Valid production spans, with overlap counted once.
                 sl_prod_rows = [
                     r for r in sl_source_rows
-                    if int(r.get("Seq") or 0) in production_seq_set
+                    if is_production_sl_row(r)
                 ]
 
-                prod_line_length = sum(
-                    to_float(r.get("LineLength"))
-                    for r in sl_prod_rows
-                )
+                prod_line_length = production_span_length(sl_prod_rows)
 
                 # PP_Length is the planned preplot length for the Source Line.
                 # It must be counted ONCE per Line, not once per Seq.
                 prod_pp_length = 0.0
 
-                for r in sl_prod_rows:
+                for r in (sl_prod_rows or sl_source_rows):
                     prod_pp_length = to_float(r.get("PP_Length"))
                     if prod_pp_length > 0:
                         break

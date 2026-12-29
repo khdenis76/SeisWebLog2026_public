@@ -1,0 +1,89 @@
+<ul class="nav mixed-pills" id="rov-overview-tabs" role="tablist" aria-label="Project overview">
+<li class="nav-item" role="presentation">
+        <button class="nav-link pill-map active"
+                data-bs-toggle="pill"
+                data-bs-target="#progress-map-tab"
+                type="button"
+                role="tab"
+                aria-selected="true" id="rov-overview-progress-tab" aria-controls="progress-map-tab"><i class="fa-solid fa-map me-1"></i> Progress Map</button>
+      </li>
+<li class="nav-item" role="presentation">
+               <button class="nav-link pill-calendar"
+                       data-bs-toggle="pill"
+                       data-bs-target="#dbd-prod-tab"
+                       type="button"
+                       role="tab"
+                       aria-selected="false" id="rov-overview-calendar-tab" aria-controls="dbd-prod-tab"><i class="fa-solid fa-calendar-days me-1"></i> Calendar</button>
+      </li>
+<li class="nav-item" role="presentation">
+              <button class="nav-link pill-prod"
+                      data-bs-toggle="pill"
+                      data-bs-target="#prod-pie-tab"
+                      type="button"
+                      role="tab"
+                      aria-selected="false" id="rov-overview-production-tab" aria-controls="prod-pie-tab"><i class="fa-solid fa-chart-pie me-1"></i> Deployment &amp; Recovery</button>
+      </li>
+<li class="nav-item" role="presentation">
+    <button class="nav-link pill-prod" id="rov-overview-statistics-tab"
+            data-bs-toggle="pill" data-bs-target="#rov-overview-statistics-pane"
+            type="button" role="tab" aria-controls="rov-overview-statistics-pane"
+            aria-selected="false"><i class="fas fa-calculator me-1"></i> ROV Statistics</button>
+</li>
+<li class="nav-item" role="presentation">
+    <button class="nav-link pill-prod" id="pills-recdb-stat-tab"
+            data-bs-toggle="pill" data-bs-target="#pills-recdb-stat"
+            type="button" role="tab" aria-controls="pills-recdb-stat"
+            aria-selected="false"><i class="fa-solid fa-database me-1"></i> REC_DB Statistics</button>
+</li>
+</ul>
+
+<div class="tab-content mt-3" id="rov-overview-tab-content">
+<div class="tab-pane fade show active" id="progress-map-tab" role="tabpanel" aria-labelledby="rov-overview-progress-tab">
+            <div    id="rov-progress-map-wrap" style="height: 80vh"  data-progress-map-url="{% url 'rov_progress_map_item' %}">
+                    <!-- Bokeh script stays OUTSIDE target -->
+                     {{ pp_map_script|safe }}
+                       <div class="w-100" style="height: 80vh" id="progress-map-container">
+                                 <div id="rov-progress-map-target" class="w-100" style="height: 80vh">
+                                     {{ pp_map_div|safe }}
+                                 </div>
+                       </div>
+
+            </div>
+       </div>
+<div class="tab-pane fade" id="dbd-prod-tab" role="tabpanel" aria-labelledby="rov-overview-calendar-tab">
+           {{ d_dep_script|safe }}
+           <div class="w-100" style="height: 410px" id="daily-dep-container">
+               {{ d_dep_div|safe }}
+           </div>
+           {{ d_rec_script|safe }}
+           <div class="w-100" style="height: 410px" id="daily-rec-container">
+               {{ d_rec_div|safe }}
+           </div>
+
+       </div>
+<div class="tab-pane fade h-100" id="prod-pie-tab" role="tabpanel" aria-labelledby="rov-overview-production-tab">
+            <div class="row g-0" style="height: 85vh; min-height: 650px;">
+                <div class="col-6 h-100">
+                    <div id="dep-pie-container" class="h-100">
+                        <div data-swl-pie-graph class="w-100 h-100"></div>
+                        {{ deployment_pie|json_script:"swl-deployment-pie-data" }}
+                    </div>
+                </div>
+
+                <div class="col-6 h-100">
+                    <div id="rec-pie-container" class="h-100">
+                        <div data-swl-pie-graph class="w-100 h-100"></div>
+                        {{ recovery_pie|json_script:"swl-recovery-pie-data" }}
+                    </div>
+                </div>
+            </div>
+        </div>
+<div class="tab-pane fade" id="rov-overview-statistics-pane" role="tabpanel"
+     aria-labelledby="rov-overview-statistics-tab">
+    {% include 'rov/cards/dsr_statistics.html' %}
+</div>
+<div class="tab-pane fade" id="pills-recdb-stat" role="tabpanel"
+                    aria-labelledby="pills-recdb-stat-tab" tabindex="0">
+                   {% include "rov/partials/recdb_statistics_tab.html" with stats=recdb_statistics %}
+               </div>
+</div>

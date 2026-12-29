@@ -1744,6 +1744,7 @@ class DSRLineGraphics(object):
             is_show=False,
             json_return=False,
             target_id="dxdy_plot",
+            time_label="Deploy Time",
     ):
         try:
             if df is None:
@@ -2141,7 +2142,7 @@ class DSRLineGraphics(object):
                 ("Line", "@Line"),
                 ("Station", "@Station"),
                 ("ROV", "@ROV"),
-                ("Deploy Time", "@DeployTime"),
+                (time_label, "@DeployTime"),
                 ("RangeToPreplot", "@RangeToPreplot"),
                 ("SMA95", "@SMA95"),
                 ("Primary SMA95 (e95,n95)", "(@Primary_e95, @Primary_n95)"),
@@ -2210,7 +2211,7 @@ class DSRLineGraphics(object):
             r_secondary = None
 
             if src_p is not None:
-                r_primary = p.circle(
+                r_primary = p.scatter(
                     "x", "y",
                     source=src_p,
                     size=point_size,
@@ -2220,13 +2221,14 @@ class DSRLineGraphics(object):
                 )
 
             if src_s is not None:
-                r_secondary = p.triangle(
+                r_secondary = p.scatter(
                     "x", "y",
                     source=src_s,
                     size=point_size + 1,
                     color=secondary_color,
                     alpha=0.95,
                     legend_label=s_name,
+                    marker="triangle",
                 )
 
             hover.renderers = [r for r in [r_primary, r_secondary] if r is not None]
@@ -2290,14 +2292,14 @@ class DSRLineGraphics(object):
 
             if show_worst_station:
                 if worst_p_x and worst_p_y:
-                    p.circle(
+                    p.scatter(
                         x=worst_p_x, y=worst_p_y,
                         size=14,
                         fill_alpha=0.0,
                         line_color=red_circle_color,
                         line_width=3,
                     )
-                    p.circle(
+                    p.scatter(
                         x=worst_p_x, y=worst_p_y,
                         size=6,
                         color=red_circle_color,
@@ -2305,14 +2307,14 @@ class DSRLineGraphics(object):
                     )
 
                 if worst_s_x and worst_s_y:
-                    p.circle(
+                    p.scatter(
                         x=worst_s_x, y=worst_s_y,
                         size=14,
                         fill_alpha=0.0,
                         line_color=red_circle_color,
                         line_width=3,
                     )
-                    p.circle(
+                    p.scatter(
                         x=worst_s_x, y=worst_s_y,
                         size=6,
                         color=red_circle_color,
@@ -3237,7 +3239,7 @@ class DSRLineGraphics(object):
                 y_title = "DEPLOYMENT TIME"
                 line_title = "Deployment Time"
 
-                required_cols = ["Station", "TimeStamp", "Date", "ROV"]
+                required_cols = ["Station", "TimeStamp", "ROV"]
 
                 missing = [c for c in required_cols if c not in d.columns]
                 if missing:
@@ -3250,9 +3252,8 @@ class DSRLineGraphics(object):
                         json_return=json_return,
                     )
 
-                d["PlotTime"] = pd.to_datetime(d["TimeStamp"], errors="coerce")
+                time_col = "TimeStamp"
                 rov_col = "ROV"
-                date_col = "Date"
 
             else:
 
@@ -3260,7 +3261,7 @@ class DSRLineGraphics(object):
                 y_title = "RETRIEVE TIME"
                 line_title = "Pick Up Time"
 
-                required_cols = ["Station", "TimeStamp1", "Date1", "ROV1"]
+                required_cols = ["Station", "TimeStamp1", "ROV1"]
 
                 missing = [c for c in required_cols if c not in d.columns]
                 if missing:
@@ -3274,10 +3275,33 @@ class DSRLineGraphics(object):
                     )
 
                 d = d[(d["ROV1"].notna()) & (d["ROV1"].astype(str).str.strip() != "")]
-                d["PlotTime"] = pd.to_datetime(d["TimeStamp1"], errors="coerce")
-
+                time_col = "TimeStamp1"
                 rov_col = "ROV1"
-                date_col = "Date1"
+
+            # SWL TIMING SIGNED BARS V1
+            # Parse actual DSR timestamps, including ISO/day-first and mixed
+            # fractional seconds. Date/Date1 are database metadata, not fix times.
+            raw = d[time_col].astype("string").str.strip()
+            parsed = pd.Series(pd.NaT, index=d.index, dtype="datetime64[ns]")
+            for fmt in (
+                "%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S",
+                "%d/%m/%Y %H:%M:%S.%f", "%d/%m/%Y %H:%M:%S",
+                "%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S",
+            ):
+                remaining = parsed.isna() & raw.notna() & raw.ne("")
+                if not remaining.any():
+                    break
+                vals = pd.to_datetime(raw.loc[remaining], format=fmt, errors="coerce", utc=True)
+                parsed.loc[remaining] = vals.dt.tz_convert(None)
+            remaining = parsed.isna() & raw.notna() & raw.ne("")
+            # Scalar fallback is used only for unrecognised legacy/timezone formats.
+            def _parse_other(value):
+                iso = bool(str(value)[:4].isdigit() and str(value)[4:5] == "-")
+                t = pd.to_datetime(value, errors="coerce", utc=True, dayfirst=not iso)
+                return t.tz_convert(None) if pd.notna(t) else pd.NaT
+            if remaining.any():
+                parsed.loc[remaining] = raw.loc[remaining].map(_parse_other)
+            d["PlotTime"] = parsed
 
             d["Station"] = pd.to_numeric(d["Station"], errors="coerce")
             d = d.dropna(subset=["Station", "PlotTime"]).sort_values("Station")
@@ -3292,7 +3316,26 @@ class DSRLineGraphics(object):
                 )
 
             d["TimeDiff"] = d["PlotTime"].diff()
-            d["Hours"] = d["TimeDiff"].dt.total_seconds() / 3600.0
+            seconds = d["TimeDiff"].dt.total_seconds()
+            d["Hours"] = seconds / 3600.0
+            # A Bokeh VBar's top/bottom must be explicitly ordered for negative
+            # intervals so drawing and hover hit testing work on either sign.
+            d["BarTop"] = np.maximum(d["Hours"], 0)
+            d["BarBottom"] = np.minimum(d["Hours"], 0)
+            # Fixed, high-contrast positive/negative colours in light AND dark mode.
+            d["TimeDiffColor"] = np.where(seconds < 0, "#e87b25", "#1688bf")
+            d["PreviousStation"] = d["Station"].shift(1)
+
+            def _signed_hms(value):
+                if pd.isna(value):
+                    return "N/A (first station)"
+                magnitude = int(round(abs(float(value))))
+                hours, remainder = divmod(magnitude, 3600)
+                minutes, secs = divmod(remainder, 60)
+                sign = "-" if value < 0 else "+" if value > 0 else ""
+                return f"{sign}{hours:02d}:{minutes:02d}:{secs:02d}"
+
+            d["TimeDiffHMS"] = seconds.map(_signed_hms)
 
             stations = np.sort(d["Station"].dropna().unique())
 
@@ -3302,17 +3345,6 @@ class DSRLineGraphics(object):
                 width = float(diffs.min()) * 0.8 if len(diffs) else 1.0
             else:
                 width = 1.0
-
-            max_hours = pd.to_numeric(d["Hours"], errors="coerce").max()
-
-            if pd.isna(max_hours) or max_hours <= 0:
-                max_hours = 1.0
-
-            color_mapper = LinearColorMapper(
-                palette="Turbo256",
-                low=0,
-                high=float(max_hours),
-            )
 
             source = ColumnDataSource(d)
 
@@ -3328,10 +3360,8 @@ class DSRLineGraphics(object):
                 x_axis_label="Station",
                 y_axis_label=y_title,
                 toolbar_location="above",
-                sizing_mode="stretch_both",
-                width_policy="max",
-                height_policy="max",
-                min_height=250,
+                sizing_mode="stretch_width",
+                height=300,
                 y_axis_type="datetime",
                 x_range=(x_min, x_max),
                 tools="pan,wheel_zoom,box_zoom,reset,save",
@@ -3339,15 +3369,12 @@ class DSRLineGraphics(object):
             )
 
             diff_graph = figure(
-                title="Time Difference",
+                title="Time Difference — positive (blue), negative (orange)",
                 x_axis_label="Station",
                 y_axis_label="Hours",
                 toolbar_location="above",
-                sizing_mode="stretch_both",
-                width_policy="max",
-                height_policy="max",
-                min_height=150,
-                max_height=220,
+                sizing_mode="stretch_width",
+                height=210,
                 x_range=line_map.x_range,
                 tools="pan,wheel_zoom,box_zoom,reset,save",
                 active_scroll="wheel_zoom",
@@ -3372,24 +3399,30 @@ class DSRLineGraphics(object):
 
             diff_bar = diff_graph.vbar(
                 x="Station",
-                top="Hours",
+                top="BarTop",
+                bottom="BarBottom",
                 source=source,
                 width=width,
-                fill_color={"field": "Hours", "transform": color_mapper},
-                line_color=None,
+                fill_color={"field": "TimeDiffColor"},
+                fill_alpha=0.95,
+                line_color={"field": "TimeDiffColor"},
+                line_width=1,
             )
+            diff_graph.add_layout(Span(location=0, dimension="width",
+                                       line_color="#8797a8", line_dash="dashed", line_width=1))
 
             TOOLTIPS = [
                 ("Station", "@Station"),
-                ("TimeStamp", f"@{date_col}"),
+                ("TimeStamp", f"@{time_col}"),
                 ("ROV", f"@{rov_col}"),
             ]
 
             TOOLTIPSD = [
                 ("Station", "@Station"),
-                ("TimeStamp", f"@{date_col}"),
+                ("TimeStamp", f"@{time_col}"),
                 ("ROV", f"@{rov_col}"),
-                ("Time Diff (h)", "@Hours{0.00}"),
+                ("Previous station", "@PreviousStation{0}"),
+                ("Time difference (HH:MM:SS)", "@TimeDiffHMS"),
             ]
 
             hover = HoverTool(tooltips=TOOLTIPS, renderers=[scatter])
@@ -3400,7 +3433,7 @@ class DSRLineGraphics(object):
 
             diff_graph.yaxis.formatter = NumeralTickFormatter(format="0.0")
 
-            layout = column([line_map, diff_graph], sizing_mode="stretch_both")
+            layout = column([line_map, diff_graph], sizing_mode="stretch_width")
 
             if is_show:
                 show(layout)
@@ -3552,196 +3585,44 @@ class DSRLineGraphics(object):
             return d
 
         def _add_distance_line(
-                plot,
-                data,
-                x0,
-                y0,
-                x1,
-                y1,
-                label_prefix,
-                line_color,
-                legend_label,
-                station_col="Station",
-                node_col="Node",
-                rov_col="ROV",
-                time_col="TimeStamp",
-                line_dash="dashed",
+                plot, data, x0, y0, x1, y1, label_prefix, line_color, legend_label,
+                station_col="Station", node_col="Node", rov_col="ROV", time_col="TimeStamp",
+                line_dash="dashed", label_offset=(8, 8),
         ):
-            needed = {x0, y0, x1, y1}
-            if data is None or data.empty or not needed.issubset(data.columns):
-                return
-
-            d = data.copy()
-            d = _ensure_cols(d, [station_col, node_col, rov_col, time_col])
-            d = _to_num(d, [x0, y0, x1, y1])
-
-            d = d[
-                d[x0].notna()
-                & d[y0].notna()
-                & d[x1].notna()
-                & d[y1].notna()
-                & (d[x0] != 0)
-                & (d[y0] != 0)
-                & (d[x1] != 0)
-                & (d[y1] != 0)
-                ].copy()
-
+            # SWL MAP DISTANCE LEGEND V1
+            from .line_map_distance_links import distance_source
+            d = distance_source(data,x0,y0,x1,y1,station_col,node_col,rov_col,time_col)
             if d.empty:
                 return
-
-            d["DIST_MID_X"] = (d[x0] + d[x1]) / 2.0
-            d["DIST_MID_Y"] = (d[y0] + d[y1]) / 2.0
-            d["DIST_VALUE"] = np.sqrt((d[x0] - d[x1]) ** 2 + (d[y0] - d[y1]) ** 2)
-            d["DIST_LABEL"] = d["DIST_VALUE"].map(lambda v: f"{v:.1f} m")
-
-            src = ColumnDataSource(d)
-
-            seg = plot.segment(
-                x0=x0,
-                y0=y0,
-                x1=x1,
-                y1=y1,
-                source=src,
-                line_color=line_color,
-                line_width=2,
-                line_alpha=0.75,
-                line_dash=line_dash,
+            src=ColumnDataSource(d)
+            seg=plot.segment(
+                x0=x0,y0=y0,x1=x1,y1=y1,source=src,line_color=line_color,
+                line_width=2,line_alpha=0.8,line_dash=line_dash,
                 legend_label=legend_label,
             )
-
+            # Both renderers use the same LegendItem. Bokeh's hide click policy
+            # hides and restores the segment AND its numerical label together.
             plot.text(
-                x="DIST_MID_X",
-                y="DIST_MID_Y",
-                text="DIST_LABEL",
-                source=src,
-                text_font_size="8pt",
-                text_color=line_color,
-                text_align="center",
-                text_baseline="middle",
-                x_offset=8,
-                y_offset=8,
+                x="DIST_MID_X",y="DIST_MID_Y",text="DIST_LABEL",source=src,
+                text_font_size="8pt",text_color=line_color,text_align="center",
+                text_baseline="middle",x_offset=label_offset[0],y_offset=label_offset[1],
+                legend_label=legend_label,
             )
-
-            plot.add_tools(
-                HoverTool(
-                    renderers=[seg],
-                    tooltips=[
-                        ("Type", label_prefix),
-                        ("Station", f"@{station_col}"),
-                        ("Node", f"@{node_col}"),
-                        ("ROV", f"@{rov_col}"),
-                        ("From E", f"@{x0}{{0.0}}"),
-                        ("From N", f"@{y0}{{0.0}}"),
-                        ("To E", f"@{x1}{{0.0}}"),
-                        ("To N", f"@{y1}{{0.0}}"),
-                        ("Distance", "@DIST_LABEL"),
-                        ("Time", f"@{time_col}"),
-                    ],
-                )
-            )
+            details=[
+                ("Type",label_prefix),("Station",f"@{station_col}"),("Node",f"@{node_col}"),
+                ("ROV",f"@{rov_col}"),("From E",f"@{x0}{{0.00}}"),("From N",f"@{y0}{{0.00}}"),
+                ("To E",f"@{x1}{{0.00}}"),("To N",f"@{y1}{{0.00}}"),
+                ("Distance (m)","@DIST_VALUE{0.00}"),("Time",f"@{time_col}"),
+            ]
+            if x1=="REC_X" or x0=="REC_X":
+                details.append(("DSR match","@MatchStatus"))
+                if x0=="PREP_X" or x1=="PREP_X":
+                    details.append(("Preplot reference","@PreplotSource"))
+            plot.add_tools(HoverTool(renderers=[seg],tooltips=details))
 
         def _read_recdb_points_for_line(line_value):
-            try:
-                with self._connect() as conn:
-                    table_ok = conn.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='REC_DB' LIMIT 1"
-                    ).fetchone()
-
-                    if not table_ok:
-                        return pd.DataFrame()
-
-                    cols_info = conn.execute("PRAGMA table_info(REC_DB)").fetchall()
-                    cols = [r["name"] if isinstance(r, sqlite3.Row) else r[1] for r in cols_info]
-                    cols_lut = {c.lower(): c for c in cols}
-
-                    if "rec_x" not in cols_lut or "rec_y" not in cols_lut:
-                        return pd.DataFrame()
-
-                    line_col = None
-                    for cand in ["Line", "line", "LINE"]:
-                        if cand.lower() in cols_lut:
-                            line_col = cols_lut[cand.lower()]
-                            break
-
-                    keep_cols = []
-                    for cand in [
-                        line_col,
-                        cols_lut.get("station"),
-                        cols_lut.get("point"),
-                        cols_lut.get("node"),
-                        cols_lut.get("node_id"),
-                        cols_lut.get("rec_id"),
-                        cols_lut.get("rec_x"),
-                        cols_lut.get("rec_y"),
-                        cols_lut.get("prep_x"),
-                        cols_lut.get("prep_y"),
-                    ]:
-                        if cand and cand not in keep_cols:
-                            keep_cols.append(cand)
-
-                    select_cols = ", ".join([f'"{c}"' for c in keep_cols])
-
-                    if line_col:
-                        sql = f"""
-                            SELECT {select_cols}
-                            FROM REC_DB
-                            WHERE CAST("{line_col}" AS INTEGER) = ?
-                        """
-                        rec = pd.read_sql_query(sql, conn, params=(int(line_value),))
-                    else:
-                        rec = pd.read_sql_query(f"SELECT {select_cols} FROM REC_DB", conn)
-
-                    rec = rec.rename(
-                        columns={
-                            cols_lut.get("rec_x", "REC_X"): "REC_X",
-                            cols_lut.get("rec_y", "REC_Y"): "REC_Y",
-                            cols_lut.get("prep_x", "PREP_X"): "PREP_X",
-                            cols_lut.get("prep_y", "PREP_Y"): "PREP_Y",
-                        }
-                    )
-
-                    if "Station" not in rec.columns:
-                        for cand in ["Station", "station", "Point", "POINT", "point"]:
-                            if cand in rec.columns:
-                                rec["Station"] = rec[cand]
-                                break
-
-                    if "Node" not in rec.columns:
-                        for cand in ["NODE_ID", "Node", "node", "REC_ID", "rec_id"]:
-                            if cand in rec.columns:
-                                rec["Node"] = rec[cand]
-                                break
-
-                    rec = _ensure_cols(rec, ["Station", "Node", "PREP_X", "PREP_Y"])
-                    rec = _to_num(rec, ["REC_X", "REC_Y", "PREP_X", "PREP_Y"])
-
-                    rec["REC_DB_DistToPreplot"] = np.nan
-                    rec["REC_DB_DistLabel"] = ""
-
-                    good_prep = (
-                            rec["REC_X"].notna()
-                            & rec["REC_Y"].notna()
-                            & rec["PREP_X"].notna()
-                            & rec["PREP_Y"].notna()
-                            & (rec["PREP_X"] != 0)
-                            & (rec["PREP_Y"] != 0)
-                    )
-
-                    rec.loc[good_prep, "REC_DB_DistToPreplot"] = np.sqrt(
-                        (rec.loc[good_prep, "REC_X"] - rec.loc[good_prep, "PREP_X"]) ** 2
-                        + (rec.loc[good_prep, "REC_Y"] - rec.loc[good_prep, "PREP_Y"]) ** 2
-                    )
-
-                    rec["REC_DB_DistLabel"] = rec["REC_DB_DistToPreplot"].map(
-                        lambda v: f"{v:.1f} m" if pd.notna(v) else ""
-                    )
-
-                    rec["Source"] = "REC_DB"
-                    return _valid_xy(rec, "REC_X", "REC_Y")
-
-            except Exception as e:
-                print("REC_DB plot read error:", e)
-                return pd.DataFrame()
+            from .line_map_distance_links import read_recdb_points_for_line
+            return read_recdb_points_for_line(self.db_path,df,line_value)
 
         line_map = figure(
             title=f"Line Map. Line: {line}",
@@ -4110,6 +3991,21 @@ class DSRLineGraphics(object):
                 line_dash="solid",
             )
 
+        # SWL RECOVERY-REFERENCE LINKS V1
+        for source_x,source_y,ref_x,ref_y,title,color,dash,offset in (
+            ("PreplotEasting","PreplotNorthing","PrimaryEasting1","PrimaryNorthing1",
+             "Preplot ↔ Recovery Primary","#008b85","dashed",(8,-8)),
+            ("PreplotEasting","PreplotNorthing","SecondaryEasting1","SecondaryNorthing1",
+             "Preplot ↔ Recovery Secondary","#3c9448","dotdash",(-8,9)),
+            ("PrimaryEasting","PrimaryNorthing","PrimaryEasting1","PrimaryNorthing1",
+             "Deployment Primary ↔ Recovery Primary","#bf7600","dashed",(-9,-10)),
+            ("PrimaryEasting","PrimaryNorthing","SecondaryEasting1","SecondaryNorthing1",
+             "Deployment Primary ↔ Recovery Secondary","#ae6c15","dotdash",(10,11)),
+        ):
+            _add_distance_line(line_map,df,source_x,source_y,ref_x,ref_y,
+                               title,color,title,rov_col="ROV1",time_col="TimeStamp1",
+                               line_dash=dash,label_offset=offset)
+
         recdb_df = _read_recdb_points_for_line(line)
 
         if len(recdb_df) > 0:
@@ -4145,46 +4041,25 @@ class DSRLineGraphics(object):
                 ].copy()
 
             if len(recdb_prep) > 0:
-                recdb_prep["MID_X"] = (recdb_prep["REC_X"] + recdb_prep["PREP_X"]) / 2.0
-                recdb_prep["MID_Y"] = (recdb_prep["REC_Y"] + recdb_prep["PREP_Y"]) / 2.0
                 recdb_prep_source = ColumnDataSource(recdb_prep)
-
                 prep_points = line_map.scatter(
-                    x="PREP_X",
-                    y="PREP_Y",
-                    source=recdb_prep_source,
-                    marker="circle_cross",
-                    size=point_size + 3,
-                    color="#fd7e14",
-                    legend_label="REC_DB PREP_X/PREP_Y",
+                    x="PREP_X",y="PREP_Y",source=recdb_prep_source,
+                    marker="circle_cross",size=point_size+3,color="#fd7e14",
+                    legend_label="REC_DB Preplot reference",
                 )
                 dsr_point_renderers.append(prep_points)
 
-                line_map.segment(
-                    x0="PREP_X",
-                    y0="PREP_Y",
-                    x1="REC_X",
-                    y1="REC_Y",
-                    source=recdb_prep_source,
-                    line_color="#fd7e14",
-                    line_width=2,
-                    line_dash="dashed",
-                    line_alpha=0.8,
-                    legend_label="Preplot ↔ REC_DB",
-                )
-
-                line_map.text(
-                    x="MID_X",
-                    y="MID_Y",
-                    text="REC_DB_DistLabel",
-                    source=recdb_prep_source,
-                    text_font_size="8pt",
-                    text_color="#fd7e14",
-                    text_align="center",
-                    text_baseline="middle",
-                    x_offset=8,
-                    y_offset=8,
-                )
+            # SWL FIRST BREAK-REFERENCE LINKS V1
+            _add_distance_line(
+                line_map,recdb_df,"PREP_X","PREP_Y","REC_X","REC_Y",
+                "Preplot to First Break","#dc780a","Preplot ↔ REC_DB",
+                line_dash="dashed",label_offset=(-9,9),
+            )
+            _add_distance_line(
+                line_map,recdb_df,"DEP_X","DEP_Y","REC_X","REC_Y",
+                "Primary Deployment to First Break","#c24179","Deployment Primary ↔ REC_DB",
+                line_dash="dotdash",label_offset=(10,-11),
+            )
 
             line_map.add_tools(
                 HoverTool(
@@ -4197,62 +4072,98 @@ class DSRLineGraphics(object):
                         ("PREP_X", "@PREP_X{0.0}"),
                         ("PREP_Y", "@PREP_Y{0.0}"),
                         ("Distance to Preplot", "@REC_DB_DistLabel"),
+                        ("Distance to Primary Deployment", "@REC_DB_DepDistLabel"),
+                        ("Preplot reference", "@PreplotSource"),
+                        ("DSR match", "@MatchStatus"),
                     ],
                     renderers=[recdb_points],
                 )
             )
 
-        options = []
-        lock_code = []
-
-        if len(df) > 0 and {"Station", "PrimaryEasting", "PrimaryNorthing"}.issubset(df.columns):
-            tmp_lock = _valid_xy(df, "PrimaryEasting", "PrimaryNorthing")
-
-            for p in tmp_lock.itertuples():
+        # SWL LINE MAP ZOOM RADIUS V1
+        # Preserve primary deployment as the first-choice station centre.
+        # Where only a fallback fix is available, prefer secondary deployment,
+        # then recovery, then planned position. Do not zoom to invalid coordinates.
+        zoom_locations = {}
+        for xcol, ycol in (
+            ("PrimaryEasting", "PrimaryNorthing"),
+            ("SecondaryEasting", "SecondaryNorthing"),
+            ("PrimaryEasting1", "PrimaryNorthing1"),
+            ("SecondaryEasting1", "SecondaryNorthing1"),
+            ("PreplotEasting", "PreplotNorthing"),
+        ):
+            if "Station" not in df.columns:
+                break
+            valid = _valid_xy(df, xcol, ycol)
+            if valid.empty:
+                continue
+            for _, point in valid.iterrows():
+                station = point["Station"]
+                if pd.isna(station) or not str(station).strip():
+                    continue
                 try:
-                    station_str = str(p.Station)
-                    x0 = float(p.PrimaryEasting) - 20
-                    x1 = float(p.PrimaryEasting) + 20
-                    y0 = float(p.PrimaryNorthing) - 20
-                    y1 = float(p.PrimaryNorthing) + 20
+                    station_num = float(station)
+                    if not np.isfinite(station_num):
+                        continue
+                    station_str = str(int(station_num)) if station_num.is_integer() else str(station_num)
+                except (ValueError, TypeError):
+                    station_str = str(station).strip()
+                e, n = float(point[xcol]), float(point[ycol])
+                if np.isfinite(e) and np.isfinite(n) and e != 0 and n != 0:
+                    zoom_locations.setdefault(station_str, (e, n))
 
-                    options.append(station_str)
-                    lock_code.append(
-                        f"'{station_str}': {{x_range: [{x0}, {x1}], y_range: [{y0}, {y1}]}}"
-                    )
-                except Exception:
-                    pass
+        def zoom_sort_key(station):
+            try:
+                return (0, float(station))
+            except ValueError:
+                return (1, station)
 
+        options = sorted(zoom_locations, key=zoom_sort_key)
+        zoom_location_source = ColumnDataSource(data=dict(
+            station=options,
+            easting=[zoom_locations[s][0] for s in options],
+            northing=[zoom_locations[s][1] for s in options],
+        ))
+        zoom_radius_input = TextInput(title="Zoom radius (m)", value="20", width=145)
+        zoom_status = Div(text="", width=145)
         multiselect = MultiSelect(
             title="Select Station",
             options=options,
             value=[],
             size=20,
-            width=120,
+            width=145,
             height=200,
             sizing_mode="stretch_height",
         )
-
-        code1 = f"""
-            const locations = {{{", ".join(lock_code)}}};
-            const selected_locations = multiselect.value;
-
-            if (selected_locations.length > 0) {{
-                const selected_location = selected_locations[0];
-                const ranges = locations[selected_location];
-
-                if (ranges) {{
-                    plot.x_range.start = ranges.x_range[0];
-                    plot.x_range.end = ranges.x_range[1];
-                    plot.y_range.start = ranges.y_range[0];
-                    plot.y_range.end = ranges.y_range[1];
-                    plot.change.emit();
-                }}
-            }}
-        """
-
-        js_callback = CustomJS(args=dict(plot=line_map, multiselect=multiselect), code=code1)
-        multiselect.js_on_change("value", js_callback)
+        zoom_callback = CustomJS(
+            args=dict(plot=line_map, multiselect=multiselect, radius=zoom_radius_input,
+                      locations=zoom_location_source, status=zoom_status),
+            code="""
+                const metres = Number(radius.value.trim());
+                if (!Number.isFinite(metres) || metres <= 0) {
+                    status.text = "Enter a radius greater than 0 m.";
+                    return;
+                }
+                status.text = "";
+                const selected = multiselect.value;
+                if (!selected.length) return;
+                const i = locations.data.station.indexOf(selected[0]);
+                if (i < 0) return;
+                const e = Number(locations.data.easting[i]);
+                const n = Number(locations.data.northing[i]);
+                if (!Number.isFinite(e) || !Number.isFinite(n)) return;
+                const x0 = e - metres, x1 = e + metres;
+                const y0 = n - metres, y1 = n + metres;
+                if (![x0,x1,y0,y1].every(Number.isFinite) || x0 >= x1 || y0 >= y1) {
+                    status.text = "Radius is outside the valid map range.";
+                    return;
+                }
+                plot.x_range.setv({start:x0, end:x1});
+                plot.y_range.setv({start:y0, end:y1});
+            """,
+        )
+        multiselect.js_on_change("value", zoom_callback)
+        zoom_radius_input.js_on_change("value", zoom_callback)
 
         btn_legend = Button(label="Hide Legend", button_type="success", width=120)
 
@@ -4357,6 +4268,8 @@ class DSRLineGraphics(object):
 
         if len(line_map.legend) > 0:
             line_map.legend.click_policy = "hide"
+            line_map.legend.label_text_font_size = "9pt"
+            line_map.legend.spacing = 3
 
         top_controls = row(
             btn_legend,
@@ -4368,7 +4281,8 @@ class DSRLineGraphics(object):
             sizing_mode="stretch_width",
         )
 
-        side_controls = column([multiselect], sizing_mode="stretch_height")
+        side_controls = column(zoom_radius_input, zoom_status, multiselect,
+                               width=145, sizing_mode="stretch_height")
 
         layout = column(
             top_controls,
@@ -4990,8 +4904,8 @@ class DSRLineGraphics(object):
             y_range=diff_y_range,
             tools="pan,wheel_zoom,box_zoom,reset,save",
             active_scroll="wheel_zoom",
-            sizing_mode="stretch_both",
-            min_height=220,
+            sizing_mode="stretch_width",
+            height=260,
         )
 
         p_main = figure(
@@ -5002,8 +4916,8 @@ class DSRLineGraphics(object):
             y_range=main_y_range,
             tools="pan,wheel_zoom,box_zoom,reset,save",
             active_scroll="wheel_zoom",
-            sizing_mode="stretch_both",
-            min_height=420,
+            sizing_mode="stretch_width",
+            height=430,
         )
 
         # -------------------------------------------------
@@ -5147,7 +5061,9 @@ class DSRLineGraphics(object):
             pp.xgrid.grid_line_alpha = 0.15
             pp.ygrid.grid_line_alpha = 0.15
 
-        p_top.xaxis.visible = False
+        # SWL WATER DEPTH STATION LABELS V1
+        p_top.xaxis.visible = True
+        p_main.xaxis.visible = True
 
         # -------------------------------------------------
         # legend styling
@@ -5207,13 +5123,13 @@ class DSRLineGraphics(object):
             [[p_top], [p_main]],
             merge_tools=True,
             toolbar_location="above",
-            sizing_mode="stretch_both",
+            sizing_mode="stretch_width",
         )
 
         layout = column(
             row(btn_toggle, btn_move),
             stack,
-            sizing_mode="stretch_both",
+            sizing_mode="stretch_width",
         )
 
         if is_show and not json_return:

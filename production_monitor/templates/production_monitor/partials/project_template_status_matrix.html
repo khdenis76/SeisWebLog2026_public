@@ -19,6 +19,8 @@
 
     <div class="vo-legend">
       <span><i class="vo-dot vo-dot-preplot"></i> Preplot</span>
+      <!-- SWL RECEIVER DEPLOYMENT STATUS V1 -->
+      <span><i class="vo-dot vo-dot-partial-deployed"></i> Partially deployed</span>
       <span><i class="vo-dot vo-dot-deployed"></i> Fully deployed</span>
       <span><i class="vo-dot vo-dot-ready"></i> Ready for recovery</span>
       <span><i class="vo-dot vo-dot-recovered"></i> Recovered</span>
@@ -134,7 +136,7 @@ Tier: {{ r.tier }}
         {{ r.rline }}
     </div>
 
-    <div class="text-white fw-semibold">
+    <div class="fw-semibold vo-rline-counts">
         {{ r.planned_points }}
         |
         {{ r.deployed_count }}

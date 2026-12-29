@@ -1,0 +1,12 @@
+/* Only Project Overview; do not change the rest of the ROV workspace. */
+#rov-overview-tab-content {
+  color: var(--rw-text, #253347);
+  color-scheme: light;
+}
+#rov-overview-tab-content[data-swl-overview-theme="dark"] { color-scheme: dark; }
+#rov-overview-tab-content :is(#progress-map-container, #rov-progress-map-target, #daily-dep-container, #daily-rec-container, #dep-pie-container, #rec-pie-container) {
+  background-color: var(--rw-panel, #fff);
+  color: var(--rw-text, #253347);
+}
+/* The tile toggle now belongs to the map's Bokeh settings row. */
+#rov-overview-tab-content #progress-map-container { min-width:0; overflow:hidden; }
