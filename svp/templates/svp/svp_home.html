@@ -2,59 +2,47 @@
 {% load static %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'svp/css/svp.css' %}">
+<link rel="stylesheet" href="{% static 'svp/css/svp.css' %}?v=20261230-svpqc2">
 {% endblock %}
 
+{% block title %}SVP QC — {{ project.name }}{% endblock %}
 {% block content %}
-<div class="container-fluid py-3 svp-page">
-
-  <div class="card shadow-sm border-0 mb-3">
-    <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2 svp-topbar">
-      <div>
-        <h3 class="mb-0">SVP</h3>
-        <div class="text-muted small">Sound Velocity Profiles</div>
-      </div>
-
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <button class="btn btn-outline-info btn-sm" id="btnSetupSVPConfig" type="button">
-          <i class="fa-solid fa-sliders me-1"></i> Setup Config
-        </button>
-        <button class="btn btn-primary btn-sm" id="btnLoadSVP" type="button">
-          <i class="fa-solid fa-upload me-1"></i> Load SVP
-        </button>
-
-        <div class="vr d-none d-md-block"></div>
-
-        <button class="btn btn-outline-secondary btn-sm" id="btnHideLeft" type="button" title="Hide left panel">
-          <i class="fa-solid fa-angles-left me-1"></i> Left
-        </button>
-
-        <button class="btn btn-outline-secondary btn-sm" id="btnHideRight" type="button" title="Hide right panel">
-          Right <i class="fa-solid fa-angles-right ms-1"></i>
-        </button>
-
-        <button class="btn btn-outline-warning btn-sm" id="btnResetPanels" type="button" title="Reset layout">
-          <i class="fa-solid fa-expand me-1"></i> Reset
-        </button>
-      </div>
+<div class="swl-svp svp-page" id="svpWorkspace" data-layout="split">
+  <header class="swl-svp-header">
+    <div class="swl-svp-title">
+      <h1><i class="fa-solid fa-water me-2" aria-hidden="true"></i> SVP QC</h1>
+      <span class="swl-svp-project"><span aria-hidden="true">/</span> {{ project.name }}</span>
     </div>
-  </div>
+    <div class="swl-svp-actions">
+      <button class="btn btn-outline-secondary btn-sm" id="btnSetupSVPConfig" type="button">
+        <i class="fa-solid fa-sliders me-1" aria-hidden="true"></i> Setup Config
+      </button>
+      <button class="btn swl-svp-primary" id="btnLoadSVP" type="button">
+        <i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i> Upload files
+      </button>
+    </div>
+  </header>
 
   <div class="svp-split-wrap" id="svpSplitWrap">
-    <div class="svp-panel svp-panel-left" id="svpLeftPanel">
-      <div class="card h-100 shadow-sm border-0">
-        <div class="card-header d-flex align-items-center justify-content-between gap-2">
-          <div class="d-flex align-items-center gap-2">
-            <span>SVP Profiles</span>
-            <span class="badge text-bg-secondary" id="svpProfileCount">0</span>
+    <section class="svp-panel svp-panel-left" id="svpLeftPanel" aria-labelledby="svpProfilesHeading">
+      <div class="swl-svp-pane-tools">
+        <button class="swl-svp-icon-btn" id="btnExpandSVPList" type="button" title="Expand profile list" aria-label="Expand profile list" aria-pressed="false">
+          <i class="fa-solid fa-expand" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="swl-svp-card swl-svp-profile-card">
+        <header class="swl-svp-panel-header">
+          <h2 id="svpProfilesHeading"><i class="fa-solid fa-list-ul" aria-hidden="true"></i> SVP Profiles <span class="swl-svp-count" id="svpProfileCount">0</span></h2>
+          <span id="svpPairStatus" class="swl-svp-muted"></span>
+        </header>
+        <div class="swl-svp-list-toolbar">
+          <span class="swl-svp-muted" id="svpSelectionStatus" aria-live="polite"></span>
+          <div class="swl-svp-actions">
+            <button class="btn btn-outline-secondary btn-sm" id="btnExportSVP" type="button" disabled title="Export the SVP log as CSV"><i class="fa-solid fa-file-csv me-1" aria-hidden="true"></i> CSV</button>
+            <button class="btn btn-outline-danger btn-sm" id="btnDeleteSelectedSVP" type="button" disabled><i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i> Delete</button>
           </div>
-
-          <button class="btn btn-outline-danger btn-sm" id="btnDeleteSelectedSVP" type="button" disabled>
-            <i class="fa-solid fa-trash-can me-1"></i> Delete
-          </button>
         </div>
-
-        <div class="card-body p-0">
+        <div class="swl-svp-list-body">
           <div class="table-responsive svp-table-wrap">
             <table class="table table-hover table-sm align-middle mb-0" id="svpTable">
               <thead class="table-light">
@@ -62,57 +50,69 @@
                   <th class="text-center svp-check-col">
                     <input class="form-check-input" type="checkbox" id="svpSelectAll" title="Select all SVP profiles">
                   </th>
-                  <th>Name</th>
-                  <th>Start Date/Time</th>
-                  <th>ROV</th>
-                  <th>Source File</th>
-                  <th class="text-end">Points</th>
+                  <th data-field="date_utc">Date</th>
+                  <th data-field="time_utc">Time (UTC)</th>
+                  <th data-field="unit_type">Unit type</th>
+                  <th data-field="serial">Unit SN</th>
+                  <th data-field="rov">ROV</th>
+                  <th data-field="dive">Dive</th>
+                  <th class="svp-files-col" title="Raw and processed companion file status">Files</th>
+                  <th data-field="coord_e" id="svpEastHead">East (WGS84 UTM33 S)</th>
+                  <th data-field="coord_n" id="svpNorthHead">North (WGS84 UTM33 S)</th>
+                  <th data-field="latitude">Latitude (WGS 84)</th>
+                  <th data-field="longitude">Longitude (WGS 84)</th>
+                  <th data-field="bottom_depth">Depth (m)</th>
+                  <th data-field="surface_velocity">Surface Velocity (m/s)</th>
+                  <th data-field="mean_velocity" title="Harmonic mean over valid depth samples">Average Velocity (m/s)</th>
+                  <th data-field="seabed_velocity">Seabed Velocity (m/s)</th>
+                  <th data-field="mean_density">Mean Density (kg/m³)</th>
                 </tr>
               </thead>
               <tbody id="svpTableBody">
                 <tr>
-                  <td colspan="6" class="text-center text-muted py-4">No profiles loaded</td>
+                  <td colspan="17" class="text-center text-muted py-4">No profiles loaded</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
       </div>
+    </section>
+
+    <div class="svp-divider" id="svpDivider" role="separator" tabindex="0" aria-orientation="vertical"
+         aria-label="Resize SVP profile and QC panels" aria-valuemin="28" aria-valuemax="72" aria-valuenow="43"
+         aria-controls="svpLeftPanel svpRightPanel" title="Drag to resize; double-click to reset">
+      <span class="swl-svp-divider-grip" aria-hidden="true"></span>
     </div>
 
-    <div class="svp-divider" id="svpDivider" aria-label="Resize panels" title="Drag to resize"></div>
-
-    <div class="svp-panel svp-panel-right" id="svpRightPanel">
-      <div class="card h-100 shadow-sm border-0">
-        <div class="card-header d-flex align-items-center justify-content-between">
-          <span>Profile Details</span>
-          <span class="text-muted small" id="svpSelectedLabel">Nothing selected</span>
+    <section class="svp-panel svp-panel-right" id="svpRightPanel" aria-label="SVP quality control">
+      <div class="swl-svp-qc-toolbar">
+        <ul class="nav swl-svp-tabs" id="svpViewTabs" role="tablist" aria-label="SVP QC views">
+          <li class="nav-item" role="presentation"><button class="nav-link active" id="svp-map-tab" data-bs-toggle="tab" data-bs-target="#svp-map-pane" type="button" role="tab" aria-controls="svp-map-pane" aria-selected="true"><i class="fa-solid fa-map-location-dot me-1" aria-hidden="true"></i> Location Map</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="svp-plot-tab" data-bs-toggle="tab" data-bs-target="#svp-plot-pane" type="button" role="tab" aria-controls="svp-plot-pane" aria-selected="false"><i class="fa-solid fa-chart-line me-1" aria-hidden="true"></i> Profile</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="svp-statistics-tab" data-bs-toggle="tab" data-bs-target="#svp-statistics-pane" type="button" role="tab" aria-controls="svp-statistics-pane" aria-selected="false"><i class="fa-solid fa-chart-column me-1" aria-hidden="true"></i> Statistics</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="svp-data-tab" data-bs-toggle="tab" data-bs-target="#svp-data-pane" type="button" role="tab" aria-controls="svp-data-pane" aria-selected="false"><i class="fa-solid fa-table me-1" aria-hidden="true"></i> Data Table</button></li>
+        </ul>
+        <button class="swl-svp-icon-btn" id="btnExpandSVPQC" type="button" title="Expand QC panel" aria-label="Expand QC panel" aria-pressed="false"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
+      </div>
+      <div class="swl-svp-card swl-svp-qc-card">
+        <div id="svpDetailsBox" class="swl-svp-details">
+          <div class="swl-svp-muted">Select an SVP profile from the left table.</div>
         </div>
-        <div class="card-body svp-detail-scroll p-0">
-          <ul class="nav nav-tabs px-3 pt-2 svp-view-tabs" id="svpViewTabs" role="tablist">
-            <li class="nav-item" role="presentation"><button class="nav-link active" id="svp-map-tab" data-bs-toggle="tab" data-bs-target="#svp-map-pane" type="button" role="tab">Map</button></li>
-            <li class="nav-item" role="presentation"><button class="nav-link" id="svp-plot-tab" data-bs-toggle="tab" data-bs-target="#svp-plot-pane" type="button" role="tab">Plot</button></li>
-            <li class="nav-item" role="presentation"><button class="nav-link" id="svp-statistics-tab" data-bs-toggle="tab" data-bs-target="#svp-statistics-pane" type="button" role="tab">Statistics</button></li>
-            <li class="nav-item" role="presentation"><button class="nav-link" id="svp-data-tab" data-bs-toggle="tab" data-bs-target="#svp-data-pane" type="button" role="tab">Data Table</button></li>
-          </ul>
-
-          <div id="svpDetailsBox" class="p-3 border-bottom">
-            <div class="text-muted">Select an SVP profile from the left table.</div>
-          </div>
-
+        <div class="swl-svp-selected" id="svpSelectedLabel" aria-live="polite" hidden>Nothing selected</div>
           <div class="tab-content svp-tab-content" id="svpViewTabContent">
-            <div class="tab-pane fade show active h-100" id="svp-map-pane" role="tabpanel">
+            <div class="tab-pane fade show active" id="svp-map-pane" role="tabpanel" aria-labelledby="svp-map-tab">
               <div id="svpMapBox" class="svp-view-box"><div class="text-muted small p-3">Loading SVP map...</div></div>
             </div>
-            <div class="tab-pane fade h-100" id="svp-plot-pane" role="tabpanel">
+            <div class="tab-pane fade" id="svp-plot-pane" role="tabpanel" aria-labelledby="svp-plot-tab">
               <div id="svpPlotBox" class="svp-view-box"><div class="text-muted small p-3">Select an SVP profile to load the plot.</div></div>
             </div>
-            <div class="tab-pane fade h-100" id="svp-statistics-pane" role="tabpanel">
-              <div id="svpStatisticsBox" class="svp-statistics-wrap p-3">
-                <div class="text-muted small">Average curves for all SVP profiles will load here.</div>
+            <div class="tab-pane fade" id="svp-statistics-pane" role="tabpanel" aria-labelledby="svp-statistics-tab">
+              <div id="svpStatisticsBox" class="svp-statistics-wrap">
+                <div class="text-muted small">Average curves and all processed casts load on demand.</div>
               </div>
             </div>
-            <div class="tab-pane fade h-100" id="svp-data-pane" role="tabpanel">
+            <div class="tab-pane fade" id="svp-data-pane" role="tabpanel" aria-labelledby="svp-data-tab">
               <div class="table-responsive svp-data-table-wrap">
                 <table class="table table-sm table-striped table-hover mb-0" id="svpDataTable">
                   <thead class="table-light"><tr><th>#</th><th>Depth (m)</th><th>Velocity (m/s)</th><th>Salinity (PSU)</th><th>Temperature (°C)</th><th>Conductivity (mS/cm)</th><th>Density (kg/m³)</th></tr></thead>
@@ -121,11 +121,9 @@
               </div>
             </div>
           </div>
-        </div>
       </div>
-    </div>
+    </section>
   </div>
-
 </div>
 
 {% include "svp/modals/_upload_modal.html" %}
@@ -133,5 +131,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script type="module" src="{% static 'svp/js/init.js' %}"></script>
+<script type="module" src="{% static 'svp/js/init.js' %}?v=20261230-svpqc2"></script>
 {% endblock %}

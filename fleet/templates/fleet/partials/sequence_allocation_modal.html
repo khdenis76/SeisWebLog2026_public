@@ -1,0 +1,80 @@
+{# SWL STATIONS AND SEQUENCE ALLOCATION V1 #}
+<div class="modal fade" id="swl-seq-assignModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+
+      <div class="modal-header">
+        <h6 class="modal-title" id="swl-seq-modalTitle">Add Assignment</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="alert alert-danger d-none" id="swl-seq-modalErr"></div>
+
+        <input type="hidden" id="swl-seq-row-id">
+
+        <div class="row g-2">
+          <div class="col-md-3">
+            <label class="form-label">Seq First</label>
+            <input type="number" class="form-control form-control-sm" id="swl-seq-seq-first" min="0">
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label">Seq Last</label>
+            <input type="number" class="form-control form-control-sm" id="swl-seq-seq-last" min="1">
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Vessel</label>
+            <select class="form-select form-select-sm" id="swl-seq-vessel-id"></select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Purpose</label>
+            <select class="form-select form-select-sm" id="swl-seq-purpose"></select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Comments</label>
+            <input type="text" class="form-control form-control-sm" id="swl-seq-comments" maxlength="500">
+          </div>
+
+          <div class="col-md-4">
+            <div class="form-check mt-4">
+              <input class="form-check-input" type="checkbox" id="swl-seq-is-active" checked>
+              <label class="form-check-label" for="swl-seq-is-active">Active</label>
+            </div>
+          </div>
+
+          <div class="col-md-8">
+            <div class="form-check mt-4">
+              <input class="form-check-input" type="checkbox" id="swl-seq-allow-overlap">
+              <label class="form-check-label" for="swl-seq-allow-overlap">
+                Allow overlap (not recommended)
+              </label>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-sm btn-primary" id="swl-seq-btn-save">
+          <i class="fas fa-save me-1"></i>Save
+        </button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  window.SEQ_API = {
+    list: "{% url 'fleet:api_seq_assign_list' %}",
+    add: "{% url 'fleet:api_seq_assign_add' %}",
+    update: "{% url 'fleet:api_seq_assign_update' %}",
+    del: "{% url 'fleet:api_seq_assign_delete' %}",
+    csrf: "{{ csrf_token }}",
+  };
+</script>

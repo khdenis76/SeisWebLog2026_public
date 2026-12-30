@@ -1,0 +1,68 @@
+/* Project Map + Preplot Statistics, scoped to the combined page. */
+#preplot-workspace #pills-map-page { container: swl-project-map / inline-size; }
+#preplot-workspace #pills-map-page .swl-map-combined-toolbar {
+  display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px;
+  margin-bottom:8px; min-width:0;
+}
+#preplot-workspace #pills-map-page .swl-map-combined-toolbar .pp-map-toolbar {
+  margin:0; flex:1 1 auto; justify-content:flex-start; gap:10px;
+}
+#preplot-workspace #pills-map-page #swl-toggle-map-statistics {
+  display:inline-flex; align-items:center; gap:6px; white-space:normal;
+  color:var(--pp-text); background:var(--pp-panel); border:1px solid var(--pp-line);
+  padding:5px 9px; font-size:12px; font-weight:550; margin-inline-start:auto;
+}
+#preplot-workspace #pills-map-page #swl-toggle-map-statistics:hover {
+  background:var(--pp-hover); border-color:var(--pp-accent);
+}
+#preplot-workspace #pills-map-page .swl-map-combined-grid {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:stretch;
+  min-width:0; width:100%;
+}
+#preplot-workspace #pills-map-page .swl-map-main,
+#preplot-workspace #pills-map-page .swl-map-statistics {
+  min-width:0; max-width:100%;
+}
+#preplot-workspace #pills-map-page .swl-map-statistics[hidden] { display:none!important; }
+#preplot-workspace #pills-map-page .swl-map-stat-scroll { min-width:0; }
+#preplot-workspace #pills-map-page .swl-map-statistics #preplot-statcard {
+  width:100%; min-width:0; max-width:100%; margin:0!important;
+  grid-template-columns:minmax(0,1fr);
+}
+/* The professional statistics dashboard retains all original data and file lists. */
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-columns {
+  grid-template-columns:minmax(0,1fr); gap:10px;
+}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-dashboard-header {margin:0 0 8px}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-section { padding:10px; gap:9px; }
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-section-header h3 { font-size:13px; }
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-section-icon { width:26px; height:26px; flex-basis:26px; }
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-kpis {grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-kpi {padding:7px 8px}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-kpi-label {font-size:11px; margin-bottom:3px}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-kpi-value {font-size:16px}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-total .swl-stat-kpi-value {font-size:21px}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-table {font-size:11.5px}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-table :is(th,td) {padding:5px 3px}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-files {padding-top:8px}
+#preplot-workspace #pills-map-page #preplot-statcard .swl-stat-file-list li {font-size:11px; padding:5px 6px}
+/* Older table-based preplot statistics are supported as well. */
+#preplot-workspace #pills-map-page #preplot-statcard > .card-body {min-width:0; overflow:visible; padding:8px!important}
+#preplot-workspace #pills-map-page #preplot-statcard .table {table-layout:fixed; width:100%; max-width:100%}
+#preplot-workspace #pills-map-page #preplot-statcard .table :is(th,td) {white-space:normal; overflow-wrap:anywhere; word-break:normal}
+#preplot-workspace #pills-map-page #preplot-statcard .table td:first-child:not([colspan]) {width:49%}
+#preplot-workspace #pills-map-page .swl-map-stat-scroll:focus-visible {outline:2px solid var(--pp-accent);outline-offset:-2px}
+/* Wide actual panel: map remains large; vertically stacked statistics scroll independently. */
+@container swl-project-map (min-width: 770px) {
+  #preplot-workspace #pills-map-page .swl-map-combined-grid:not(.swl-map-stats-hidden) {
+    grid-template-columns:minmax(0,1fr) minmax(275px,28%);
+  }
+  #preplot-workspace #pills-map-page .swl-map-statistics {position:relative; min-height:0}
+  #preplot-workspace #pills-map-page .swl-map-stat-scroll {
+    position:absolute; inset:0; overflow:auto; scrollbar-width:thin;
+    overscroll-behavior-y:contain; padding:0 4px 1px 0;
+  }
+}
+@container (max-width: 250px) {
+  #preplot-workspace #pills-map-page #preplot-statcard .swl-stat-kpis {grid-template-columns:minmax(0,1fr)}
+}

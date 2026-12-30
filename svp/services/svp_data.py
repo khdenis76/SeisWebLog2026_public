@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 from .svp_parser import SVPParser
+from .svp_qc import finite, filename_identity, dive_from_name, parse_utm_epsg, utm_to_wgs84, summarize_points, profile_for_display
 
 @dataclass
 class SVPProfileRow:
@@ -85,7 +86,7 @@ class SVPData:
         if not s:
             return None
         try:
-            return float(s)
+            return finite(s)
         except Exception:
             return None
 
@@ -271,6 +272,10 @@ class SVPData:
             self._ensure_column(conn, "svp_profiles", "source_svp_raw_header", "TEXT")
             self._ensure_column(conn, "svp_profiles", "import_mode", "TEXT")
             self._ensure_column(conn, "svp_points", "conductivity_mscm", "REAL")
+            self._ensure_column(conn, "svp_profiles", "dive", "INTEGER")
+            self._ensure_column(conn, "svp_profiles", "unit_type", "TEXT")
+            self._ensure_column(conn, "svp_profiles", "coord_epsg", "INTEGER")
+            self._ensure_column(conn, "svp_profiles", "qc_method", "TEXT")
 
     # ------------------------------------------------------------------
     # Read
@@ -297,8 +302,8 @@ class SVPData:
             params.append(limit)
 
         with self._connect() as conn:
-            rows = conn.execute(sql, params).fetchall()
-            return [dict(r) for r in rows]
+            rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        return [self._display_profile(row) for row in rows]
 
     def get_profile(self, svp_id: int) -> dict[str, Any] | None:
         with self._connect() as conn:
@@ -317,7 +322,20 @@ class SVPData:
                 """,
                 (svp_id,),
             ).fetchone()
-            return dict(row) if row else None
+            profile = dict(row) if row else None
+        return self._display_profile(profile) if profile else None
+
+    def _display_profile(self, profile):
+        # Read-only correction for historical processed casts which used an arithmetic mean.
+        # Historical raw/merged-pair data remains flagged as raw and must be reimported
+        # with its .svp before it is eligible for aggregate QC.
+        if str(profile.get("profile_source") or "").lower() == "processed" and not profile.get("qc_method"):
+            try:
+                profile.update(summarize_points(self.get_points(profile["id"])))
+                profile["qc_method"] = "harmonic-per-depth"
+            except ValueError:
+                pass
+        return profile_for_display(profile)
 
     def get_points(self, svp_id: int) -> list[dict[str, Any]]:
         with self._connect() as conn:
@@ -352,7 +370,7 @@ class SVPData:
         """Return all SVP positions and RPPreplot coordinates only."""
         with self._connect() as conn:
             svp_rows = [dict(r) for r in conn.execute(
-                "SELECT id, name, rov, timestamp, coord_e, coord_n, bottom_depth FROM svp_profiles "
+                "SELECT id, name, rov, timestamp, dive, coord_e, coord_n, coord_epsg, latitude, longitude, bottom_depth, profile_source FROM svp_profiles "
                 "WHERE coord_e IS NOT NULL AND coord_n IS NOT NULL ORDER BY timestamp, id"
             ).fetchall()]
 
@@ -410,6 +428,9 @@ class SVPData:
         if not points:
             raise ValueError("SVP profile must contain at least one point.")
 
+        profile = dict(profile)
+        profile.update(summarize_points(points))
+        profile["qc_method"] = "harmonic-per-depth"
         now = self._utcnow_str()
 
         with self._connect() as conn:
@@ -487,6 +508,8 @@ class SVPData:
                 ),
             )
             svp_id = int(cur.lastrowid)
+            conn.execute("UPDATE svp_profiles SET dive=?, unit_type=?, coord_epsg=?, qc_method=? WHERE id=?",
+                         (profile.get("dive"), profile.get("unit_type"), profile.get("coord_epsg"), profile.get("qc_method"), svp_id))
             self._insert_points(conn, svp_id, points)
             return svp_id
 
@@ -497,6 +520,12 @@ class SVPData:
         points: list[dict[str, Any]] | None = None,
         replace_points: bool = False,
     ) -> None:
+        profile = dict(profile)
+        if replace_points:
+            if not points:
+                raise ValueError("Cannot replace SVP with empty points.")
+            profile.update(summarize_points(points))
+            profile["qc_method"] = "harmonic-per-depth"
         now = self._utcnow_str()
 
         with self._connect() as conn:
@@ -573,6 +602,8 @@ class SVPData:
                 ),
             )
 
+            conn.execute("UPDATE svp_profiles SET dive=COALESCE(?,dive), unit_type=COALESCE(?,unit_type), coord_epsg=COALESCE(?,coord_epsg), qc_method=COALESCE(?,qc_method) WHERE id=?",
+                         (profile.get("dive"), profile.get("unit_type"), profile.get("coord_epsg"), profile.get("qc_method"), svp_id))
             if replace_points:
                 conn.execute("DELETE FROM svp_points WHERE svp_id = ?", (svp_id,))
                 if points:
@@ -688,316 +719,207 @@ class SVPData:
         return SVPParser.parse(text, setup)
 
 
-    def import_uploaded_profile(
-        self,
-        file_000_obj,
-        file_svp_obj=None,
-        *,
-        name: str | None = None,
-        notes: str | None = None,
-        rov: str | None = None,
-        coord_e=None,
-        coord_n=None,
-        instrument_model: str | None = None,
-        config_id: int | None = None,
-    ) -> int:
+    def _find_existing_cast(self, *filenames):
+        """Match both companion extensions, even when uploaded in different batches.
+
+        Prefer exact case-insensitive stems. Timestamp+instrument serial is the
+        fallback for older naming conventions; ambiguous historical duplicates
+        are never auto-deleted or silently merged.
         """
-        Import one SVP profile where .000 is the main measured profile.
+        names = [Path(str(n)).name for n in filenames if n]
+        stems = {Path(n).stem.casefold() for n in names}
+        identities = {(i["timestamp"], i["serial"]) for n in names
+                      if (i := filename_identity(n))["timestamp"] and i["serial"]}
+        exact, fallback = [], []
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM svp_profiles").fetchall()
+        for row in rows:
+            stored = [row[k] for k in ("source_000_file", "source_svp_file", "source_file_name") if row[k]]
+            # Older merged pairs occasionally used "raw.000 + processed.svp".
+            stored = [part.strip() for value in stored for part in str(value).split(" + ")]
+            if any(Path(n).stem.casefold() in stems for n in stored):
+                exact.append(row)
+                continue
+            if any((i["timestamp"], i["serial"]) in identities for n in stored
+                   if (i := filename_identity(n))["timestamp"] and i["serial"]):
+                fallback.append(row)
+        candidates = exact + fallback
+        if len(candidates) > 1:
+            raise ValueError("Multiple existing casts match this .000/.svp pair. Resolve the historical duplicate rows first.")
+        return dict(candidates[0]) if candidates else None
 
-        .svp file is optional and is used only for:
-          - ROV
-          - Easting / Northing
-          - Instrument model
+    def _import_cast(self, file_000=None, file_svp=None, *, name=None, notes=None,
+                     rov=None, coord_e=None, coord_n=None, instrument_model=None,
+                     config_id=None, dive=None, coord_epsg=None):
+        if file_000 is None and file_svp is None:
+            raise ValueError("No SVP file supplied.")
+        raw_name = getattr(file_000, "name", None)
+        svp_name = getattr(file_svp, "name", None)
+        source = svp_name or raw_name
+        identity = filename_identity(source)
+        raw_text = self._read_uploaded_text(file_000) if file_000 is not None else None
+        raw_meta = {}
+        raw_header = None
+        if raw_text is not None:
+            head = []
+            for line in raw_text.splitlines():
+                head.append(line)
+                if line.startswith("Date / Time"):
+                    break
+                if "\t" in line:
+                    key, value = line.split("\t", 1)
+                    raw_meta[key.strip(" :")] = value.strip()
+            raw_header = "\n".join(head)
 
-        Manual modal values are fallback when .svp is missing/incomplete,
-        and they override .svp when entered.
-        """
-        if not file_000_obj:
-            raise ValueError("Missing .000 file.")
+        prior = self._find_existing_cast(raw_name, svp_name)
+        raw_dive = getattr(file_000, "dive", None)
+        svp_dive = getattr(file_svp, "dive", None)
+        if raw_dive is not None and svp_dive is not None and raw_dive != svp_dive:
+            raise ValueError("Dive number mismatch between .000 and .svp folder metadata.")
+        detected_dive = svp_dive or raw_dive or dive_from_name(source) or dive
+        if prior and prior.get("dive") is not None and detected_dive is not None and int(prior["dive"]) != int(detected_dive):
+            raise ValueError("The incoming dive number conflicts with the existing profile.")
+        if file_svp is None and prior and str(prior.get("profile_source") or "").lower() == "processed":
+            # Companion raw file arriving later is metadata only. Do not parse
+            # or replace the processed sound-speed/density samples.
+            if not raw_header or not raw_meta.get("Serial No."):
+                raise ValueError("Invalid raw .000 file: missing instrument serial.")
+            raw_serial = raw_meta.get("Serial No.")
+            if prior.get("serial") and str(prior["serial"]) != str(raw_serial):
+                raise ValueError("SN mismatch between the stored processed SVP and raw file.")
+            prior["serial"] = prior.get("serial") or raw_serial
+            prior["timestamp"] = self._parse_datetime_flexible(raw_meta.get("Time Stamp")) or prior.get("timestamp") or identity["timestamp"]
+            prior["instrument_model"] = prior.get("instrument_model") or raw_meta.get("Model Name")
+            prior["dive"] = prior.get("dive") if prior.get("dive") is not None else detected_dive
+            prior["source_000_file"] = raw_name
+            prior["source_000_raw_header"] = raw_header
+            prior["file_type"] = "000+svp"
+            prior["import_mode"] = "processed_pair"
+            if not prior.get("coord_epsg") and coord_epsg and prior.get("coord_e") is not None and prior.get("coord_n") is not None:
+                prior["coord_epsg"] = parse_utm_epsg(coord_epsg)
+                prior["latitude"], prior["longitude"] = utm_to_wgs84(prior["coord_e"], prior["coord_n"], prior["coord_epsg"])
+            self.update_profile(int(prior["id"]), prior, replace_points=False)
+            return int(prior["id"])
 
-        name_000 = getattr(file_000_obj, "name", "profile.000")
-        text_000 = self._read_uploaded_text(file_000_obj)
-
-        # Parse .000 with selected saved config when provided.
-        # This keeps your existing configurable parser workflow for .000 files.
-        if config_id:
-            parsed_000 = self._parse_text_with_saved_config(
-                text_000,
-                config_id=int(config_id),
-                detected_name=name_000,
-            )
-        else:
-            parsed_000 = self.parse_000_text(text_000)
-
-        profile_000 = parsed_000.get("profile") or {}
-        points = parsed_000.get("points") or []
-
-        if not points:
-            raise ValueError("No SVP profile points found in .000 file.")
-
-        merged = profile_000.copy()
-        profile_svp: dict[str, Any] = {}
-        source_svp_file = None
-        source_svp_raw_header = None
-
-        if file_svp_obj:
-            source_svp_file = getattr(file_svp_obj, "name", "profile.svp")
-            text_svp = self._read_uploaded_text(file_svp_obj)
-            parsed_svp = self.parse_svp_text(text_svp)
-            profile_svp = parsed_svp.get("profile") or {}
-            source_svp_raw_header = profile_svp.get("raw_header")
-
-            # Important: from .svp take only requested metadata.
-            for key in ["rov", "coord_e", "coord_n", "instrument_model"]:
-                if not self._is_blank(profile_svp.get(key)):
-                    merged[key] = profile_svp.get(key)
-
-        # Manual values from modal override .svp values when entered.
-        if not self._is_blank(rov):
-            merged["rov"] = str(rov).strip()
-
-        if not self._is_blank(coord_e):
-            merged["coord_e"] = self._to_float(coord_e)
-
-        if not self._is_blank(coord_n):
-            merged["coord_n"] = self._to_float(coord_n)
-
-        if not self._is_blank(instrument_model):
-            merged["instrument_model"] = str(instrument_model).strip()
-
-        merged["file_type"] = "000+svp" if file_svp_obj else "000"
-        merged["import_mode"] = "merged_pair" if file_svp_obj else "manual_metadata"
-        merged["source_file_name"] = f"{name_000} + {source_svp_file}" if source_svp_file else name_000
-        merged["source_000_file"] = name_000
-        merged["source_svp_file"] = source_svp_file
-        merged["source_000_raw_header"] = profile_000.get("raw_header")
-        merged["source_svp_raw_header"] = source_svp_raw_header
-        merged["raw_header"] = (
-            "===== .000 HEADER =====\n"
-            f"{profile_000.get('raw_header') or ''}\n\n"
-            "===== .svp HEADER =====\n"
-            f"{source_svp_raw_header or ''}"
-        )
-
-        # Default profile name must be the .000 file name.
-        # The user can override it with the optional Name field in the modal.
-        if name:
-            merged["name"] = name
-        else:
-            merged["name"] = str(name_000).rsplit(".", 1)[0]
-
-        if notes:
-            merged["notes"] = notes
-
-        missing = []
-        if self._is_blank(merged.get("rov")):
-            missing.append("ROV")
-        if self._is_blank(merged.get("coord_e")):
-            missing.append("Easting")
-        if self._is_blank(merged.get("coord_n")):
-            missing.append("Northing")
-        if self._is_blank(merged.get("instrument_model")):
-            missing.append("Instrument Model")
-
-        if missing:
-            raise ValueError(
-                "Missing metadata: "
-                + ", ".join(missing)
-                + ". Upload .svp file or enter these values manually."
-            )
-
-        return self.create_profile(profile=merged, points=points)
-
-
-
-
-    def import_standalone_svp(
-        self,
-        file_svp_obj,
-        *,
-        name: str | None = None,
-        notes: str | None = None,
-        rov: str | None = None,
-        coord_e=None,
-        coord_n=None,
-        instrument_model: str | None = None,
-        config_id: int | None = None,
-    ) -> int:
-        if not file_svp_obj:
-            raise ValueError("Missing .svp file.")
-
-        source_name = getattr(file_svp_obj, "name", "profile.svp")
-        text = self._read_uploaded_text(file_svp_obj)
-        if config_id:
-            parsed = self._parse_text_with_saved_config(
-                text, config_id=int(config_id), detected_name=source_name
-            )
-        else:
-            parsed = self.parse_svp_text(text)
-
-        profile = (parsed.get("profile") or {}).copy()
-        points = parsed.get("points") or []
-        if not points:
-            raise ValueError("No SVP profile points found in .svp file.")
-
-        overrides = {
-            "rov": rov,
-            "coord_e": coord_e,
-            "coord_n": coord_n,
-            "instrument_model": instrument_model,
-        }
-        for key, value in overrides.items():
-            if not self._is_blank(value):
-                profile[key] = self._to_float(value) if key in {"coord_e", "coord_n"} else str(value).strip()
-
-        profile["name"] = name or profile.get("name") or Path(source_name).stem
-        profile["notes"] = notes
-        profile["source_file_name"] = source_name
-        profile["source_svp_file"] = source_name
-        profile["source_svp_raw_header"] = profile.get("raw_header")
-        profile["import_mode"] = "standalone_svp"
-        profile["file_type"] = "svp"
-        return self.create_profile(profile=profile, points=points)
-
-    def import_uploaded_batch(
-        self,
-        files,
-        *,
-        name: str | None = None,
-        notes: str | None = None,
-        rov: str | None = None,
-        coord_e=None,
-        coord_n=None,
-        instrument_model: str | None = None,
-        config_id: int | None = None,
-    ) -> dict[str, Any]:
-        upload_files = list(files or [])
-        if not upload_files:
-            raise ValueError("No SVP files selected.")
-
-        files_000, files_svp, unsupported = [], [], []
-        for f in upload_files:
-            fname = getattr(f, "name", "") or ""
-            ext = Path(fname).suffix.lower()
-            if ext == ".000":
-                files_000.append(f)
-            elif ext == ".svp":
-                files_svp.append(f)
+        if file_svp is not None:
+            text = self._read_uploaded_text(file_svp)
+            # A saved .000 format must not override the standard processed SVP
+            # data. A saved .svp format still works when explicitly selected.
+            cfg = self.get_format_config(int(config_id)) if config_id else None
+            if cfg and str(cfg.get("file_ext") or "").lower() == ".svp":
+                parsed = self._parse_text_with_saved_config(text, config_id=int(config_id), detected_name=svp_name)
             else:
-                unsupported.append(fname)
-        if unsupported:
-            raise ValueError("Unsupported file type(s): " + ", ".join(unsupported))
+                parsed = self.parse_svp_text(text)
+            profile = dict(parsed["profile"])
+            points = parsed["points"]
+            profile["profile_source"] = "Processed"
+            profile["file_type"] = "000+svp" if file_000 is not None else "svp"
+            profile["import_mode"] = "processed_pair" if file_000 is not None else "standalone_svp"
+            profile["source_svp_raw_header"] = profile.get("raw_header")
+            if profile.get("serial") and raw_meta.get("Serial No.") and str(profile["serial"]) != str(raw_meta["Serial No."]):
+                raise ValueError("SN mismatch between the processed SVP and raw file.")
+        else:
+            parsed = (self._parse_text_with_saved_config(raw_text, config_id=int(config_id), detected_name=raw_name)
+                      if config_id else self.parse_000_text(raw_text))
+            profile, points = dict(parsed["profile"]), parsed["points"]
+            profile["profile_source"] = "Raw"
+            profile["file_type"] = "000"
+            profile["import_mode"] = "raw_only"
 
-        svp_by_stem = {Path(getattr(f, "name", "")).stem.lower(): f for f in files_svp}
-        unused_svp = set(id(f) for f in files_svp)
-        imported, failed, missing_svp = [], [], []
-        total_profiles = len(files_000) + (len(files_svp) if not files_000 else 0)
+        profile["name"] = name or Path(source).stem
+        profile["source_file_name"] = source
+        profile["source_000_file"] = raw_name
+        profile["source_svp_file"] = svp_name
+        profile["source_000_raw_header"] = raw_header
+        profile["timestamp"] = self._parse_datetime_flexible(raw_meta.get("Time Stamp")) or identity["timestamp"] or profile.get("timestamp")
+        profile["serial"] = profile.get("serial") or raw_meta.get("Serial No.") or identity["serial"]
+        profile["unit_type"] = identity["unit_type"] or (re.search(r"(?i)SVX2", str(profile.get("instrument_model") or "")) and "SVX2") or profile.get("instrument_model")
+        for field, value in {"rov": rov, "coord_e": coord_e, "coord_n": coord_n,
+                             "instrument_model": instrument_model}.items():
+            if self._is_blank(profile.get(field)) and not self._is_blank(value):
+                profile[field] = self._to_float(value) if field in ("coord_e", "coord_n") else str(value).strip()
+        profile["instrument_model"] = profile.get("instrument_model") or raw_meta.get("Model Name")
+        profile["dive"] = detected_dive
+        profile["coord_epsg"] = parse_utm_epsg(coord_epsg)
+        if profile["coord_epsg"] and profile.get("coord_e") is not None and profile.get("coord_n") is not None:
+            profile["latitude"], profile["longitude"] = utm_to_wgs84(profile["coord_e"], profile["coord_n"], profile["coord_epsg"])
+        # Header Latitude is sometimes a processing setting, not the actual location.
+        else:
+            profile["latitude"] = profile["longitude"] = None
+        if notes:
+            profile["notes"] = notes
 
-        for file_000 in files_000:
-            file_name_000 = getattr(file_000, "name", "profile.000")
-            matched_svp = self._match_svp_for_000(file_000, files_svp, svp_by_stem, unused_svp)
+        # Promote a previously raw-only cast, or refresh the same complete cast.
+        if prior:
+            if profile.get("serial") and prior.get("serial") and str(profile["serial"]) != str(prior["serial"]):
+                raise ValueError("Instrument serial differs from the existing cast.")
+            if file_000 is None and prior.get("source_000_file") and prior.get("timestamp"):
+                profile["timestamp"] = prior["timestamp"]
+            for field in ("dive", "rov", "coord_e", "coord_n", "coord_epsg", "notes", "source_000_file", "source_000_raw_header", "source_svp_file", "source_svp_raw_header"):
+                if self._is_blank(profile.get(field)):
+                    profile[field] = prior.get(field)
+            if profile.get("source_000_file") and profile.get("source_svp_file"):
+                profile["file_type"] = "000+svp"
+                profile["import_mode"] = "processed_pair" if profile.get("profile_source") == "Processed" else "raw_pair_legacy"
+            if profile.get("coord_epsg") and profile.get("coord_e") is not None and profile.get("coord_n") is not None:
+                profile["latitude"], profile["longitude"] = utm_to_wgs84(profile["coord_e"], profile["coord_n"], profile["coord_epsg"])
+            self.update_profile(int(prior["id"]), profile, points, replace_points=True)
+            return int(prior["id"])
+        return self.create_profile(profile, points)
+
+    def import_uploaded_profile(self, file_000_obj, file_svp_obj=None, **kwargs):
+        return self._import_cast(file_000_obj, file_svp_obj, **kwargs)
+
+    def import_standalone_svp(self, file_svp_obj, **kwargs):
+        return self._import_cast(None, file_svp_obj, **kwargs)
+
+    def import_uploaded_batch(self, files, *, name=None, notes=None, rov=None, coord_e=None,
+                              coord_n=None, instrument_model=None, config_id=None, dive=None,
+                              coord_epsg=None):
+        from .svp_archive import expand_uploads
+        upload_files, ignored = expand_uploads(list(files or []))
+        if dive not in (None, ""):
+            dive = int(dive)
+            if dive < 0:
+                raise ValueError("Dive number must be nonnegative.")
+        else:
+            dive = None
+        coord_epsg = parse_utm_epsg(coord_epsg)
+        raw_files = [f for f in upload_files if Path(f.name).suffix.lower() == ".000"]
+        proc_files = [f for f in upload_files if Path(f.name).suffix.lower() == ".svp"]
+        unused = {id(f) for f in proc_files}
+        pairs = []
+        for raw in raw_files:
+            exact = [f for f in proc_files if id(f) in unused and Path(f.name).stem.lower() == Path(raw.name).stem.lower()]
+            if not exact:
+                key = filename_identity(raw.name)
+                exact = [f for f in proc_files if id(f) in unused and key["timestamp"] and key["serial"]
+                         and (lambda other: other["timestamp"] == key["timestamp"] and other["serial"] == key["serial"])(filename_identity(f.name))]
+            if len(exact) > 1:
+                raise ValueError(f"Ambiguous .svp match for {raw.name}")
+            match = exact[0] if exact else None
+            if match is not None:
+                unused.remove(id(match))
+            pairs.append((raw, match))
+        pairs.extend((None, f) for f in proc_files if id(f) in unused)
+        imported, failed, missing_svp, missing_000 = [], [], [], []
+        for raw, proc in pairs:
             try:
-                profile_id = self.import_uploaded_profile(
-                    file_000_obj=file_000, file_svp_obj=matched_svp,
-                    name=name if total_profiles == 1 else None, notes=notes, rov=rov,
-                    coord_e=coord_e, coord_n=coord_n, instrument_model=instrument_model,
-                    config_id=config_id,
-                )
-                imported.append({"profile_id": profile_id, "file_000": file_name_000,
-                                 "file_svp": getattr(matched_svp, "name", None) if matched_svp else None})
-                if matched_svp:
-                    unused_svp.discard(id(matched_svp))
-                else:
-                    missing_svp.append(file_name_000)
-            except Exception as exc:
-                failed.append({"file": file_name_000, "file_000": file_name_000,
-                               "file_svp": getattr(matched_svp, "name", None) if matched_svp else None,
-                               "error": str(exc)})
-
-        # A standalone .svp is a complete processed profile. Import every unpaired one.
-        for file_svp in files_svp:
-            if id(file_svp) not in unused_svp:
-                continue
-            file_name_svp = getattr(file_svp, "name", "profile.svp")
-            try:
-                profile_id = self.import_standalone_svp(
-                    file_svp, name=name if total_profiles == 1 else None, notes=notes,
-                    rov=rov, coord_e=coord_e, coord_n=coord_n,
+                profile_id = self._import_cast(raw, proc, name=name if len(pairs)==1 else None,
+                    notes=notes, rov=rov, coord_e=coord_e, coord_n=coord_n,
                     instrument_model=instrument_model, config_id=config_id,
-                )
-                imported.append({"profile_id": profile_id, "file_000": None, "file_svp": file_name_svp})
-                unused_svp.discard(id(file_svp))
+                    dive=dive, coord_epsg=coord_epsg)
+                stored = self.get_profile(profile_id)
+                imported.append({"profile_id": profile_id, "file_000": stored.get("source_000_file"), "file_svp": stored.get("source_svp_file")})
+                if not stored.get("source_svp_file"):
+                    missing_svp.append(stored.get("name"))
+                if not stored.get("source_000_file"):
+                    missing_000.append(stored.get("name"))
             except Exception as exc:
-                failed.append({"file": file_name_svp, "file_000": None,
-                               "file_svp": file_name_svp, "error": str(exc)})
-
-        return {
-            "success": not failed, "imported_count": len(imported),
-            "failed_count": len(failed), "missing_svp_count": len(missing_svp),
-            "unmatched_svp_count": 0, "imported": imported, "failed": failed,
-            "missing_svp": missing_svp, "unmatched_svp": [],
-        }
-
-    def _match_svp_for_000(self, file_000, files_svp, svp_by_stem: dict[str, Any], unused_svp: set[int]):
-        name_000 = getattr(file_000, "name", "") or ""
-        stem_000 = Path(name_000).stem.lower()
-
-        exact = svp_by_stem.get(stem_000)
-        if exact and id(exact) in unused_svp:
-            return exact
-
-        key_000 = self._svp_match_key(name_000)
-        best = None
-        best_score = 0
-
-        for svp_file in files_svp:
-            if id(svp_file) not in unused_svp:
-                continue
-
-            name_svp = getattr(svp_file, "name", "") or ""
-            key_svp = self._svp_match_key(name_svp)
-
-            score = 0
-            if key_000.get("timestamp") and key_000.get("timestamp") == key_svp.get("timestamp"):
-                score += 50
-            if key_000.get("serial") and key_000.get("serial") == key_svp.get("serial"):
-                score += 40
-
-            common_tokens = key_000.get("tokens", set()) & key_svp.get("tokens", set())
-            score += len(common_tokens)
-
-            if score > best_score:
-                best_score = score
-                best = svp_file
-
-        # Keep this conservative so unrelated .svp files are not paired by accident.
-        return best if best_score >= 10 else None
-
-    def _svp_match_key(self, filename: str) -> dict[str, Any]:
-        stem = Path(filename or "").stem.lower()
-        tokens = set(t for t in re.split(r"[^a-z0-9]+", stem) if t)
-
-        timestamp = None
-        serial = None
-
-        # Example: TGS_313311_SVP_SVX2_202602010429_54446.000
-        m = re.search(r"(20\d{10,12})", stem)
-        if m:
-            timestamp = m.group(1)
-
-        numeric_tokens = re.findall(r"\d+", stem)
-        if numeric_tokens:
-            # Use the last 4-8 digit token as likely instrument/cast serial.
-            candidates = [t for t in numeric_tokens if 4 <= len(t) <= 8]
-            if candidates:
-                serial = candidates[-1]
-
-        return {
-            "stem": stem,
-            "tokens": tokens,
-            "timestamp": timestamp,
-            "serial": serial,
-        }
+                failed.append({"file": (proc or raw).name, "error": str(exc)})
+        return {"success": bool(imported), "imported_count":len(imported), "failed_count":len(failed),
+                "missing_svp_count":len(missing_svp), "imported":imported, "failed":failed,
+                "missing_svp":missing_svp, "missing_000_count":len(missing_000), "missing_000":missing_000, "ignored":ignored}
 
     def import_file(
         self,
@@ -1052,7 +974,7 @@ class SVPData:
                 header_map[key.strip()] = value.strip()
                 continue
 
-            if "Depth:Meter" in line and "Calculated Sound Velocity" in line:
+            if "depth" in line.lower() and "sound velocity" in line.lower() and "," in line:
                 header_line_idx = i
                 break
 
@@ -1060,6 +982,11 @@ class SVPData:
             raise ValueError("SVP file header row not found.")
 
         csv_header = [h.strip() for h in lines[header_line_idx].split(",")]
+        velocity_col = next((h for h in csv_header if "calculated sound velocity" in h.lower()), None)
+        velocity_col = velocity_col or next((h for h in csv_header if "sound velocity" in h.lower()), None)
+        depth_col = next((h for h in csv_header if "depth" in h.lower()), None)
+        if not velocity_col or not depth_col:
+            raise ValueError("Missing depth or sound velocity column.")
 
         for raw_line in lines[header_line_idx + 1 :]:
             parts = [p.strip() for p in raw_line.split(",")]
@@ -1067,8 +994,8 @@ class SVPData:
                 continue
 
             row = dict(zip(csv_header, parts))
-            depth = self._to_float(row.get("Depth:Meter"))
-            vel = self._to_float(row.get("Calculated Sound Velocity:m/sec"))
+            depth = self._to_float(row.get(depth_col))
+            vel = self._to_float(row.get(velocity_col))
 
             if depth is None or vel is None:
                 continue
@@ -1080,6 +1007,7 @@ class SVPData:
                     "temperature_c": self._to_float(row.get("Temperature:C")),
                     "salinity_psu": self._to_float(row.get("Salinity:PSU")),
                     "density_kgm3": self._to_float(row.get("Density:kg/m^3")),
+                    "conductivity_mscm": self._to_float(next((v for k,v in row.items() if "conductivity" in k.lower()), None)),
                     "source_row_text": raw_line,
                 }
             )
@@ -1121,6 +1049,7 @@ class SVPData:
             "notes": None,
         }
 
+        profile.update(summarize_points(points))
         return {"profile": profile, "points": points}
 
     def parse_000_text(self, text: str) -> dict[str, Any]:
@@ -1177,6 +1106,7 @@ class SVPData:
                     "temperature_c": self._to_float(row.get("TEMPERATURE;C")),
                     "salinity_psu": self._to_float(row.get("Calc. SALINITY;PSU")),
                     "density_kgm3": self._to_float(row.get("Calc. DENSITY;KG/M3")),
+                    "conductivity_mscm": self._to_float(row.get("CONDUCTIVITY;MS/CM")),
                     "source_row_text": raw_line,
                 }
             )

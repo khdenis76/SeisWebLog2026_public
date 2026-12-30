@@ -152,7 +152,9 @@ def sequence_assignments_page(request):
     sd, err = _get_sd(request)
     if err:
         return err
-    return render(request, "fleet/sequence_assignments.html")
+    from django.shortcuts import redirect
+    from django.urls import reverse
+    return redirect(reverse("base_project_settings") + "?tab=sequence-allocation")
 
 
 @login_required

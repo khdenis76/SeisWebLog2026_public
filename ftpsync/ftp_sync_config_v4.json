@@ -162,6 +162,26 @@
       "interval_sec": 60,
       "conflict_policy": "skip",
       "settle_sec": 5
+    },
+    {
+      "id": "239fe28a-770b-4188-9fb0-01dc1f2b90e1",
+      "group": "Fulmar Explorer Download",
+      "enabled": true,
+      "server_name": "313326-Total-ext",
+      "remote_dir": "/313326-Total-ext/3_DWM/Source_Navigation/3361_MFA",
+      "mask": "*.*",
+      "local_dir": "D:/03_Projects/313326_Total_Mopane_OBN_Namibia/06_SOURCE/3361_MFA",
+      "direction": "download",
+      "recursive": true,
+      "new_only": true,
+      "inherit_group_schedule": true,
+      "schedule_mode": "manual",
+      "run_at": "",
+      "interval_min": 0,
+      "monitor": false,
+      "interval_sec": 60,
+      "conflict_policy": "skip",
+      "settle_sec": 5
     }
   ],
   "groups": [

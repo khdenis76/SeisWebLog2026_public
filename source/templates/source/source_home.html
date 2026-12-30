@@ -6,70 +6,56 @@
    <link rel="stylesheet" href="{% static 'source/css/source_vessel_colors.css' %}">
    <link rel="stylesheet" href="{% static 'source/css/sps_table_summary.css' %}">
    <link rel="stylesheet" href="{% static 'source/css/mfa.css' %}">
+   <link rel="stylesheet" href="{% static 'source/css/source_workspace.css' %}?v=20261230-3">
+   <link rel="stylesheet" href="{% static 'source/css/mfa_line_qc.css' %}?v=20261230-mfa2">
 {% endblock %}
 {% block title %}SOURCE QC — {{ project.name }}{% endblock %}
 {% block content %}
 
-<div class="container-fluid">
-   <div class="card shadow-sm mb-3">
-         <div class="card-header clearfix">
-                  <h4 class="mb-0 float-start">
-                      <i class="fa-solid fa-database me-2"></i>
-                      SOURCE DATA
-                      <small class="text-muted">/ {{ project.name }}</small>
-                  </h4>
-        <!-- ICON BUTTON: OPEN MODAL -->
-                  <button type="button"
-                          class="btn  btn-warning float-end me-2"
-                          title="Upload SPS | SHOT TABLE"
-                          data-bs-toggle="modal"
-                          data-bs-target="#sourceUploadModal"
-                  >
-                          <i class="fas fa-folder-open"></i>
-                  </button>
-                  <button type="button"
-                          class="btn btn-sm btn-primary"
-                          data-bs-toggle="modal"
-                          data-bs-target="#mfaUploadModal">
-                      <i class="fas fa-upload me-1"></i> Upload MFA
-                  </button>
-         </div>
+<div class="swl-source" id="source-workspace" data-layout="split" data-totals-url="{% url 'source_home' %}?workspace_totals=1">
+  <header class="swl-source-header">
+    <div class="swl-source-title">
+      <h1><i class="fa-solid fa-database" aria-hidden="true"></i> SOURCE QC</h1>
+      <span class="swl-source-project"><span aria-hidden="true">/</span> {{ project.name }}</span>
     </div>
-  <div class="row">
-    <div class="col-4" id="source_left-rov-col">
-      <!-- LEFT COLUMN -->
-      <div class="d-flex align-items-center mb-2">
-                <!-- Left spacer -->
-                <div class="flex-grow-1"></div>
-                <div class="flex-grow-1 text-end">
-                      <button type="button"
-                                   class="btn btn-sm float-end"
-                                   id = "source_toggle-left-rov-btn">
-                                <i class="fas fa-expand" id="source_left-rov-toggle-icon"></i>
-                      </button>
-                </div>
-            </div>
-        {%  include "source/cards/source_production_card.html" %}
+    <button type="button" class="btn swl-source-primary" data-bs-toggle="modal" data-bs-target="#sourceUploadModal">
+      <i class="fa-solid fa-folder-open" aria-hidden="true"></i> Upload files
+    </button>
+  </header>
 
+  <div class="swl-source-grid" id="source-workspace-grid">
+    <section class="swl-source-pane" id="source_left-rov-col" aria-labelledby="source-data-heading">
+      <div class="swl-source-pane-tools">
+        <button type="button" class="swl-source-icon-btn" id="source_toggle-left-rov-btn"
+                aria-label="Expand production data" title="Expand production data" aria-pressed="false">
+          <i class="fa-solid fa-expand" id="source_left-rov-toggle-icon" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="swl-source-panel swl-source-production-panel">
+        <div class="swl-source-panel-header">
+          <h2 id="source-data-heading"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Production</h2>
+          <button type="button" class="swl-source-icon-btn swl-source-collapse-btn" id="source-production-toggle"
+                  title="Collapse production" aria-label="Collapse production" aria-expanded="true" aria-controls="source-production-scroll">
+            <i class="fa-solid fa-minus" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="swl-source-production-scroll" id="source-production-scroll">
+          {% include "source/cards/source_production_card.html" %}
+        </div>
+      </div>
+    </section>
+
+    <div class="swl-source-divider" id="source-divider" role="separator" tabindex="0"
+         aria-label="Resize production and QC panels" aria-orientation="vertical" aria-controls="source_left-rov-col source_right-rov-col"
+         aria-valuemin="25" aria-valuemax="70" aria-valuenow="33" title="Drag to resize; double-click to reset">
+      <span class="swl-source-divider-grip" aria-hidden="true"></span>
     </div>
 
-    <div class="col-8" id="source_right-rov-col" >
-    <div class="d-flex align-items-center mb-2">
-                <!-- Left spacer -->
-                <div class="flex-grow-1"></div>
-                <div class="flex-grow-1 text-end">
-                      <button type="button"
-                                   class="btn btn-sm float-end"
-                                   id = "source_toggle-right-rov-btn">
-                                <i class="fas fa-expand" id="source_right-rov-toggle-icon"></i>
-                      </button>
-                </div>
-
-    </div>
-        {% include "source/partials/source_right_panel.html" %}
-    </div>
+    <section class="swl-source-pane" id="source_right-rov-col" aria-label="Source quality control">
+      {% include "source/partials/source_right_panel.html" %}
+    </section>
   </div>
-</div>
+
 {% include "source/partials/_shot_delete_toast.html" %}
 {% include "source/partials/shot_table_recalc_toast.html" %}
 {% include "source/modals/source_upload_modal.html" %}
@@ -80,12 +66,13 @@
 {% include "source/modals/shot_summary_filter_modal.html" %}
 {% include "source/modals/_shot_delete_modal.html" %}
 {% include "source/modals/_shot_recalc_modal.html" %}
-{% include "source/modals/mfa_upload_modal.html" %}
+</div>
 
 
 
 
 {% endblock %}
 {% block extra_js %}
-    <script type="module" src="{% static 'source/js/init.js' %}"></script>
+    <script type="module" src="{% static 'source/js/init.js' %}?v=20261230-mfa2"></script>
+    <script type="module" src="{% static 'source/js/initMfaLineQc.js' %}?v=20261230-mfa2"></script>
 {% endblock %}

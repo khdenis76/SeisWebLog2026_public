@@ -1,0 +1,42 @@
+[
+  {
+    "path": "source/static/source/css/source_workspace.css",
+    "existed": true,
+    "installed_sha256": "fc85521a34aa1cc5e0d4c3192e0c5a161eb71156a497555e41093385bfd624b4"
+  },
+  {
+    "path": "source/static/source/js/init.js",
+    "existed": true,
+    "installed_sha256": "28570d8ecb1265d32405fbc2ec6d17f32a29df13027ecceae24fc04dcabccdad"
+  },
+  {
+    "path": "source/static/source/js/initSourceWorkspace.js",
+    "existed": true,
+    "installed_sha256": "71555d68b2dfde15acfce9307ef678a283623912dea9c6261c4239d957eee0d6"
+  },
+  {
+    "path": "source/templates/source/cards/source_production_card.html",
+    "existed": true,
+    "installed_sha256": "94198fdaa2ac2a19db80f7045c0e51401945a8fe4a462928c11a13b38f5ac699"
+  },
+  {
+    "path": "source/templates/source/partials/source_bathy_map_tab.html",
+    "existed": true,
+    "installed_sha256": "7fe7c19011dd73f57a59305595d897268c0a3fde9193ccfdd9fcd703908463ea"
+  },
+  {
+    "path": "source/templates/source/partials/source_right_panel.html",
+    "existed": true,
+    "installed_sha256": "86aa2c0915e3d79c079e6eb730aea4b4300eab6a4f013209e3a95a5716cb2656"
+  },
+  {
+    "path": "source/templates/source/source_home.html",
+    "existed": true,
+    "installed_sha256": "176d7fb0191624a07a3bf6a967187a1562e3c8fa0fdd60078a1236f2704c69a0"
+  },
+  {
+    "path": "source/views.py",
+    "existed": true,
+    "installed_sha256": "051fc929457a787f53b2785f0497833a160922c8e3aaeabbdcde37f11efe5013"
+  }
+]

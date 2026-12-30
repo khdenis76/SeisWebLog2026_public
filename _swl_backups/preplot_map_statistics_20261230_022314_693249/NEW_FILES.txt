@@ -1,0 +1,2 @@
+baseproject/static/baseproject/css/preplot_map_statistics.css
+baseproject/static/baseproject/js/preplot_map_statistics.js

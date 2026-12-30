@@ -1,0 +1,13 @@
+<section id="swl-project-settings-host" data-project-id="{{ project.pk }}" data-settings-url="{% url 'project_settings' %}" aria-label="Project settings">
+  <div class="swl-settings-toolbar">
+    <div class="swl-settings-project">
+      <span class="swl-settings-label">Project settings</span>
+      <strong>{{ project.name }}</strong>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-settings-reload disabled>
+      <i class="fa-solid fa-rotate-right me-1" aria-hidden="true"></i>Reload settings
+    </button>
+  </div>
+  <div class="swl-settings-load-status" data-settings-status role="status" aria-live="polite">Loading project settings…</div>
+  <div data-settings-content></div>
+</section>

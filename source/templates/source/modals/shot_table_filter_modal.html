@@ -67,8 +67,8 @@
             <label class="form-label">Status</label>
             <select class="form-select" name="status_filter">
               <option value="">All</option>
-              <option value="in_sl" {% if request.GET.status_filter == "in_sl" %}selected{% endif %}>Only in SLSolution</option>
-              <option value="not_in_sl" {% if request.GET.status_filter == "not_in_sl" %}selected{% endif %}>Only not in SLSolution</option>
+              <option value="in_sl" {% if request.GET.status_filter == "in_sl" %}selected{% endif %}>SPS loaded</option>
+              <option value="not_in_sl" {% if request.GET.status_filter == "not_in_sl" %}selected{% endif %}>SPS not loaded</option>
               <option value="matched" {% if request.GET.status_filter == "matched" %}selected{% endif %}>Only QC matched</option>
               <option value="mismatch" {% if request.GET.status_filter == "mismatch" %}selected{% endif %}>Only QC mismatch</option>
             </select>

@@ -26,6 +26,8 @@
                 <option value="" selected disabled>Select…</option>
                 <option value="SPS">Source SPS</option>
                 <option value="SHOT">TGS SHOT TABLE</option>
+                <option value="MFA">MFA (.mfa)</option>
+                <option value="MFA_ZIP">Zipped MFA (.zip)</option>
               </select>
             </div>
 
@@ -38,8 +40,14 @@
                      name="files"
                      multiple
                      required>
-              <div class="form-text small">
+              <div class="form-text small" id="source-file-help">
                 You can select many files.
+              </div>
+            </div>
+
+            <div class="col-12 d-none" id="source-mfa-options">
+              <div class="alert alert-secondary py-2 px-3 mb-0 small" id="source-mfa-help">
+                MFA files with the same filename will replace their existing QC records after a successful import.
               </div>
             </div>
 
@@ -159,7 +167,7 @@
                   </div>
 
                   <div class="col-12 col-lg-6">
-                    <div class="border rounded p-2 h-100 bg-white">
+                    <div class="border rounded p-2 h-100 bg-body">
                       <div class="form-check mb-1">
                         <input class="form-check-input"
                                type="checkbox"
@@ -178,7 +186,7 @@
                   </div>
 
                   <div class="col-12 col-lg-6">
-                    <div class="border rounded p-2 h-100 bg-white">
+                    <div class="border rounded p-2 h-100 bg-body">
                       <div class="form-check mb-1">
                         <input class="form-check-input"
                                type="checkbox"
@@ -198,7 +206,7 @@
                   </div>
 
                   <div class="col-12 col-lg-6">
-                    <div class="border rounded p-2 h-100 bg-white">
+                    <div class="border rounded p-2 h-100 bg-body">
                       <div class="form-check mb-1">
                         <input class="form-check-input"
                                type="checkbox"
@@ -216,7 +224,7 @@
                   </div>
 
                   <div class="col-12 col-lg-6">
-                    <div class="border rounded p-2 h-100 bg-white">
+                    <div class="border rounded p-2 h-100 bg-body">
                       <div class="form-check mb-1">
                         <input class="form-check-input"
                                type="checkbox"
@@ -234,7 +242,7 @@
                   </div>
 
                   <div class="col-12">
-                    <div class="border rounded p-2 bg-white">
+                    <div class="border rounded p-2 bg-body">
                       <div class="form-check mb-1">
                         <input class="form-check-input"
                                type="checkbox"

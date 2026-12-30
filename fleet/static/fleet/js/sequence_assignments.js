@@ -1,25 +1,40 @@
 export function initSequenceAssignments() {
 
-  const tblBody = document.querySelector("#tbl-assign tbody");
-  if (!tblBody) return;   // safety if page not loaded
+  // SWL SEQUENCE TAB LAZY LOAD V1
+  const tblBody = document.querySelector("#swl-seq-tbl-assign tbody") || document.querySelector("#tbl-assign tbody");
+  if (!tblBody) return;
+  const tab = document.getElementById("pills-sequence-allocation-tab");
+  if (tab && !tab.classList.contains("active")) {
+    if (!tab.dataset.swlSeqWaiting) {
+      tab.dataset.swlSeqWaiting = "1";
+      tab.addEventListener("shown.bs.tab", () => {
+        delete tab.dataset.swlSeqWaiting;
+        initSequenceAssignments();
+      }, {once:true});
+    }
+    return;
+  }
+  if (tblBody.dataset.swlSeqBound) return;
+  tblBody.dataset.swlSeqBound = "1";
+  const get = id => document.getElementById("swl-seq-"+id) || document.getElementById(id);
 
-  const btnAdd = document.getElementById("btn-add");
-  const btnSave = document.getElementById("btn-save");
+  const btnAdd = get("btn-add");
+  const btnSave = get("btn-save");
 
-  const modalEl = document.getElementById("assignModal");
+  const modalEl = get("assignModal");
   const modal = new bootstrap.Modal(modalEl);
 
-  const modalTitle = document.getElementById("modalTitle");
-  const modalErr = document.getElementById("modalErr");
+  const modalTitle = get("modalTitle");
+  const modalErr = get("modalErr");
 
-  const rowId = document.getElementById("row-id");
-  const seqFirst = document.getElementById("seq-first");
-  const seqLast = document.getElementById("seq-last");
-  const vesselId = document.getElementById("vessel-id");
-  const purposeSel = document.getElementById("purpose");
-  const comments = document.getElementById("comments");
-  const isActive = document.getElementById("is-active");
-  const allowOverlap = document.getElementById("allow-overlap");
+  const rowId = get("row-id");
+  const seqFirst = get("seq-first");
+  const seqLast = get("seq-last");
+  const vesselId = get("vessel-id");
+  const purposeSel = get("purpose");
+  const comments = get("comments");
+  const isActive = get("is-active");
+  const allowOverlap = get("allow-overlap");
 
   let cachedVessels = [];
   let cachedRows = [];
@@ -137,7 +152,7 @@ export function initSequenceAssignments() {
     allowOverlap.checked = false;
 
     fillVesselsSelect(cachedVessels.length ? cachedVessels[0]?.id : "");
-    fillPurposeSelect("Production");
+    fillPurposeSelect(cachedPurposes.find(p => p.label === "Production")?.id || cachedPurposes[0]?.id);
 
     modal.show();
   }
@@ -234,6 +249,10 @@ export function initSequenceAssignments() {
     const btnDel = ev.target.closest(".btn-del");
     if (btnEdit) openEditModal(btnEdit.dataset.id);
     if (btnDel) deleteRow(btnDel.dataset.id);
+  });
+
+  if (tab) tab.addEventListener("shown.bs.tab", () => {
+    loadAll().catch(err => { console.error(err); alert(err.message || "Failed to refresh sequence assignments"); });
   });
 
   loadAll().catch(err => {

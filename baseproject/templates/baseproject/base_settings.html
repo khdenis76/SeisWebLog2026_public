@@ -11,7 +11,33 @@
 {% block content %}
 <link rel="stylesheet" href="{% static 'baseproject/css/baseproject_seisweblog.css' %}">
 <link rel="stylesheet" href="{% static 'baseproject/css/template_matrix.css' %}">
-<div class="container-fluid bp-page-shell">
+{# SWL PREPLOT PROFESSIONAL WORKSPACE V1 #}
+<link rel="stylesheet" href="{% static 'baseproject/css/preplot_workspace.css' %}?v=1">
+{# SWL PROJECT SETTINGS TAB V1 #}
+<link rel="stylesheet" href="{% static 'baseproject/css/preplot_project_settings.css' %}?v=2">
+<script type="module" src="{% static 'baseproject/js/preplot_project_settings.js' %}?v=2"></script>
+{# SWL STATIONS AND SEQUENCE ALLOCATION V1 #}
+<link rel="stylesheet" href="{% static 'baseproject/css/preplot_stations.css' %}?v=1">
+{# SWL PROJECT MAP STATISTICS V1 #}
+<link rel="stylesheet" href="{% static 'baseproject/css/preplot_map_statistics.css' %}?v=1">
+<script defer src="{% static 'baseproject/js/preplot_map_statistics.js' %}?v=1"></script>
+{# SWL PREPLOT BBOX CONFIG V1 #}
+<link rel="stylesheet" href="{% static 'baseproject/css/preplot_bbox_config.css' %}?v=1">
+<script type="module" src="{% static 'baseproject/js/preplot_bbox_config.js' %}?v=1"></script>
+{# SWL PREPLOT TIDES ASSETS V1 #}
+<link rel="stylesheet" href="{% static 'baseproject/css/preplot_tide_manager.css' %}?v=1">
+<script type="module" src="{% static 'baseproject/js/preplot_tide_manager.js' %}?v=1"></script>
+{# SWL PREPLOT TOOLS MODERN V1 #}
+<link rel="stylesheet" href="{% static 'baseproject/css/preplot_tools_modern.css' %}?v=1">
+<script defer src="{% static 'baseproject/js/preplot_tools_modern.js' %}?v=1"></script>
+{# SWL PREPLOT STATISTICS DASHBOARD V3 #}
+<link rel="stylesheet" href="{% static 'baseproject/css/preplot_statistics_dashboard.css' %}?v=3">
+<script defer src="{% static 'baseproject/js/preplot_statistics_dashboard.js' %}?v=3"></script>
+<script defer src="{% static 'baseproject/js/preplot_workspace.js' %}?v=1"></script>
+<script defer src="{% static 'baseproject/js/preplot_map_theme.js' %}?v=1"></script>
+{# SWL PREPLOT LINE FILTERS V2 #}
+<script defer src="{% static 'baseproject/js/preplot_line_filters.js' %}?v=2"></script>
+<div id="preplot-workspace" class="container-fluid bp-page-shell">
 
   <div class="bp-hero card border-0 shadow-sm mb-3">
     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -20,7 +46,7 @@
           <i class="fa-solid fa-database"></i>
         </div>
         <div>
-          <h4 class="mb-1">Base Project Settings</h4>
+          <h4 class="mb-1">PREPLOT &amp; SHAPES</h4>
           <div class="text-muted small">
             <i class="fa-solid fa-folder-tree me-1"></i>{{ project.name }}
           </div>
@@ -102,4 +128,6 @@
     </div>
   </div>
 </div>
+
+{% include "fleet/partials/sequence_allocation_modal.html" %}
 {% endblock %}

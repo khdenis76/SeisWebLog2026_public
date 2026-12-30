@@ -8,6 +8,7 @@ export function initSourceQCStats() {
 
   let loaded = false;
   let loading = false;
+  let reloadPending = false;
 
   function setMsg(text, type="muted") {
     if (!msgEl) return;
@@ -87,11 +88,25 @@ export function initSourceQCStats() {
       }
     } finally {
       loading = false;
+      if (reloadPending) {
+        reloadPending = false;
+        loaded = false;
+        if (tabBtn.getClientRects().length && tabBtn.classList.contains("active")) loadSunburst();
+      }
     }
   }
 
+  document.addEventListener("source:statistics-changed", () => {
+    loaded = false;
+    if (loading) { reloadPending = true; return; }
+    if (tabBtn.getClientRects().length && tabBtn.classList.contains("active")) loadSunburst();
+  });
+
   // load when tab opened
   tabBtn.addEventListener("shown.bs.tab", loadSunburst);
+  document.getElementById("source-overview-tab")?.addEventListener("shown.bs.tab", () => {
+    if (tabBtn.classList.contains("active")) loadSunburst();
+  });
 
   // if already active on page load
   if (tabBtn.classList.contains("active")) {

@@ -1,0 +1,4 @@
+baseproject/templates/baseproject/partials/preplot_tide_manager.html
+baseproject/static/baseproject/css/preplot_tide_manager.css
+baseproject/static/baseproject/js/preplot_tide_manager.js
+baseproject/static/baseproject/vendor/tide_plotly.min.js

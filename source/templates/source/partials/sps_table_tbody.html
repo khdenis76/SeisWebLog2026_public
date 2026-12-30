@@ -1,3 +1,4 @@
+{% load l10n %}
   {% if rows and rows|length > 0 %}
       {% for r in rows %}
       <tr id="sps-row-{{ r.PPLine_FK }}-{{ r.Seq }}-{{ r.Attempt }}"
@@ -12,6 +13,20 @@
            data-fsp="{{ r.FSP|default_if_none:'' }}"
            data-lsp="{{ r.LSP|default_if_none:'' }}"
            data-purpose="{{ r.purpose }}"
+           data-fgsp="{{ r.FGSP|default_if_none:''|unlocalize }}"
+           data-lgsp="{{ r.LGSP|default_if_none:''|unlocalize }}"
+           data-linelength="{{ r.LineLength|default_if_none:''|unlocalize }}"
+           data-seqlenpercentage="{{ r.SeqLenPercentage|default_if_none:''|unlocalize }}"
+           data-pplength="{{ r.PP_Length|default_if_none:''|unlocalize }}"
+           data-percentline="{{ r.PercentOfLineCompleted|default_if_none:''|unlocalize }}"
+           data-percentseq="{{ r.PercentOfSeqCompleted|default_if_none:''|unlocalize }}"
+           data-production="{{ r.ProductionCount|default_if_none:''|unlocalize }}"
+           data-nonproduction="{{ r.NonProductionCount|default_if_none:''|unlocalize }}"
+           data-kill="{{ r.KillCount|default_if_none:''|unlocalize }}"
+           data-gdmin="{{ r.MinProdGunDepth|default_if_none:''|unlocalize }}"
+           data-gdmax="{{ r.MaxProdGunDepth|default_if_none:''|unlocalize }}"
+           data-wdmin="{{ r.MinProdWaterDepth|default_if_none:''|unlocalize }}"
+           data-wdmax="{{ r.MaxProdWaterDepth|default_if_none:''|unlocalize }}"
            data-maxspi ="{{ r.MaxSPI }}"
            {% if r.MinProdWaterDepth > 0 %}data-wd="Ok"{% else %}data-wd="Error"{% endif %}
            {% if min_depth_limit <= r.MinProdGunDepth <= max_depth_limit %}data-gd="Ok"{% else %}data-gd="Error"{% endif %}
@@ -94,21 +109,17 @@
 
 
         <td class="num">{{ r.MaxSPI|floatformat:1 }}</td>
-        <td class="num">{{ r.StartX|floatformat:1 }}</td>
-        <td class="num">{{ r.StartY|floatformat:1 }}</td>
-        <td class="num">{{ r.EndX|floatformat:1 }}</td>
-        <td class="num">{{ r.EndY|floatformat:1 }}</td>
-        <td class="date text-nowrap fw-bold text-primary">{{ r.Start_Time }}</td>
-        <td class="date text-nowrap fw-bold text-primary">{{ r.End_Time }}</td>
-        <td class="date text-nowrap fw-bold text-danger">{{ r.End_Production_Time }}</td>
-        <td class="date text-nowrap fw-bold text-danger">{{ r.Start_Production_Time }}</td>
+        <td class="date text-nowrap fw-bold text-primary">{{ r.Start_Time|default_if_none:""|stringformat:"s"|slice:":19" }}</td>
+        <td class="date text-nowrap fw-bold text-danger">{{ r.Start_Production_Time|default_if_none:""|stringformat:"s"|slice:":19" }}</td>
+        <td class="date text-nowrap fw-bold text-danger">{{ r.End_Production_Time|default_if_none:""|stringformat:"s"|slice:":19" }}</td>
+        <td class="date text-nowrap fw-bold text-primary">{{ r.End_Time|default_if_none:""|stringformat:"s"|slice:":19" }}</td>
 
 
       </tr>
       {% endfor %}
   {% else %}
       <tr>
-        <td colspan="35" class="text-center text-muted py-4">
+        <td colspan="26" class="text-center text-muted py-4">
             No SPS records found
         </td>
       </tr>

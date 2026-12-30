@@ -57,7 +57,7 @@ export function initShotSummaryDelete() {
         const tbody = getTbody();
         if (!tbody) return [];
 
-        return qsa("tr[data-line-code]", tbody).filter((row) => row.offsetParent !== null);
+        return qsa("tr[data-line-code]", tbody).filter((row) => !row.classList.contains("d-none") && !row.hidden && row.style.display !== "none");
     }
 
     function getVisibleCheckboxes() {
@@ -283,5 +283,7 @@ export function initShotSummaryDelete() {
         confirmBtn.addEventListener("click", deleteSelectedLines);
     }
 
+    tbody?.addEventListener("source:rows-updated", updateDeleteUI);
+    document.getElementById("summary-tab")?.addEventListener("shown.bs.tab", updateDeleteUI);
     updateDeleteUI();
 }

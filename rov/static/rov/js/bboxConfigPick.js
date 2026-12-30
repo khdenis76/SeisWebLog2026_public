@@ -83,7 +83,7 @@ function setAlert(msgWrap, msgEl, type, text) {
     return;
   }
 
-  const csvErr = document.getElementById("csvErr");
+  const csvErr = (document.getElementById("bbox-config-error") || document.getElementById("bbox-config-modal")?.querySelector("#csvErr"));
   if (csvErr) {
     csvErr.className = `alert alert-${type} mt-3`;
     csvErr.textContent = text;
@@ -94,7 +94,7 @@ function setAlert(msgWrap, msgEl, type, text) {
 function clearAlert(msgWrap) {
   if (msgWrap) msgWrap.classList.add("d-none");
 
-  const csvErr = document.getElementById("csvErr");
+  const csvErr = (document.getElementById("bbox-config-error") || document.getElementById("bbox-config-modal")?.querySelector("#csvErr"));
   if (csvErr) {
     csvErr.textContent = "";
     csvErr.classList.add("d-none");
@@ -135,7 +135,7 @@ window.__bboxCollectMappingFromUI = collectMappingFromUI;
 window.__bboxSetSelectorsOptions = setSelectorsOptions;
 
 export function initBBoxConfigDatalist() {
-  const nameInput = document.getElementById("layer-name");
+  const nameInput = document.getElementById("bbox-layer-name") || document.getElementById("bbox-config-modal")?.querySelector("#layer-name");
   const datalist = document.getElementById("bbox-config-names");
   if (!nameInput || !datalist) return;
   if (nameInput.dataset.bboxJsonBound === "1") return;
@@ -388,6 +388,23 @@ export function initBBoxConfigDatalist() {
   }
 
   const modal = document.getElementById("bbox-config-modal");
+  // SWL PREPLOT BBOX CONFIG V1 — refresh the list after successful save.
+  modal?.addEventListener("swl:bbox-config-saved", (event) => {
+    const savedName = event.detail?.name || nameInput.value;
+    const message = event.detail?.message || "Black Box configuration saved.";
+    loadConfigs().then(() => {
+      const saved = configsCache.find(c => c.name === savedName);
+      if (nameInput.value === savedName) {
+        currentConfigId = saved?.id ?? null;
+        setDeleteState();
+        window.__bboxCurrentMapping = collectMappingFromUI();
+      }
+      setAlert(msgWrap, msgEl, "success", message);
+    }).catch(error => {
+      setAlert(msgWrap, msgEl, "warning", message + " List refresh failed: " + error.message);
+    });
+  });
+
   modal?.addEventListener("show.bs.modal", () => {
     loadConfigs().catch(e => setAlert(msgWrap, msgEl, "danger", e.message));
   });

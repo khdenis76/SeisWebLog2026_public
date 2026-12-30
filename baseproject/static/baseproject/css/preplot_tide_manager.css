@@ -1,0 +1,56 @@
+/* Tide database manager, scoped to new Preplot & Shapes tab. */
+#preplot-workspace #swl-preplot-tide-manager {
+  --tide-surface:var(--pp-panel,#fff); --tide-subtle:var(--pp-stripe,#f6f8fb);
+  --tide-line:var(--pp-line,#d6dee8); --tide-text:var(--pp-text,#253347);
+  --tide-muted:var(--pp-muted,#5d6c7f); --tide-accent:var(--pp-blue,#225a91);
+  display:grid;gap:12px;min-width:0;max-width:100%;color:var(--tide-text);
+}
+#preplot-workspace #swl-preplot-tide-manager [hidden] {display:none!important}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-heading,
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-section-heading {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0;
+}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-heading h6 {margin:0;font-size:15px;font-weight:650}
+#preplot-workspace #swl-preplot-tide-manager :is(.swl-tide-subtitle,.swl-tide-muted,.form-text) {color:var(--tide-muted);font-size:12px;overflow-wrap:anywhere}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-subtitle {margin-top:3px}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-card {
+  background:var(--tide-surface);border:1px solid var(--tide-line);border-radius:5px;
+  padding:12px;display:grid;gap:9px;min-width:0;max-width:100%;align-content:start;
+}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-card > h6,
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-section-heading h6 {font-size:13px;font-weight:650;margin:0}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-summary {font-size:12px;min-width:0;overflow-wrap:anywhere}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-metadata {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:7px;margin:0;
+}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-metric {
+  border:1px solid var(--tide-line);border-radius:4px;background:var(--tide-subtle);min-width:0;padding:8px 9px;
+}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-metric dt {
+  color:var(--tide-muted);font-size:11px;font-weight:500;margin:0 0 4px;
+}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-metric dd {
+  font-weight:600;margin:0;font-size:12px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
+}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-chart-controls {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:8px;align-items:end;
+}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-chart-controls > div {min-width:0}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-action-group {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-chart {height:clamp(260px,39vh,480px);width:100%;min-width:0;max-width:100%;overflow:hidden}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-editor {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;min-width:0;align-items:stretch;
+}
+#preplot-workspace #swl-preplot-tide-manager :is(.form-control,.form-select) {
+  color:var(--tide-text);background-color:var(--tide-surface);border-color:var(--tide-line);min-width:0;max-width:100%;
+}
+#preplot-workspace #swl-preplot-tide-manager .form-control::file-selector-button {
+  background:var(--tide-subtle);color:var(--tide-text);border-color:var(--tide-line);
+}
+#preplot-workspace #swl-preplot-tide-manager .form-label {color:var(--tide-text)}
+#preplot-workspace #swl-preplot-tide-manager .swl-tide-readonly {
+  padding:9px 11px;border:1px solid var(--tide-line);border-radius:4px;background:var(--tide-subtle);color:var(--tide-muted);
+}
+#preplot-workspace #swl-preplot-tide-manager .alert {overflow-wrap:anywhere;margin-bottom:0!important;font-size:12px}
+#preplot-workspace #swl-preplot-tide-manager a.disabled {pointer-events:none}
+[data-bs-theme="dark"] #swl-preplot-tide-manager input[type="datetime-local"] {color-scheme:dark}

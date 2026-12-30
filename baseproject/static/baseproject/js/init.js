@@ -1,3 +1,4 @@
+import { initPreplotStations } from "./preplot_stations.js?v=1";
 import { initPreplotUpload } from "./upload.js";
 import { initRLCheckboxes,initSLCheckboxes} from "./rlpreplotTable.js";
 import {initDeleteRL,initDeletePreplot} from "./deletepreplot.js"
@@ -41,8 +42,7 @@ export function initAllJSForBaseproject() {
   initCsvLayerUpload();
   initProjectLayersAutoSave();
   initDeleteLayersBtn();
-  initRLLineClick();
-  initSLLineClick();
+  initPreplotStations();
   initThemeToggle();
   initProjectFleetPanel();
   initProjectTemplateLoader();

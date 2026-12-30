@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .svp_format_setup import SVPFormatSetup
 from datetime import datetime
+from .svp_qc import summarize_points, finite
 
 class SVPParser:
     # ... detect_setup methods above ...
@@ -328,7 +329,7 @@ def _to_float(value):
             s = str(value).strip()
             if not s:
                 return None
-            return float(s)
+            return finite(s)
         except Exception:
             return None
 def _normalize_dt(value):
@@ -355,19 +356,5 @@ def _parse_en(value):
             return nums[0], nums[1]
         return None, None
 def _finalize_profile(profile: dict, points: list[dict]) -> dict:
-        if not points:
-            raise ValueError("No valid SVP points found.")
-
-        first = points[0]
-        last = points[-1]
-        velocities = [p["velocity_mps"] for p in points if p.get("velocity_mps") is not None]
-        densities = [p["density_kgm3"] for p in points if p.get("density_kgm3") is not None]
-
-        profile["surface_velocity"] = first.get("velocity_mps")
-        profile["seabed_velocity"] = last.get("velocity_mps")
-        profile["bottom_depth"] = last.get("depth_m")
-        profile["temperature_surface"] = first.get("temperature_c")
-        profile["salinity_surface"] = first.get("salinity_psu")
-        profile["mean_velocity"] = sum(velocities) / len(velocities) if velocities else None
-        profile["mean_density"] = sum(densities) / len(densities) if densities else None
-        return profile
+    profile.update(summarize_points(points))
+    return profile

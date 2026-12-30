@@ -20,7 +20,7 @@ export function initSpsDelete() {
     const ids = [];
 
     // only inside this table (prevents picking checkboxes from other tables)
-    tbody.querySelectorAll("input.row-check:checked").forEach(cb => {
+    tbody.querySelectorAll("tr:not(.d-none) input.row-check:checked").forEach(cb => {
         // robust: sometimes checkbox is wrapped (label/span), so try multiple climbs
         let tr = cb.closest("tr");
 
@@ -38,30 +38,10 @@ export function initSpsDelete() {
     return ids;
 };
 
-    const updateCheckAllState = () => {
-        if (!checkAll) return;
-        const all = document.querySelectorAll(".row-check");
-        const checked = document.querySelectorAll(".row-check:checked");
-        checkAll.checked = all.length > 0 && checked.length === all.length;
-    };
-
-    // --- events ---
-    if (checkAll) {
-        checkAll.addEventListener("change", () => {
-            document.querySelectorAll(".row-check").forEach(cb => {
-                cb.checked = checkAll.checked;
-            });
-        });
-    }
-
-    document.addEventListener("change", (e) => {
-        if (!e.target.classList.contains("row-check")) return;
-        updateCheckAllState();
-    });
-
     // open modal
     deleteBtn.addEventListener("click", () => {
         const ids = getSelectedIds();
+        if (!ids.length) return;
         if (countEl) countEl.textContent = String(ids.length);
         modal.show();
     });
@@ -103,7 +83,9 @@ export function initSpsDelete() {
             // IMPORTANT: Django returns rendered <tr>... rows HTML
             tbody.innerHTML = data.sps_summary;
 
-            if (checkAll) checkAll.checked = false;
+            if (checkAll) { checkAll.checked = false; checkAll.indeterminate = false; }
+            window.spsTableSort?.refreshAfterAjax();
+            tbody.dispatchEvent(new CustomEvent("sps:filtered", {bubbles:true}));
             modal.hide();
 
         } catch (err) {

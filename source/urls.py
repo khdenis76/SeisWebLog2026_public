@@ -3,7 +3,15 @@ from . import views
 from source.filter_view import shot_line_summary_filter
 from source.filter_view import shot_line_summary_table
 
+from .mfa_delete_view import mfa_delete_selected
+
+from . import mfa_qc_views
+
 urlpatterns = [
+    path("mfa/qc/<int:file_id>/pages/", mfa_qc_views.mfa_qc_pages, name="source_mfa_qc_pages"),
+    path("mfa/qc/<int:file_id>/page/<int:page_id>/", mfa_qc_views.mfa_qc_page, name="source_mfa_qc_page"),
+    path("mfa/qc/<int:file_id>/page/<int:page_id>/table/", mfa_qc_views.mfa_qc_table, name="source_mfa_qc_table"),
+    path("mfa/delete/", mfa_delete_selected, name="source_mfa_delete_selected"),
     path("", views.source_home, name="source_home"),
     path("upload/",views.source_upload_files,name="source_upload_files"),
     path("delete/sps",views.sps_delete_selected,name="sps_delete_selected"),

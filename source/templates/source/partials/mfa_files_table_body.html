@@ -1,13 +1,19 @@
+{% load l10n %}
 {% for f in mfa_files %}
     <tr
         data-mfa-file-id="{{ f.ID }}"
+        data-file-name="{{ f.FileName }}"
         data-line="{{ f.Line|default:'' }}"
         data-seq="{{ f.Seq|default:'' }}"
         data-attempt="{{ f.Attempt|default:'' }}"
         data-sailline-fk="{{ f.SailLine_FK|default:'' }}"
         data-vessel-fk="{{ f.Vessel_FK|default:'' }}"
         data-first-shot="{{ f.FirstOnlineShot|default:'' }}"
-        data-last-shot="{{ f.LastOnlineShot|default:'' }}">
+        data-last-shot="{{ f.LastOnlineShot|default:'' }}"
+        data-pages="{{ f.Pages|default:0|unlocalize }}"
+        data-rows="{{ f.Rows|default:0|unlocalize }}"
+        data-total-shots="{{ f.TotalShots|default:0|unlocalize }}"
+        data-imported="{{ f.ImportedAt|default:'' }}">
 
         <td class="text-center mfa-select-column">
             <input class="form-check-input mfa-file-checkbox"
@@ -42,9 +48,7 @@
             {{ f.LineName|default:"-" }}
         </td>
 
-        <td>
-            {{ f.FileName }}
-        </td>
+        <td><button type="button" class="mfa-open-file" data-mfa-open title="Open MFA plot pages">{{ f.FileName }}</button></td>
 
         <td class="text-end">
             {{ f.Pages|default:0 }}

@@ -2,7 +2,7 @@ export function initDailyProductionTab() {
   const tabBtn = document.getElementById('source-production-tab');
   const pane = document.getElementById('source-production-pane');
   const target = document.getElementById('daily-production');
-  const msgEl = document.getElementById('source-stats-msg');
+  const msgEl = document.getElementById('source-daily-production-msg');
 
   if (!tabBtn || !pane || !target) return;
 

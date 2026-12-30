@@ -2,10 +2,12 @@ import { getCSRFToken } from "../../baseproject/js/csrf.js"; // adjust path if n
 
 export function initBBCsvHeaderFetch() {
   const fileInput = document.getElementById("bbox-file-input");
-  if (!fileInput) return;
+  if (!fileInput || fileInput.dataset.swlBboxCsvBound === "1") return;
+  fileInput.dataset.swlBboxCsvBound = "1";
 
   const url = fileInput.dataset.headersUrl;
-  const err = document.getElementById("csvErr");
+  // SWL PREPLOT BBOX CONFIG V1
+  const err = document.getElementById("bbox-config-error") || document.getElementById("bbox-config-modal")?.querySelector("#csvErr");
 
   function showErr(msg) {
     if (!err) return;

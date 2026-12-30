@@ -1,4 +1,4 @@
-<ul class="nav nav-tabs mb-3" id="lineTabs" role="tablist">
+<ul class="nav nav-tabs swl-source-tabs swl-source-subtabs mb-3" aria-label="Line QC views" id="lineTabs" role="tablist">
 
   <li class="nav-item" role="presentation">
     <button
@@ -63,12 +63,19 @@
     </button>
   </li>
 
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="mfa-line-qc-tab" data-bs-toggle="tab"
+      data-bs-target="#mfa-line-qc-pane" type="button" role="tab"
+      aria-controls="mfa-line-qc-pane" aria-selected="false">
+      <i class="fas fa-chart-line me-1" aria-hidden="true"></i> MFA
+    </button>
+  </li>
 </ul>
 
 
-<form id="source-plot-scope" class="border rounded p-2 mb-3" autocomplete="off">
+<form id="source-plot-scope" class="swl-source-filter-panel mb-3" autocomplete="off">
   <div class="d-flex flex-wrap align-items-center gap-2">
-    <div class="btn-group btn-group-sm" role="group" aria-label="Plot section">
+    <div class="swl-source-scope-buttons" role="group" aria-label="Plot section">
       <input type="radio" class="btn-check" name="source-plot-mode" id="source-mode-line" value="line">
       <label class="btn btn-outline-primary" for="source-mode-line">Entire line</label>
       <input type="radio" class="btn-check" name="source-plot-mode" id="source-mode-sail" value="sail" checked>
@@ -97,7 +104,7 @@
     aria-labelledby="gun-water-tab">
 
     <div class="small text-muted mb-2" id="source-depth-summary" aria-live="polite"></div>
-    <div id="gun-depth-plot" class="w-100" style="min-height:550px;"></div>
+    <div id="gun-depth-plot" class="w-100 swl-source-line-depth"></div>
   </div>
 
 
@@ -114,7 +121,7 @@
     role="tabpanel"
     aria-labelledby="line-map-tab">
 
-    <div id="source-line-map-plot" class="w-100" style="height:80vh;" data-url="{% url 'source_sp_solution_vs_preplot_json' %}" ></div>
+    <div id="source-line-map-plot" class="w-100 swl-source-line-map" data-url="{% url 'source_sp_solution_vs_preplot_json' %}" ></div>
 
   </div>
 
@@ -126,7 +133,7 @@
     role="tabpanel"
     aria-labelledby="line-info-tab">
 
-    <div id="line-info-content" class="w-100" style="min-height:65vh;"></div>
+    <div id="line-info-content" class="w-100 swl-source-line-info"></div>
 
   </div>
   <!-- Shot Table Comparison -->
@@ -178,5 +185,8 @@
 {% include "source/partials/sps_shot_compare_table.html" %}
 
   </div>
+
+
+  {% include "source/partials/mfa_line_qc.html" %}
 
 </div>

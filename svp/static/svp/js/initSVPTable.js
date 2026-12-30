@@ -1,172 +1,242 @@
-export function initSVPTable() {
-  const tbody = document.getElementById("svpTableBody");
-  const countBadge = document.getElementById("svpProfileCount");
-  const detailsBox = document.getElementById("svpDetailsBox");
-  const selectedLabel = document.getElementById("svpSelectedLabel");
-  const plotBox = document.getElementById("svpPlotBox");
-  const mapBox = document.getElementById("svpMapBox");
-  const dataBody = document.getElementById("svpDataTableBody");
-  const statisticsBox = document.getElementById("svpStatisticsBox");
-  const selectAll = document.getElementById("svpSelectAll");
-  const deleteBtn = document.getElementById("btnDeleteSelectedSVP");
-  if (!tbody) return;
+/* SVP log, individual casts, map and depth-averaged ensemble. */
+const fields = [
+  ["date_utc","Date"],["time_utc","Time (UTC)"],["unit_type","Unit type"],["serial","Unit SN"],["rov","ROV"],
+  ["dive","Dive",0],["coord_e","East (WGS84 UTM33 S)",2],["coord_n","North (WGS84 UTM33 S)",2],
+  ["latitude_dms","Latitude (WGS 84)"],["longitude_dms","Longitude (WGS 84)"],["bottom_depth","Depth (m)",0],
+  ["surface_velocity","Surface Velocity (m/s)",2],["mean_velocity","Average Velocity (m/s)",3],
+  ["seabed_velocity","Seabed Velocity (m/s)",3],["mean_density","Mean Density (kg/m³)",4]
+];
+const numeric = new Set(["dive","coord_e","coord_n","latitude","longitude","bottom_depth","surface_velocity","mean_velocity","seabed_velocity","mean_density"]);
+function format(v, decimals) {
+  if(v===null || v===undefined || v==="")return "";
+  if(decimals===undefined)return String(v);
+  const n=Number(v);return Number.isFinite(n)?n.toFixed(decimals):"";
+}
+function cellValue(row, [key,,decimals]) {
+  // Raw-only .000 files can contain dry samples, and raw density may be
+  // an anomaly rather than absolute kg/m³. Do not report them as processed QC.
+  if(String(row.profile_source||"").toLowerCase()!=="processed" &&
+     ["surface_velocity","mean_velocity","seabed_velocity","mean_density"].includes(key))return "";
+  return format(row[key], decimals);
+}
+function escapeHtml(v){return String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");}
+function token(){return document.querySelector("[name=csrfmiddlewaretoken]")?.value || decodeURIComponent(document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1]||"");}
+function theme(){return document.documentElement.dataset.bsTheme==="dark" || document.body.dataset.bsTheme==="dark" ? "dark" : "light";}
+async function getJson(url, options={}){
+  const r=await fetch(url,{...options,headers:{"X-Requested-With":"XMLHttpRequest",...(options.headers||{})}});
+  const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||d.message||`HTTP ${r.status}`);return d;
+}
+function showMessage(el,message,error=false){el.innerHTML="";const d=document.createElement("div");d.className=error?"p-3 small text-danger":"p-3 small text-muted";d.textContent=message;el.append(d);}
+function setIframe(box,html,title){
+  const iframe=document.createElement("iframe");iframe.className="svp-plot-frame";iframe.title=title;
+  iframe.setAttribute("sandbox","allow-scripts allow-downloads");iframe.srcdoc=html;
+  box.replaceChildren(iframe);
+}
 
-  const refresh = () => loadTable(tbody, countBadge, detailsBox, selectedLabel, plotBox, dataBody, statisticsBox, selectAll, deleteBtn);
-  const refreshGlobalViews = () => {
-    refresh();
-    loadSVPMap(mapBox);
-    loadSVPStatistics(statisticsBox);
-  };
-  loadSVPMap(mapBox);
-  loadSVPStatistics(statisticsBox);
-  window.addEventListener("svp:profiles-changed", refreshGlobalViews);
+export function initSVPTable(){
+  const $=id=>document.getElementById(id);
+  const body=$("svpTableBody"), table=$("svpTable"), count=$("svpProfileCount"), selectAll=$("svpSelectAll");
+  const deleteBtn=$("btnDeleteSelectedSVP"), exportBtn=$("btnExportSVP");
+  const details=$("svpDetailsBox"), selectedLabel=$("svpSelectedLabel"), plot=$("svpPlotBox");
+  const root=$("svpWorkspace"), pairStatus=$("svpPairStatus"), selectionStatus=$("svpSelectionStatus");
+  const map=$("svpMapBox"), stats=$("svpStatisticsBox"), dataBody=$("svpDataTableBody");
+  if(!body||!table)return;
+  let rows=[], sort={field:"date_utc",desc:true}, selected=null, checked=new Set(), currentDetails=null;
+  let generation=0, detailsGeneration=0, globalGeneration=0;
+  let loaded={map:null,stats:null,plot:null}, pending={map:null,stats:null,plot:null};
 
-  selectAll?.addEventListener("change", () => {
-    tbody.querySelectorAll(".svp-row-check").forEach((cb) => { cb.checked = selectAll.checked; });
-    updateDeleteButton(tbody, deleteBtn, selectAll);
+  function refreshChecks(){
+    const valid=new Set(rows.map(r=>String(r.id)));
+    checked=new Set([...checked].filter(id=>valid.has(id)));
+    if(selectAll){selectAll.checked=rows.length>0&&checked.size===rows.length;selectAll.indeterminate=checked.size>0&&checked.size<rows.length;}
+    if(deleteBtn){deleteBtn.disabled=!checked.size;deleteBtn.innerHTML='<i class="fa-solid fa-trash-can me-1"></i> Delete'+(checked.size?` (${checked.size})`:"");}
+    if(exportBtn) exportBtn.disabled=!rows.length;
+    if(selectionStatus) selectionStatus.textContent=checked.size?`${checked.size} selected`:"";
+  }
+  function sortedRows(){
+    const key=sort.field==="latitude_dms"?"latitude":sort.field==="longitude_dms"?"longitude":sort.field;
+    return [...rows].sort((a,b)=>{
+      const av=a[key],bv=b[key], aBlank=av==null||av==="",bBlank=bv==null||bv==="";
+      if(aBlank||bBlank)return aBlank===bBlank?0:aBlank?1:-1;
+      const cmp=numeric.has(key)?Number(av)-Number(bv):String(av).localeCompare(String(bv),undefined,{numeric:true});
+      if(cmp===0&&key==="date_utc")return (sort.desc?-1:1)*String(a.time_utc||"").localeCompare(String(b.time_utc||""));
+      return (sort.desc?-1:1)*cmp;
+    });
+  }
+  function updateCoordinateHeaders(){
+    const codes=[...new Set(rows.map(r=>r.coord_epsg).filter(v=>v!==null&&v!==undefined))];
+    const label=codes.length===1?rows.find(r=>r.coord_epsg===codes[0])?.crs_label:codes.length>1?"native CRS":"WGS84 UTM33 S";
+    fields[6][1]=`East (${label})`;fields[7][1]=`North (${label})`;
+    $("svpEastHead").textContent=fields[6][1];$("svpNorthHead").textContent=fields[7][1];
+  }
+  function fileFlag(label, filename){
+    const flag=document.createElement("span");
+    flag.className="swl-svp-file-flag "+(filename?"present":"missing");
+    const icon=document.createElement("i");icon.className="fa-solid "+(filename?"fa-check":"fa-minus");icon.setAttribute("aria-hidden","true");
+    flag.append(icon,document.createTextNode(label));
+    flag.title=filename||`Awaiting ${label} companion file`;
+    flag.setAttribute("aria-label",filename?`${label} loaded: ${filename}`:`${label} missing`);
+    return flag;
+  }
+  function fileStatusCell(row){
+    const cell=document.createElement("td");cell.className="svp-files-col";
+    const flags=document.createElement("span");flags.className="swl-svp-file-flags";
+    flags.append(fileFlag(".000",row.source_000_file),fileFlag(".svp",row.source_svp_file));cell.append(flags);
+    return cell;
+  }
+  function renderRows(){
+    updateCoordinateHeaders();
+    count.textContent=rows.length;
+    if(pairStatus){
+      const paired=rows.filter(r=>r.source_000_file&&r.source_svp_file).length;
+      pairStatus.textContent=rows.length?`${paired} paired${rows.length>paired?" · "+(rows.length-paired)+" awaiting file":""}`:"";
+      pairStatus.title="One profile may contain both a raw .000 and processed .svp file.";
+    }
+    if(!rows.length){body.innerHTML='<tr><td colspan="17" class="py-4 text-center text-muted">No SVP casts loaded.</td></tr>';refreshChecks();return;}
+    const fragment=document.createDocumentFragment();
+    for(const r of sortedRows()){
+      const id=String(r.id), tr=document.createElement("tr");
+      tr.dataset.id=id;tr.tabIndex=0;tr.setAttribute("aria-label",r.name||`SVP ${id}`);
+      tr.title=[r.name,r.profile_source,r.crs_label,(!r.coord_epsg?"CRS not assigned; reimport with the correct EPSG":null)].filter(Boolean).join(" · ");
+      if(id===selected)tr.classList.add("table-active");
+      if(String(r.profile_source).toLowerCase()!=="processed")tr.classList.add("svp-raw-row");
+      const td=document.createElement("td");td.className="text-center svp-check-col";
+      const cb=document.createElement("input");cb.type="checkbox";cb.className="form-check-input svp-row-check";cb.checked=checked.has(id);cb.value=id;cb.setAttribute("aria-label","Select "+(r.name||id));
+      cb.addEventListener("click",e=>e.stopPropagation());
+      cb.addEventListener("change",()=>{if(cb.checked)checked.add(id);else checked.delete(id);refreshChecks();});
+      td.append(cb);tr.append(td);
+      for(const def of fields){
+        const cell=document.createElement("td");cell.textContent=cellValue(r,def)||"—";
+        if(def[2]!==undefined)cell.classList.add("text-end");
+        if((def[0]==="coord_e"||def[0]==="coord_n")&&!r.coord_epsg)cell.title="Original coordinate — CRS not confirmed";
+        tr.append(cell);
+        if(def[0]==="dive")tr.append(fileStatusCell(r));
+      }
+      tr.addEventListener("click",()=>choose(r));
+      tr.addEventListener("keydown",e=>{if(e.target===tr&&(e.key==="Enter"||e.key===" ")){e.preventDefault();choose(r);}});
+      fragment.append(tr);
+    }
+    body.replaceChildren(fragment);refreshChecks();
+    table.querySelectorAll("th[data-field]").forEach(th=>{
+      if(th.dataset.field===sort.field)th.setAttribute("aria-sort",sort.desc?"descending":"ascending");else th.removeAttribute("aria-sort");
+    });
+  }
+  function detailLine(row){
+    if(!row){details.innerHTML='<div class="swl-svp-muted">Select an SVP profile from the left table.</div>';selectedLabel.textContent="Nothing selected";return;}
+    selectedLabel.textContent=row.name||"SVP profile";
+    const label=[row.name,row.timestamp,row.rov,row.dive!=null?`Dive ${row.dive}`:null,row.points_count!=null?`${row.points_count} points`:null,row.crs_label].filter(Boolean);
+    details.replaceChildren();
+    const line=document.createElement("div");line.textContent=label.join(" · ");line.className="fw-semibold text-break";details.append(line);
+    const sources=document.createElement("div");sources.className="swl-svp-file-details";
+    for(const [ext,filename] of [[".000",row.source_000_file],[".svp",row.source_svp_file]]){
+      const rowEl=document.createElement("div");rowEl.className="swl-svp-file-line";
+      const name=document.createElement("code");name.textContent=filename||"Awaiting companion file";
+      rowEl.append(fileFlag(ext,filename),name);sources.append(rowEl);
+    }
+    details.append(sources);
+    if(String(row.profile_source).toLowerCase()!=="processed"||!row.coord_epsg){
+      const warning=document.createElement("div");warning.className="text-warning-emphasis small mt-1";
+      warning.textContent=String(row.profile_source).toLowerCase()!=="processed"?"Raw/legacy cast: load the matching processed .svp for QC statistics.":"CRS not confirmed: reimport with the correct WGS84 UTM EPSG.";
+      details.append(warning);
+    }
+  }
+  function dataPlaceholder(msg){dataBody.innerHTML=`<tr><td colspan="7" class="py-4 text-center text-muted">${escapeHtml(msg)}</td></tr>`;}
+  function renderData(points){
+    if(!points.length){dataPlaceholder("No stored data points.");return;}
+    const f=document.createDocumentFragment();
+    points.forEach((p,i)=>{
+      const r=document.createElement("tr");
+      [i+1,format(p.depth_m,2),format(p.velocity_mps,3),format(p.salinity_psu,3),format(p.temperature_c,3),format(p.conductivity_mscm,3),format(p.density_kgm3,4)].forEach(v=>{const c=document.createElement("td");c.textContent=v===""?"—":String(v);r.append(c);});f.append(r);
+    });dataBody.replaceChildren(f);
+  }
+  function activeTab(){return $("svpViewTabs").querySelector(".active")?.id||"svp-map-tab";}
+  function resetPlots(){
+    loaded={map:null,stats:null,plot:null};pending={map:null,stats:null,plot:null};globalGeneration++;
+    showMessage(map,"Location map will load when opened.");showMessage(stats,"Average curves will load when opened.");showMessage(plot,"Select a profile to load individual curves.");
+  }
+  async function plotView(kind){
+    const box={map,stats,plot}[kind];
+    if(kind==="plot"&&!selected){showMessage(box,"Select a cast from the table.");return;}
+    const key=`${globalGeneration}:${theme()}:${kind==="plot"?selected:"all"}`;
+    if(loaded[kind]===key||pending[kind]===key)return;
+    pending[kind]=key;showMessage(box,"Loading…");
+    try{
+      const url=kind==="map"?"/svp/api/map/":kind==="stats"?"/svp/api/statistics/":`/svp/api/plot/${selected}/`;
+      const result=await getJson(url+"?theme="+theme());
+      if(pending[kind]!==key)return;
+      setIframe(box,result.html,kind==="map"?"SVP locations":kind==="stats"?"SVP average curves":"Individual SVP profiles");
+      loaded[kind]=key;
+    }catch(e){if(pending[kind]===key)showMessage(box,e.message,true);}
+    finally{if(pending[kind]===key)pending[kind]=null;}
+  }
+  async function loadData(){
+    if(!selected){dataPlaceholder("Select an SVP cast.");return;}
+    if(currentDetails?.id===selected){renderData(currentDetails.points);return;}
+    const id=selected,gen=++detailsGeneration;dataPlaceholder("Loading stored samples…");
+    try{
+      const d=await getJson(`/svp/api/details/${id}/`);
+      if(gen!==detailsGeneration||selected!==id)return;
+      currentDetails={id,points:d.points||[]};renderData(currentDetails.points);
+    }catch(e){if(gen===detailsGeneration)dataPlaceholder(e.message);}
+  }
+  function loadActive(){
+    const id=activeTab();
+    details.hidden=id!=="svp-plot-tab"&&id!=="svp-data-tab";
+    if(id==="svp-map-tab")plotView("map");
+    else if(id==="svp-statistics-tab")plotView("stats");
+    else if(id==="svp-plot-tab")plotView("plot");
+    else if(id==="svp-data-tab")loadData();
+  }
+  function choose(row){
+    const same=selected===String(row.id);
+    selected=String(row.id);
+    if(!same){detailsGeneration++;currentDetails=null;loaded.plot=null;pending.plot=null;}
+    renderRows();detailLine(row);dataPlaceholder("Open Data Table to view stored samples.");
+    root?.dispatchEvent(new CustomEvent("svp:show-profile"));
+    if(window.bootstrap?.Tab)bootstrap.Tab.getOrCreateInstance($("svp-plot-tab")).show();
+    details.hidden=false;plotView("plot");
+    if(window.matchMedia("(max-width:1199px)").matches)$("svpRightPanel")?.scrollIntoView({block:"start",behavior:"smooth"});
+  }
+  async function refresh(){
+    const gen=++generation;
+    try{
+      const d=await getJson("/svp/api/list/");
+      if(gen!==generation)return;
+      rows=Array.isArray(d.rows)?d.rows:[];
+      const persisted=rows.find(r=>String(r.id)===selected);
+      selected=persisted?String(persisted.id):null;currentDetails=null;detailsGeneration++;
+      renderRows();detailLine(persisted);dataPlaceholder("Open Data Table to view stored samples.");
+      resetPlots();loadActive();
+    }catch(e){
+      if(gen!==generation)return;
+      body.innerHTML=`<tr><td colspan="17" class="text-danger p-3">${escapeHtml(e.message)}</td></tr>`;
+    }
+  }
+  table.querySelectorAll("th[data-field]").forEach(th=>{
+    th.tabIndex=0;th.title=(th.title?th.title+" · ":"")+"Click to sort";
+    const sortClick=()=>{sort={field:th.dataset.field,desc:sort.field===th.dataset.field?!sort.desc:false};renderRows();};
+    th.addEventListener("click",sortClick);th.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();sortClick();}});
   });
-  deleteBtn?.addEventListener("click", () => deleteSelected(tbody, deleteBtn, selectAll, detailsBox, selectedLabel, plotBox, dataBody, statisticsBox, refresh, mapBox));
+  selectAll?.addEventListener("change",()=>{checked=selectAll.checked?new Set(rows.map(r=>String(r.id))):new Set();renderRows();});
+  deleteBtn?.addEventListener("click",async()=>{
+    if(!checked.size||!confirm(`Delete ${checked.size} selected SVP cast(s) and their stored measurements?`))return;
+    const fd=new FormData();checked.forEach(id=>fd.append("ids[]",id));deleteBtn.disabled=true;
+    try{
+      await getJson("/svp/api/delete-selected/",{method:"POST",headers:{"X-CSRFToken":token()},body:fd});
+      checked.clear();refresh();
+    }catch(e){alert(e.message);refreshChecks();}
+  });
+  exportBtn?.addEventListener("click",()=>{
+    // Escape potentially spreadsheet-active text and preserve the exact log columns.
+    function csv(v){v=String(v??"");if(/^[=+@-]/.test(v)&&!/^[-+]?\d+(?:\.\d+)?$/.test(v))v="'"+v;return '"'+v.replaceAll('"','""')+'"';}
+    const output=[fields.map(d=>csv(d[1])).join(","),...sortedRows().map(r=>fields.map(d=>csv(cellValue(r,d))).join(","))].join("\r\n");
+    const url=URL.createObjectURL(new Blob(["\ufeff"+output],{type:"text/csv;charset=utf-8"}));
+    const a=document.createElement("a");a.href=url;a.download="SVP_Log.csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  $("svpViewTabs").addEventListener("shown.bs.tab",loadActive);
+  window.addEventListener("svp:profiles-changed",()=>{checked.clear();refresh();});
+  const observer=new MutationObserver(()=>{resetPlots();loadActive();});
+  observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-bs-theme"]});
+  observer.observe(document.body,{attributes:true,attributeFilter:["data-bs-theme"]});
   refresh();
 }
-
-function loadTable(tbody, countBadge, detailsBox, selectedLabel, plotBox, dataBody, statisticsBox, selectAll, deleteBtn) {
-  fetch("/svp/api/list/", { headers: { "X-Requested-With": "XMLHttpRequest" } })
-    .then((r) => r.json())
-    .then((data) => {
-      const rows = Array.isArray(data?.rows) ? data.rows : [];
-      if (countBadge) countBadge.textContent = rows.length;
-      if (selectAll) selectAll.checked = false;
-      if (deleteBtn) deleteBtn.disabled = true;
-      if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">No profiles found</td></tr>`;
-        return;
-      }
-      tbody.innerHTML = rows.map((r) => `
-        <tr data-id="${escapeHtml(r.id)}">
-          <td class="text-center svp-check-col"><input class="form-check-input svp-row-check" type="checkbox" value="${escapeHtml(r.id)}"></td>
-          <td class="fw-semibold">${escapeHtml(r.name || "")}</td>
-          <td>${escapeHtml(formatDateTime(r.timestamp || r.created_at || ""))}</td>
-          <td>${escapeHtml(r.rov || "")}</td>
-          <td class="text-truncate" style="max-width:220px" title="${escapeHtml(r.source_file_name || r.source_svp_file || r.source_000_file || "")}">${escapeHtml(r.source_svp_file || r.source_000_file || r.source_file_name || "")}</td>
-          <td class="text-end">${Number(r.points_count || 0)}</td>
-        </tr>`).join("");
-
-      tbody.querySelectorAll(".svp-row-check").forEach((cb) => {
-        cb.addEventListener("click", (e) => e.stopPropagation());
-        cb.addEventListener("change", () => updateDeleteButton(tbody, deleteBtn, selectAll));
-      });
-      tbody.querySelectorAll("tr[data-id]").forEach((tr) => tr.addEventListener("click", () => {
-        tbody.querySelectorAll("tr").forEach((row) => row.classList.remove("table-active"));
-        tr.classList.add("table-active");
-        loadProfileDetails(tr.dataset.id, detailsBox, selectedLabel, plotBox, dataBody, statisticsBox);
-      }));
-    })
-    .catch(() => { tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">Failed to load profiles</td></tr>`; });
-}
-
-function loadProfileDetails(id, detailsBox, selectedLabel, plotBox, dataBody, statisticsBox) {
-  plotBox.innerHTML = `<div class="text-muted small p-3">Loading plot...</div>`;
-  dataBody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Loading data...</td></tr>`;
-  fetch(`/svp/api/details/${id}/`, { headers: { "X-Requested-With": "XMLHttpRequest" } })
-    .then((r) => r.json())
-    .then((data) => {
-      const p = data?.profile || {};
-      const points = Array.isArray(data?.points) ? data.points : [];
-      if (selectedLabel) selectedLabel.textContent = p.name || `Profile ${id}`;
-      detailsBox.innerHTML = `
-        <div class="row g-3">
-          <div class="col-md-4"><div class="small text-muted">Name</div><div class="fw-semibold">${escapeHtml(p.name || "")}</div></div>
-          <div class="col-md-4"><div class="small text-muted">Start Date/Time</div><div class="fw-semibold">${escapeHtml(formatDateTime(p.timestamp || p.created_at || ""))}</div></div>
-          <div class="col-md-4"><div class="small text-muted">ROV</div><div class="fw-semibold">${escapeHtml(p.rov || "")}</div></div>
-          <div class="col-md-4"><div class="small text-muted">Instrument Model</div><div class="fw-semibold">${escapeHtml(p.instrument_model || "")}</div></div>
-          <div class="col-md-4"><div class="small text-muted">Easting</div><div class="fw-semibold">${formatNumber(p.coord_e)}</div></div>
-          <div class="col-md-4"><div class="small text-muted">Northing</div><div class="fw-semibold">${formatNumber(p.coord_n)}</div></div>
-          <div class="col-md-4"><div class="small text-muted">.000 File</div><div class="fw-semibold text-break">${escapeHtml(p.source_000_file || "")}</div></div>
-          <div class="col-md-4"><div class="small text-muted">.svp File</div><div class="fw-semibold text-break">${escapeHtml(p.source_svp_file || "")}</div></div>
-          <div class="col-md-4"><div class="small text-muted">Points</div><div class="fw-semibold">${Number(p.points_count || points.length || 0)}</div></div>
-        </div>`;
-      renderDataTable(points, dataBody);
-      // Statistics is an all-profile aggregate view and is loaded separately.
-      loadProfilePlot(id, plotBox);
-    })
-    .catch(() => {
-      detailsBox.innerHTML = `<div class="text-danger">Failed to load profile details.</div>`;
-      plotBox.innerHTML = `<div class="text-danger small p-3">Failed to load plot.</div>`;
-      dataBody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Failed to load data.</td></tr>`;
-    });
-}
-
-function renderDataTable(points, dataBody) {
-  if (!points.length) {
-    dataBody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No data points.</td></tr>`;
-    return;
-  }
-  dataBody.innerHTML = points.map((p, i) => `<tr>
-    <td>${i + 1}</td><td>${formatValue(p.depth_m, 3)}</td><td>${formatValue(p.velocity_mps, 3)}</td>
-    <td>${formatValue(p.salinity_psu, 4)}</td><td>${formatValue(p.temperature_c, 4)}</td>
-    <td>${formatValue(p.conductivity_mscm, 4)}</td><td>${formatValue(p.density_kgm3, 4)}</td>
-  </tr>`).join("");
-}
-
-
-function loadProfilePlot(id, plotBox) {
-  fetch(`/svp/api/plot/${id}/`, { headers: { "X-Requested-With": "XMLHttpRequest" } })
-    .then((r) => r.json()).then((data) => {
-      if (!data?.success) throw new Error(data?.error || "Failed to load plot");
-      setIframe(plotBox, data.html, "SVP profile plot");
-    }).catch((err) => { plotBox.innerHTML = `<div class="text-danger small p-3">${escapeHtml(err.message)}</div>`; });
-}
-
-function loadSVPStatistics(statisticsBox) {
-  if (!statisticsBox) return;
-  statisticsBox.innerHTML = `<div class="text-muted small p-3">Loading average curves for all SVP profiles...</div>`;
-  fetch("/svp/api/statistics/", { headers: { "X-Requested-With": "XMLHttpRequest" } })
-    .then((r) => r.json()).then((data) => {
-      if (!data?.success) throw new Error(data?.error || "Failed to load statistics");
-      setIframe(statisticsBox, data.html, "SVP aggregate statistics");
-    }).catch((err) => {
-      statisticsBox.innerHTML = `<div class="text-danger small p-3">${escapeHtml(err.message)}</div>`;
-    });
-}
-
-function loadSVPMap(mapBox) {
-  if (!mapBox) return;
-  fetch("/svp/api/map/", { headers: { "X-Requested-With": "XMLHttpRequest" } })
-    .then((r) => r.json()).then((data) => {
-      if (!data?.success) throw new Error(data?.error || "Failed to load map");
-      setIframe(mapBox, data.html, "SVP map");
-    }).catch((err) => { mapBox.innerHTML = `<div class="text-danger small p-3">${escapeHtml(err.message)}</div>`; });
-}
-
-function setIframe(box, html, title) {
-  const iframe = document.createElement("iframe");
-  iframe.className = "svp-plot-frame"; iframe.title = title; iframe.srcdoc = html || "";
-  box.innerHTML = ""; box.appendChild(iframe);
-}
-
-function deleteSelected(tbody, deleteBtn, selectAll, detailsBox, selectedLabel, plotBox, dataBody, statisticsBox, refresh, mapBox) {
-  const ids = Array.from(tbody.querySelectorAll(".svp-row-check:checked")).map((cb) => cb.value);
-  if (!ids.length || !window.confirm(`Delete ${ids.length === 1 ? "this SVP profile" : `${ids.length} SVP profiles`}?`)) return;
-  const fd = new FormData(); ids.forEach((id) => fd.append("ids[]", id)); deleteBtn.disabled = true;
-  fetch("/svp/api/delete-selected/", { method:"POST", headers:{"X-Requested-With":"XMLHttpRequest","X-CSRFToken":getCsrfToken()}, body:fd })
-    .then((r) => r.json()).then((data) => {
-      if (!data?.success) throw new Error(data?.error || "Delete failed");
-      detailsBox.innerHTML = `<div class="text-muted">Select an SVP profile from the left table.</div>`;
-      selectedLabel.textContent = "Nothing selected";
-      plotBox.innerHTML = `<div class="text-muted small p-3">Select an SVP profile to load the plot.</div>`;
-      dataBody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Select an SVP profile.</td></tr>`;
-      if (statisticsBox) statisticsBox.innerHTML = `<div class="text-muted small">Refreshing average curves...</div>`;
-      window.dispatchEvent(new CustomEvent("svp:profiles-changed", {detail: data}));
-    }).catch((e) => { window.alert(e.message); updateDeleteButton(tbody, deleteBtn, selectAll); });
-}
-
-function updateDeleteButton(tbody, deleteBtn, selectAll) {
-  const checks = Array.from(tbody.querySelectorAll(".svp-row-check")); const checked = checks.filter((cb) => cb.checked);
-  if (deleteBtn) { deleteBtn.disabled = !checked.length; deleteBtn.innerHTML = `<i class="fa-solid fa-trash-can me-1"></i> Delete${checked.length ? ` (${checked.length})` : ""}`; }
-  if (selectAll) { selectAll.checked = checks.length > 0 && checked.length === checks.length; selectAll.indeterminate = checked.length > 0 && checked.length < checks.length; }
-}
-function getCsrfToken(){const i=document.querySelector("input[name='csrfmiddlewaretoken']");if(i?.value)return i.value;const m=document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);return m?decodeURIComponent(m[1]):"";}
-function formatDateTime(v){return v?String(v).replace("T"," ").replace(/\.\d+$/,""):"";}
-function formatNumber(v){return v===null||v===undefined||v===""?"":Number(v).toFixed(2);}
-function formatValue(v,d){if(v===null||v===undefined||v==="")return "";const n=Number(v);return Number.isNaN(n)?escapeHtml(v):n.toFixed(d);}
-function escapeHtml(v){return String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");}

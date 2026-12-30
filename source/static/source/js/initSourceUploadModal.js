@@ -71,6 +71,19 @@ export function initSourceUploadSubmit() {
 
     const fd = new FormData(form);
     const type = (fileTypeSelect.value || "").trim().toUpperCase();
+    if (type === "MFA" || type === "MFA_ZIP") {
+      const suffix = type === "MFA" ? ".mfa" : ".zip";
+      const wrong = [...(document.getElementById("source-files")?.files || [])]
+        .find(file => !file.name.toLowerCase().endsWith(suffix));
+      if (wrong) {
+        showUploadMsg("Incorrect file type: " + wrong.name + ". Select " + suffix + " files.", "danger");
+        return;
+      }
+      // Use only the fields required by the MFA branch on the server.
+      for (const key of [...fd.keys()]) {
+        if (!["file_type","files","csrfmiddlewaretoken"].includes(key)) fd.delete(key);
+      }
+    }
 
     if (type === "SHOT") {
       if (fd.has("shot_replace_existing_lines")) {
@@ -140,7 +153,18 @@ export function initSourceUploadSubmit() {
         }
       }
 
-      if (type === "SHOT") {
+      if (type === "MFA" || type === "MFA_ZIP") {
+        const imported = Number(data.imported_count || 0);
+        const failures = (data.failed || []).map(item => item.file_name + ": " + item.error);
+        showUploadMsg("Imported " + imported + " MFA file(s)." +
+          (failures.length ? " Failed: " + failures.join("; ") : ""),
+          failures.length ? "warning" : "success");
+        const selectAll = document.getElementById("mfa-select-all");
+        if (selectAll) {
+          selectAll.checked = false;
+          selectAll.dispatchEvent(new Event("change", {bubbles:true}));
+        }
+      } else if (type === "SHOT") {
         const inserted = Number(data.rows_inserted || 0);
         const duplicates = Number(data.duplicates || 0);
         const repaired = Number(data.metadata_repaired || 0);
@@ -276,6 +300,19 @@ export function initSourceUploadModal() {
     const v = (fileType.value || "").toUpperCase();
     clearUploadMsg();
     updateShotReplaceUI();
+    const input = document.getElementById("source-files");
+    const help = document.getElementById("source-file-help");
+    const mfaOptions = document.getElementById("source-mfa-options");
+    const isMfa = v === "MFA" || v === "MFA_ZIP";
+    mfaOptions?.classList.toggle("d-none", !isMfa);
+    if (input) {
+      if (v === "MFA") input.accept = ".mfa";
+      else if (v === "MFA_ZIP") input.accept = ".zip,application/zip,application/x-zip-compressed";
+      else input.removeAttribute("accept");
+    }
+    if (help) help.textContent = v === "MFA" ? "Select one or more .mfa files."
+      : v === "MFA_ZIP" ? "Select ZIP archives containing one or more MFA files. Non-MFA entries are ignored."
+      : "You can select many files.";
 
     if (v === "SPS") {
       spsBlock && spsBlock.classList.remove("d-none");
@@ -344,7 +381,11 @@ export function initSourceUploadModal() {
   }
 
   if (fileType.dataset.uiBound !== "1") {
-    fileType.addEventListener("change", updateUI);
+    fileType.addEventListener("change", () => {
+      const input = document.getElementById("source-files");
+      if (input) input.value = "";
+      updateUI();
+    });
     detectBySeq && detectBySeq.addEventListener("change", updateDetectUI);
     autoYear && autoYear.addEventListener("change", updateAutoYearUI);
     replaceLines && replaceLines.addEventListener("change", updateShotReplaceUI);

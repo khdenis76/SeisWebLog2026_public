@@ -9,7 +9,12 @@ from .bbox_qc_report_views import bbox_qc_report
 # SWL_BBOX_QC_REPORT_V1
 from .sps_export_config_views import sps_export_config_api
 
+# SWL PREPLOT BBOX CONFIG V1
+from .bbox_config_panel_views import preplot_bbox_config_panel
+
 urlpatterns = [
+    path("bbox/config/preplot-editor/", preplot_bbox_config_panel, name="preplot_bbox_config_panel"),
+
     # SWL_SPS_EXPORT_CONFIGS_v1
     path("dsr/export/sps/configs/", sps_export_config_api, name="sps_export_config_api"),
     path('bbox/qc-report/', bbox_qc_report, name='bbox_qc_report'),

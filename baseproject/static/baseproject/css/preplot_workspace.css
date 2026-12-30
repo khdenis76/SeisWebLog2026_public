@@ -1,0 +1,165 @@
+/* SeisWebLog Preplot & Shapes professional workspace — scope only this page.
+   Existing Bootstrap modals, toast messages and the global navbar stay intact. */
+#preplot-workspace {
+  --pp-bg:#f3f5f8; --pp-panel:#fff; --pp-head:#e9eef4; --pp-line:#d6dee8;
+  --pp-text:#253347; --pp-muted:#5d6c7f; --pp-accent:#244e79; --pp-selected:#d7e7f8;
+  --pp-stripe:#f6f8fb; --pp-hover:#e8f0f8; --pp-blue:#225a91; --pp-red:#a32727;
+  --pp-blue-bg:#e7f0fa; --pp-red-bg:#fce8e7; --pp-map:#fff;
+  background:var(--pp-bg); color:var(--pp-text); font-size:13px;
+  padding:12px; min-width:0;
+}
+[data-bs-theme="dark"] #preplot-workspace,#preplot-workspace[data-bs-theme="dark"] {
+  --pp-bg:#171e28; --pp-panel:#202a37; --pp-head:#2c3949; --pp-line:#425165;
+  --pp-text:#e3ebf5; --pp-muted:#afbdce; --pp-accent:#315f91; --pp-selected:#314d6a;
+  --pp-stripe:#24303e; --pp-hover:#2a3e53; --pp-blue:#9ed4ff; --pp-red:#ffc0ba;
+  --pp-blue-bg:#253f54; --pp-red-bg:#4b3034; --pp-map:#19232f;
+}
+#preplot-workspace .bp-hero {
+  background:var(--pp-panel)!important; color:var(--pp-text)!important; border:1px solid var(--pp-line)!important;
+  border-radius:5px; box-shadow:none!important; margin-bottom:12px!important;
+}
+#preplot-workspace .bp-hero .card-body {padding:8px 12px!important; gap:8px!important}
+#preplot-workspace .bp-hero .bp-hero-icon {
+  width:auto;height:auto;border-radius:0;background:none;box-shadow:none;
+  color:var(--pp-text);font-size:17px;
+}
+#preplot-workspace .bp-hero h4 {font-size:16px;font-weight:650;margin:0!important}
+#preplot-workspace .bp-hero .text-muted {color:var(--pp-muted)!important}
+#preplot-workspace .bp-hero .btn {border-radius:4px;box-shadow:none!important;font-size:12px;padding:6px 9px;font-weight:500}
+#preplot-workspace .bp-hero .btn-primary {background:var(--pp-accent);border-color:var(--pp-accent);color:white}
+#preplot-workspace .bp-main-grid {display:flex;flex-wrap:wrap;gap:0;margin:0;align-items:flex-start!important;min-width:0}
+#preplot-workspace .bp-main-grid > #leftpreplotColumn,
+#preplot-workspace .bp-main-grid > #rightpreplotColumn {min-width:0;max-width:100%;padding:0;margin:0;height:auto!important}
+#preplot-workspace .bp-main-grid > [hidden] {display:none!important}
+#preplot-workspace .bp-main-grid > #leftpreplotColumn {width:calc(100% / 3 - 6px);flex:0 0 calc(100% / 3 - 6px)}
+#preplot-workspace .bp-main-grid > #rightpreplotColumn {width:calc(100% * 2 / 3 - 6px);flex:1 1 0}
+#preplot-workspace .bp-main-grid:not(.pp-split-ready):not(.pp-maximized) > #rightpreplotColumn {margin-left:12px}
+#preplot-workspace .bp-main-grid.pp-maximized > #leftpreplotColumn,
+#preplot-workspace .bp-main-grid.pp-maximized > #rightpreplotColumn {flex:0 0 100%;width:100%;max-width:100%;margin-left:0}
+#preplot-workspace .pp-panel-divider {display:none}
+@media(min-width:1200px) {
+  #preplot-workspace .bp-main-grid.pp-split-ready:not(.pp-maximized) {flex-wrap:nowrap}
+  #preplot-workspace .bp-main-grid.pp-split-ready:not(.pp-maximized) > #leftpreplotColumn {flex:0 0 var(--pp-left-width,33.333%);width:var(--pp-left-width,33.333%);max-width:var(--pp-left-width,33.333%)}
+  #preplot-workspace .pp-panel-divider:not([hidden]) {
+    display:block;position:relative;flex:0 0 12px;width:12px;min-width:12px;max-width:12px;
+    align-self:stretch;margin:0;padding:0;cursor:col-resize;touch-action:none;user-select:none;
+    outline-offset:-1px
+  }
+  #preplot-workspace .pp-panel-divider::before {content:"";position:absolute;inset:0 5px;background:var(--pp-line);border-radius:2px}
+  #preplot-workspace .pp-panel-divider::after {
+    content:"";position:absolute;top:32px;left:2px;width:8px;height:32px;border:1px solid var(--pp-line);border-radius:3px;
+    background:repeating-linear-gradient(to bottom,var(--pp-muted) 0 2px,var(--pp-panel) 2px 6px)
+  }
+  #preplot-workspace .pp-panel-divider:hover::before,#preplot-workspace .pp-panel-divider:focus-visible::before,
+  #preplot-workspace .pp-split-dragging > .pp-panel-divider::before {background:var(--pp-accent)}
+}
+#preplot-workspace .pp-panel-divider[hidden] {display:none!important}
+#preplot-workspace .pp-split-dragging {cursor:col-resize;user-select:none}
+@media(max-width:1199.98px) {
+  #preplot-workspace .bp-main-grid {gap:12px}
+  #preplot-workspace .bp-main-grid > #leftpreplotColumn,#preplot-workspace .bp-main-grid > #rightpreplotColumn {flex:0 0 100%;width:100%;max-width:100%;margin-left:0!important}
+}
+#preplot-workspace .bp-main-grid .card {background:var(--pp-panel);color:var(--pp-text);border:1px solid var(--pp-line)!important;border-radius:5px;box-shadow:none!important;min-width:0}
+#preplot-workspace .bp-main-grid .card-header,
+#preplot-workspace .bp-main-grid .card-footer {
+  background:var(--pp-head)!important;color:var(--pp-text)!important;border-color:var(--pp-line);padding:8px 10px!important;
+  border-radius:4px 4px 0 0;min-height:0;
+}
+#preplot-workspace .bp-card-header h5,#preplot-workspace .bp-main-grid .card-header h6 {font-size:13px;font-weight:650;margin:0!important}
+#preplot-workspace .bp-main-grid .card-body {min-width:0;padding:10px!important}
+#preplot-workspace .bp-main-grid .bp-panel .card-body.p-0 {padding:0!important}
+#preplot-workspace .bp-kicker {display:none}
+#preplot-workspace .bp-tabs-wrap {background:none;padding:10px 10px 0!important}
+#preplot-workspace .bp-main-grid .nav {gap:3px;flex-wrap:wrap;min-width:0}
+#preplot-workspace .bp-main-grid :is(.nav-pills,.nav-tabs) {padding:0 0 5px;border-bottom:1px solid var(--pp-line);margin-bottom:6px!important}
+#preplot-workspace .bp-main-grid :is(.nav-pills,.nav-tabs) .nav-link {
+  border:1px solid transparent!important;border-radius:4px!important;background:transparent!important;color:var(--pp-muted)!important;
+  font-size:12px!important;line-height:1.25;padding:6px 8px!important;font-weight:550;white-space:normal;box-shadow:none!important;transform:none
+}
+#preplot-workspace .bp-main-grid .nav-link:not(.active):hover {color:var(--pp-text)!important;background:var(--pp-hover)!important}
+#preplot-workspace .bp-main-grid .nav-link.active {color:#fff!important;background:var(--pp-accent)!important;border-color:var(--pp-accent)!important}
+#preplot-workspace .bp-main-grid .tab-content,#preplot-workspace .bp-main-grid .tab-pane {min-width:0;max-width:100%}
+#preplot-workspace .bp-main-grid .btn {font-size:12px;box-shadow:none!important;border-radius:4px;font-weight:500;max-width:100%}
+#preplot-workspace .bp-main-grid .btn-primary {background:var(--pp-accent);border-color:var(--pp-accent);color:white}
+#preplot-workspace .bp-main-grid .bp-card-header .btn {color:var(--pp-text)!important;border:1px solid var(--pp-line)!important;background:var(--pp-panel)!important;padding:4px 7px}
+#preplot-workspace .bp-main-grid .bp-card-header .btn:hover {background:var(--pp-hover)!important}
+#preplot-workspace .bp-main-grid button:focus-visible,#preplot-workspace .pp-panel-divider:focus-visible {outline:2px solid #5694d4;outline-offset:2px}
+#preplot-workspace .bp-main-grid .form-control,#preplot-workspace .bp-main-grid .form-select {
+  font-size:12px;color:var(--pp-text);background-color:var(--pp-panel);border-color:var(--pp-line);min-width:0
+}
+#preplot-workspace .bp-main-grid .text-muted {color:var(--pp-muted)!important}
+#preplot-workspace .bp-main-grid .table:not(.visual-offset-table) {
+  --bs-table-color:var(--pp-text);--bs-table-bg:var(--pp-panel);--bs-table-border-color:var(--pp-line);
+  --bs-table-striped-bg:var(--pp-stripe);--bs-table-striped-color:var(--pp-text);
+  --bs-table-hover-bg:var(--pp-hover);--bs-table-hover-color:var(--pp-text);
+  margin:0; font-size:12px; vertical-align:middle;
+}
+#preplot-workspace .bp-main-grid .table:not(.visual-offset-table) :is(th,td) {padding:5px 7px;line-height:1.35;border-color:var(--pp-line);vertical-align:middle}
+#preplot-workspace .bp-main-grid .table:not(.visual-offset-table) thead th {
+  background:var(--pp-head)!important;color:var(--pp-text)!important;white-space:nowrap;font-weight:650;border-bottom:1px solid var(--pp-line)
+}
+#preplot-workspace .bp-main-grid .table:not(.visual-offset-table) thead.table-light {--bs-table-color:var(--pp-text);--bs-table-bg:var(--pp-head)}
+#preplot-workspace .bp-main-grid .table-scroll,#preplot-workspace .bp-main-grid .table-responsive {
+  min-width:0;max-width:100%;overflow:auto;border-radius:4px!important;border-color:var(--pp-line)!important;box-shadow:none!important;
+  scrollbar-width:thin;scroll-behavior:auto;
+}
+#preplot-workspace #leftpreplotColumn .table-scroll {height:min(64vh,720px);min-height:200px;max-height:none!important}
+#preplot-workspace #leftpreplotColumn .pp-layer-scroll {max-height:65vh;overflow:auto}
+#preplot-workspace #leftpreplotColumn :is(#rlpreplotTable,#slpreplotTable) tbody tr[data-line-id] {cursor:pointer}
+#preplot-workspace #leftpreplotColumn :is(#rlpreplotTable,#slpreplotTable) tbody tr.pp-selected > td {background:var(--pp-selected)!important;color:var(--pp-text)!important}
+#preplot-workspace #leftpreplotColumn #tools-page .row {margin-left:0;margin-right:0}
+#preplot-workspace #leftpreplotColumn #tools-page .tool-btn {white-space:normal;text-align:left;padding:10px}
+#preplot-workspace #pills-map-page {height:auto!important}
+#preplot-workspace #preplot-map-div {
+  width:100%;height:clamp(410px,calc(100vh - 240px),1000px)!important;min-height:410px!important;max-height:none!important;
+  overflow:hidden!important; background:var(--pp-map);color:var(--pp-text);border:1px solid var(--pp-line);border-radius:4px
+}
+#preplot-workspace #preplot-map-div [data-root-id] {max-width:100%}
+#preplot-workspace .pp-map-toolbar {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:7px;color:var(--pp-muted)
+}
+#preplot-workspace .pp-map-toolbar[hidden] {display:none!important}
+#preplot-workspace .pp-map-toolbar .form-check {margin:0;min-height:0;color:var(--pp-text)}
+#preplot-workspace .bp-point-scroll {height:60vh!important;min-height:260px!important;max-height:none!important}
+#preplot-workspace #pills-header-page pre {
+  font-family:Consolas,"Courier New",monospace;white-space:pre;overflow:auto;max-height:65vh;font-size:12px;
+  background:var(--pp-panel);color:var(--pp-text)
+}
+#preplot-workspace #pills-shapes-page > .row {margin:0;gap:10px;display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2.5fr)}
+#preplot-workspace #pills-shapes-page > .row > * {padding:0;width:auto;max-width:100%;min-width:0}
+#preplot-workspace #rightpreplotColumn.pp-narrow #pills-shapes-page > .row {grid-template-columns:minmax(0,1fr)}
+#preplot-workspace #rightpreplotColumn.pp-narrow #pills-vessels-page .row > .col-lg-6 {width:100%;flex:0 0 100%}
+#preplot-workspace #pills-shapes-page input[type=color],#preplot-workspace #layers-page input[type=color] {min-width:36px;min-height:28px;border-radius:4px}
+#preplot-workspace #pills-shapes-page :is(.line_width,.line-width),#preplot-workspace #layers-page input[type=number] {min-width:54px}
+#preplot-workspace #pills-shapes-page .form-select,#preplot-workspace #layers-page .form-select {min-width:86px}
+#preplot-workspace #preplot-statcard {
+  margin:0!important;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;
+}
+#preplot-workspace #preplot-statcard > .card-header {grid-column:1/-1}
+#preplot-workspace #rightpreplotColumn.pp-narrow #preplot-statcard {grid-template-columns:minmax(0,1fr)}
+#preplot-workspace #preplot-statcard .card-body {overflow:auto}
+#preplot-workspace #preplot-statcard .table :is(th,td) {white-space:normal;overflow-wrap:anywhere}
+#preplot-workspace #preplot-statcard .table .bg-danger {background:var(--pp-red-bg)!important;color:var(--pp-red)!important}
+#preplot-workspace #preplot-statcard .table .bg-primary {background:var(--pp-blue-bg)!important;color:var(--pp-blue)!important}
+#preplot-workspace #preplot-statcard .text-danger {color:var(--pp-red)!important}
+#preplot-workspace #preplot-statcard .text-primary {color:var(--pp-blue)!important}
+#preplot-workspace #preplot-statcard h5 {font-size:13px}
+@media(max-width:575.98px) {
+  #preplot-workspace {padding:6px}
+  #preplot-workspace #preplot-map-div {height:65vh!important;min-height:330px!important}
+  #preplot-workspace #pills-shapes-page .input-group {flex-wrap:wrap}
+  #preplot-workspace #pills-shapes-page .form-floating {min-width:190px}
+}
+/* Guard against a narrow content area on a wide window (e.g. open sidebar). */
+#preplot-workspace .bp-main-grid.pp-stack:not(.pp-maximized) {gap:12px;flex-wrap:wrap}
+#preplot-workspace .bp-main-grid.pp-stack:not(.pp-maximized) > #leftpreplotColumn,
+#preplot-workspace .bp-main-grid.pp-stack:not(.pp-maximized) > #rightpreplotColumn {flex:0 0 100%;width:100%;max-width:100%;margin:0}
+/* The matrix already has an internal scroll container and its own status palette. */
+#preplot-workspace #pills-matrix-page > .table-scroll {height:auto!important;overflow:visible!important;border:0!important}
+#preplot-workspace #pills-matrix-page .visual-offset-table-wrap {height:min(65vh,850px);max-width:100%;border-color:var(--pp-line);background:var(--pp-panel)}
+#preplot-workspace #pills-matrix-page .vo-toolbar {background:var(--pp-head);color:var(--pp-text);border-color:var(--pp-line)}
+#preplot-workspace #pills-matrix-page :is(.vo-title,.vo-subtitle,.vo-legend) {color:var(--pp-text)}
+[data-bs-theme="dark"] #preplot-workspace #pills-matrix-page .visual-offset-table :is(.vo-empty,.vo-rline-preplot,.vo-vessel-empty,.vo-head-seq) {
+  background:var(--pp-panel)!important;color:var(--pp-text)!important;
+}
+[data-bs-theme="dark"] #preplot-workspace #pills-matrix-page .visual-offset-table :is(td,th) {border-color:var(--pp-line)}

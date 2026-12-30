@@ -1,0 +1,38 @@
+<section id="swl-stations" data-project-id="{{ project.pk }}">
+  <nav class="nav nav-pills bp-nav-pills swl-station-nav" role="tablist" aria-label="Station type">
+    <button type="button" class="nav-link active" id="rl-points-tab" data-bs-toggle="pill" data-bs-target="#rl-points-page" role="tab" aria-controls="rl-points-page" aria-selected="true"><i class="fas fa-map-location-dot me-1"></i>Receiver Points</button>
+    <button type="button" class="nav-link" id="sl-points-tab" data-bs-toggle="pill" data-bs-target="#sl-points-page" role="tab" aria-controls="sl-points-page" aria-selected="false"><i class="fas fa-bomb me-1"></i>Source Points</button>
+  </nav>
+  <div class="tab-content">
+    <div class="tab-pane fade show active" id="rl-points-page" role="tabpanel" aria-labelledby="rl-points-tab">
+      <div class="swl-station-stats" aria-live="polite">
+        <div class="swl-station-card"><span>Selected line</span><strong data-station-stat="line">—</strong></div>
+        <div class="swl-station-card"><span>Loaded points</span><strong data-station-stat="loaded">0</strong></div>
+        <div class="swl-station-card"><span>Unique stations</span><strong data-station-stat="unique">0</strong></div>
+        <div class="swl-station-card swl-selected-card"><span>Selected points</span><strong data-station-stat="selected">0</strong></div>
+      </div>
+      <div class="swl-station-toolbar">
+        <span class="swl-station-status" data-station-status role="status" aria-live="polite">Select a receiver line in the left panel.</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" id="rpDeleteBtn" data-delete-url="{% url 'rp_points_delete' %}" disabled>
+          <i class="fas fa-trash me-1" aria-hidden="true"></i>Delete selected
+        </button>
+      </div>
+      <div class="w-100 table-scroll bp-point-scroll swl-station-table" id="rl-points-div" role="region" aria-label="Receiver station list" tabindex="0"></div>
+    </div>
+    <div class="tab-pane fade" id="sl-points-page" role="tabpanel" aria-labelledby="sl-points-tab">
+      <div class="swl-station-stats" aria-live="polite">
+        <div class="swl-station-card"><span>Selected line</span><strong data-station-stat="line">—</strong></div>
+        <div class="swl-station-card"><span>Loaded points</span><strong data-station-stat="loaded">0</strong></div>
+        <div class="swl-station-card"><span>Unique stations</span><strong data-station-stat="unique">0</strong></div>
+        <div class="swl-station-card swl-selected-card"><span>Selected points</span><strong data-station-stat="selected">0</strong></div>
+      </div>
+      <div class="swl-station-toolbar">
+        <span class="swl-station-status" data-station-status role="status" aria-live="polite">Select a source line in the left panel.</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" id="spDeleteBtn" data-delete-url="{% url 'sp_points_delete' %}" disabled>
+          <i class="fas fa-trash me-1" aria-hidden="true"></i>Delete selected
+        </button>
+      </div>
+      <div class="w-100 table-scroll bp-point-scroll swl-station-table" id="sl-points-div" role="region" aria-label="Source station list" tabindex="0"></div>
+    </div>
+  </div>
+</section>

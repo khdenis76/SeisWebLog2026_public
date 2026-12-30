@@ -5,11 +5,7 @@
       <h5 class="mb-0"><i class="fas fa-map-location-dot me-2"></i>Project Map & Data</h5>
     </div>
     <button type="button"
-            class="btn btn-sm btn-outline-light"
-            data-bs-toggle="collapse"
-            data-bs-target="#leftpreplotColumn"
-            aria-expanded="true"
-            onclick="$('#rightpreplotColumn').toggleClass('col-xl-12 col-xl-8'); $('#rightexpandIcon').toggleClass('fa-compress fa-expand'); $('#leftpreplotColumn').toggle();">
+            class="btn btn-sm btn-outline-light" data-preplot-expand="right" aria-pressed="false" aria-label="Maximize right panel" aria-controls="leftpreplotColumn rightpreplotColumn" title="Maximize right panel">
       <i class="fas fa-expand" id="rightexpandIcon"></i>
     </button>
   </div>
@@ -18,12 +14,26 @@
     <ul class="nav nav-pills bp-nav-pills bp-nav-pills-right" id="pills-tab" role="tablist">
       <li class="nav-item" role="presentation">
         <button class="nav-link active" id="pills-map-tab" data-bs-toggle="pill" data-bs-target="#pills-map-page" type="button" role="tab" aria-controls="pills-map-page" aria-selected="true">
-          <i class="fas fa-map pe-2"></i>PROJECT MAP
+          <i class="fas fa-map pe-2"></i>Project Map
         </button>
       </li>
+      <!-- SWL PREPLOT PROFESSIONAL WORKSPACE V1 -->
+      
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="pills-header-tab" data-bs-toggle="pill" data-bs-target="#pills-header-page" type="button" role="tab" aria-controls="pills-header-page" aria-selected="false">
           <i class="fas fa-header me-2"></i>SPS Headers
+        </button>
+      </li>
+      <!-- SWL PREPLOT TIDES TAB V1 -->
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="pills-tides-tab" data-bs-toggle="pill" data-bs-target="#pills-tides-page" type="button" role="tab" aria-controls="pills-tides-page" aria-selected="false">
+          <i class="fas fa-water me-2" aria-hidden="true"></i>Tides
+        </button>
+      </li>
+      <!-- SWL PREPLOT BBOX CONFIG V1 -->
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="pills-bbox-config-tab" data-bs-toggle="pill" data-bs-target="#pills-bbox-config-page" type="button" role="tab" aria-controls="pills-bbox-config-page" aria-selected="false">
+          <i class="fas fa-sliders me-2" aria-hidden="true"></i>Black Box Config
         </button>
       </li>
       <li class="nav-item" role="presentation">
@@ -41,14 +51,15 @@
           <i class="fas fa-ship me-2"></i>Vessels
         </button>
       </li>
+      <!-- SWL STATIONS AND SEQUENCE ALLOCATION V1 -->
       <li class="nav-item" role="presentation">
-        <button class="nav-link" id="rl-points-tab" data-bs-toggle="pill" data-bs-target="#rl-points-page" type="button" role="tab" aria-controls="rl-points-page" aria-selected="false">
-          <i class="fas fa-map-location me-2"></i>RL
+        <button class="nav-link" id="pills-stations-tab" data-bs-toggle="pill" data-bs-target="#pills-stations-page" type="button" role="tab" aria-controls="pills-stations-page" aria-selected="false">
+          <i class="fas fa-map-location-dot me-2" aria-hidden="true"></i>Stations
         </button>
       </li>
       <li class="nav-item" role="presentation">
-        <button class="nav-link" id="sl-points-tab" data-bs-toggle="pill" data-bs-target="#sl-points-page" type="button" role="tab" aria-controls="sl-points-page" aria-selected="false">
-          <i class="fas fa-bomb me-2"></i>SL
+        <button class="nav-link" id="pills-sequence-allocation-tab" data-bs-toggle="pill" data-bs-target="#pills-sequence-allocation-page" type="button" role="tab" aria-controls="pills-sequence-allocation-page" aria-selected="false">
+          <i class="fas fa-list-ol me-2" aria-hidden="true"></i>Sequence Allocation
         </button>
       </li>
       <li class="nav-item" role="presentation">
@@ -63,13 +74,40 @@
     <i class="fas fa-list-check me-2"></i>Solutions(NOAR only)
   </button>
 </li>
+          <!-- SWL PROJECT SETTINGS TAB V1 -->
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="pills-project-settings-tab" data-bs-toggle="pill"
+                data-bs-target="#pills-project-settings-page" type="button" role="tab"
+                aria-controls="pills-project-settings-page" aria-selected="false">
+          <i class="fas fa-sliders me-2" aria-hidden="true"></i>Project Settings
+        </button>
+      </li>
     </ul>
   </div>
 
   <div class="card-body tab-content pt-0" id="pills-tabContent">
     <div class="tab-pane fade show active" id="pills-map-page" role="tabpanel" aria-labelledby="pills-map-tab" tabindex="0" style="height: 100vh">
+      <!-- SWL PROJECT MAP STATISTICS V1 -->
+      <div class="swl-map-combined-toolbar">
+<div class="pp-map-toolbar" id="pp-map-toolbar" hidden>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="pp-map-tiles" aria-controls="preplot-map-div">
+            <label class="form-check-label" for="pp-map-tiles">Basemap tiles</label>
+          </div>
+          <span data-pp-tile-state></span>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="swl-toggle-map-statistics"
+                aria-expanded="true" aria-controls="swl-map-statistics">
+          <i class="fas fa-chart-pie" aria-hidden="true"></i>
+          <span data-swl-stat-toggle-label>Hide statistics</span>
+        </button>
+      </div>
+      <div class="swl-map-combined-grid" id="swl-map-combined-grid">
+        <div class="swl-map-main">
 
-        <div class="w-100 bokeh-light-scope" style="height: 70vh;" id="preplot-map-div">
+
+        
+        <div class="w-100 " style="height: 70vh;" id="preplot-map-div">
           {% if pp_map_script and pp_map_div %}
             {{ pp_map_script|safe }}
             {{ pp_map_div|safe }}
@@ -84,10 +122,30 @@
           {% endif %}
         </div>
 
+    
+        </div>
+        <div class="swl-map-statistics" id="swl-map-statistics">
+          <div class="swl-map-stat-scroll" role="region" aria-label="Preplot statistics" tabindex="0">
+
+      {% include "baseproject/partials/preplot_summary.html" %}
+    
+          </div>
+        </div>
+      </div>
     </div>
+
+    
 
     <div class="tab-pane fade" id="pills-header-page" role="tabpanel" aria-labelledby="pills-header-tab" tabindex="0">
       {% include "baseproject/partials/headers.html" %}
+    </div>
+
+    <div class="tab-pane fade" id="pills-tides-page" role="tabpanel" aria-labelledby="pills-tides-tab" tabindex="0">
+      {% include "baseproject/partials/preplot_tide_manager.html" %}
+    </div>
+
+    <div class="tab-pane fade" id="pills-bbox-config-page" role="tabpanel" aria-labelledby="pills-bbox-config-tab" tabindex="0">
+      {% include "baseproject/partials/preplot_bbox_config_host.html" %}
     </div>
 
     <div class="tab-pane fade" id="pills-shapes-page" role="tabpanel" aria-labelledby="pills-shapes-tab" tabindex="0">
@@ -103,25 +161,17 @@
       {% include 'baseproject/partials/project_fleet_panel.html' %}
     </div>
 
-    <div class="tab-pane fade" id="rl-points-page" role="tabpanel" aria-labelledby="rl-points-tab" tabindex="0">
-      <div class="clearfix mb-2">
-        <button class="btn btn-danger float-end me-2" id="rpDeleteBtn" data-delete-url="{% url 'rp_points_delete' %}">
-          <i class="fas fa-trash me-2"></i>DELETE SELECTED
-        </button>
-      </div>
-      <div class="w-100 table-scroll bp-point-scroll" id="rl-points-div"></div>
+    <div class="tab-pane fade" id="pills-stations-page" role="tabpanel" aria-labelledby="pills-stations-tab" tabindex="0">
+      {% include "baseproject/partials/preplot_stations.html" %}
     </div>
-
-    <div class="tab-pane fade" id="sl-points-page" role="tabpanel" aria-labelledby="sl-points-tab" tabindex="0">
-      <div class="clearfix mb-2">
-        <button class="btn btn-danger float-end me-2" id="spDeleteBtn" data-delete-url="{% url 'sp_points_delete' %}">
-          <i class="fas fa-trash me-2"></i>DELETE SELECTED
-        </button>
-      </div>
-      <div class="w-100 table-scroll bp-point-scroll" id="sl-points-div"></div>
+    <div class="tab-pane fade" id="pills-sequence-allocation-page" role="tabpanel" aria-labelledby="pills-sequence-allocation-tab" tabindex="0">
+      {% include "fleet/partials/sequence_allocation_panel.html" %}
     </div>
        <div class="tab-pane fade" id="pills-solutions-page" role="tabpanel" aria-labelledby="pills-solutions-tab" tabindex="0">
                {% include "baseproject/partials/solutions_tab.html" %}
        </div>
+        <div class="tab-pane fade" id="pills-project-settings-page" role="tabpanel" aria-labelledby="pills-project-settings-tab" tabindex="0">
+      {% include "baseproject/partials/preplot_project_settings_host.html" %}
+    </div>
     </div>
 </div>

@@ -1139,52 +1139,14 @@ def sl_line_click(request):
 @require_POST
 @log_action("rp delete", object_type="PP_RP")
 def rp_points_delete(request):
-    try:
-        payload = json.loads(request.body.decode("utf-8"))
-        point_ids = payload.get("point_ids", [])
-
-        point_ids = [int(x) for x in point_ids if str(x).isdigit()]
-        if not point_ids:
-            return JsonResponse({"ok": False, "error": "No point_ids provided"}, status=400)
-
-        user_settings, _ = UserSettings.objects.get_or_create(user=request.user)
-        project = user_settings.active_project
-        if not project:
-            return JsonResponse({"ok": False, "error": "No active project"}, status=400)
-        if not project.can_edit(request.user):
-            raise PermissionDenied
-        pdb = ProjectDB(project.db_path)
-        deleted = pdb.delete_preplot_points(point_ids,table_name="RPPreplot")
-
-        return JsonResponse({"ok": True, "deleted": deleted, "deleted_ids": point_ids})
-
-    except Exception as e:
-        return JsonResponse({"ok": False, "error": str(e)}, status=500)
+    from .station_views import delete_preplot_station_selection
+    return delete_preplot_station_selection(request, "R")
 @login_required
 @require_POST
 @log_action("sp delete", object_type="PP_SP")
 def sp_points_delete(request):
-    try:
-        payload = json.loads(request.body.decode("utf-8"))
-        point_ids = payload.get("point_ids", [])
-
-        point_ids = [int(x) for x in point_ids if str(x).isdigit()]
-        if not point_ids:
-            return JsonResponse({"ok": False, "error": "No point_ids provided"}, status=400)
-
-        user_settings, _ = UserSettings.objects.get_or_create(user=request.user)
-        project = user_settings.active_project
-        if not project:
-            return JsonResponse({"ok": False, "error": "No active project"}, status=400)
-        if not project.can_edit(request.user):
-            raise PermissionDenied
-        pdb = ProjectDB(project.db_path)
-        deleted = pdb.delete_preplot_points(point_ids,table_name="SPPreplot")
-
-        return JsonResponse({"ok": True, "deleted": deleted, "deleted_ids": point_ids})
-
-    except Exception as e:
-        return JsonResponse({"ok": False, "error": str(e)}, status=500)
+    from .station_views import delete_preplot_station_selection
+    return delete_preplot_station_selection(request, "S")
 def _json_body(request):
     try:
         return json.loads(request.body.decode("utf-8"))

@@ -55,7 +55,7 @@ export function initSpsTableFilterModal(options = {}) {
   function getRows() {
     const currentTbody = getTbody();
     if (!currentTbody) return [];
-    return Array.from(currentTbody.querySelectorAll("tr"));
+    return Array.from(currentTbody.querySelectorAll("tr[data-id]"));
   }
 
   function clearSelectKeepFirst(selectEl) {

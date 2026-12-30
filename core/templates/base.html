@@ -25,6 +25,9 @@
 
   <link href="https://cdn.bokeh.org/bokeh/release/bokeh-3.8.2.min.css" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'baseproject/css/bokeh_dark_mode.css' %}?v=3">
+  {# SWL NAVIGATION V2: independent global controls #}
+  <link rel="stylesheet" href="{% static 'css/swl_navigation.css' %}?v=20261230-1">
+  <script defer src="{% static 'js/swl_navigation.js' %}?v=20261230-1"></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body class="{% if theme_mode == 'dark' %}bg-dark{% else %}bg-light{% endif %}">

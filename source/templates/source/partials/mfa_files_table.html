@@ -1,16 +1,16 @@
-<div class="card border-0 shadow-sm mt-2">
+<div class="swl-source-mfa">
 
-    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+    <div class="swl-source-toolbar">
         <div>
             <div class="fw-semibold">
                 <i class="fas fa-table me-1"></i> MFA Files
             </div>
             <div class="small text-muted">
-                Gator MFA files sorted by Line / Seq / Attempt
+                Gator MFA files
             </div>
         </div>
 
-        <div class="d-flex gap-2 align-items-center">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
             <span id="mfa-selection-status" class="small text-muted">No file selected</span>
             <button type="button"
                     id="mfa-generate-report-btn"
@@ -19,21 +19,15 @@
                     disabled>
                 <i class="fas fa-file-pdf me-1"></i> Generate Report
             </button>
-            <button type="button"
-                    class="btn btn-sm btn-primary"
-                    data-bs-toggle="modal"
-                    data-bs-target="#mfaUploadModal">
-                <i class="fas fa-upload me-1"></i> Upload MFA
-            </button>
         </div>
     </div>
 
-    <div class="card-body p-2">
+    <div class="swl-source-mfa-body">
 
-        <div class="mfa-table-wrap">
+        <div class="mfa-table-wrap swl-source-data-scroll" tabindex="0" aria-label="MFA files table">
             <table class="table table-sm table-hover align-middle mb-0 mfa-files-table">
 
-                <thead class="table-light">
+                <thead>
                     <tr>
                         <th class="text-center mfa-select-column">
                             <input class="form-check-input"
@@ -65,5 +59,12 @@
             </table>
         </div>
 
+        <div class="swl-source-footer">
+            <span class="swl-source-meta" id="mfa-delete-status" aria-live="polite"></span>
+            <button type="button" id="mfa-delete-selected-btn" class="btn btn-sm btn-outline-danger"
+                    data-url="{% url 'source_mfa_delete_selected' %}" disabled>
+                <i class="fa-solid fa-trash-can me-1"></i> Delete selected
+            </button>
+        </div>
     </div>
 </div>

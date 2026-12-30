@@ -1,0 +1,16 @@
+{
+  "modified": [
+    "source/urls.py",
+    "source/templates/source/partials/source_line_qc_tab.html",
+    "source/templates/source/partials/source_right_panel.html",
+    "source/templates/source/partials/mfa_files_table_body.html",
+    "source/templates/source/source_home.html"
+  ],
+  "added": [
+    "source/mfa_qc_data.py",
+    "source/mfa_qc_views.py",
+    "source/static/source/js/initMfaLineQc.js",
+    "source/static/source/css/mfa_line_qc.css",
+    "source/templates/source/partials/mfa_line_qc.html"
+  ]
+}

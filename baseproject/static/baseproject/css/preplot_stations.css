@@ -1,0 +1,25 @@
+/* Stations + Sequence Allocation, scoped to the project workspace. */
+#preplot-workspace .swl-station-nav {margin-bottom:12px;gap:6px;flex-wrap:wrap}
+#preplot-workspace .swl-station-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:10px;margin-bottom:12px}
+#preplot-workspace .swl-station-card {background:var(--pp-panel);border:1px solid var(--pp-line);border-left:3px solid var(--pp-blue);border-radius:5px;padding:12px;min-width:0;display:flex;flex-direction:column;gap:5px}
+#preplot-workspace .swl-station-card span {font-size:12px;color:var(--pp-muted)}
+#preplot-workspace .swl-station-card strong {color:var(--pp-text);font-size:clamp(18px,1.7vw,25px);font-weight:650;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#preplot-workspace .swl-selected-card {border-left-color:var(--pp-red)}
+#preplot-workspace .swl-selected-card strong {color:var(--pp-red)}
+#preplot-workspace .swl-station-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+#preplot-workspace .swl-station-toolbar button {white-space:nowrap;margin-left:auto}
+#preplot-workspace .swl-station-toolbar button:disabled {opacity:.48;cursor:not-allowed}
+#preplot-workspace .swl-station-status {color:var(--pp-muted);flex:1 1 180px;overflow-wrap:anywhere}
+#preplot-workspace .swl-station-status[data-variant="danger"] {color:var(--pp-red);font-weight:600}
+#preplot-workspace .swl-station-status[data-variant="success"] {color:var(--pp-blue);font-weight:600}
+#preplot-workspace .swl-station-table {min-width:0;overflow:auto;border:1px solid var(--pp-line);border-radius:5px}
+#preplot-workspace .swl-station-table:empty {display:none}
+#preplot-workspace .swl-station-table table {margin:0;min-width:580px;font-variant-numeric:tabular-nums}
+#preplot-workspace .swl-station-table thead {position:sticky;top:0;z-index:1}
+#preplot-workspace .swl-station-table tr.swl-station-selected td {background:var(--pp-selected)!important;color:var(--pp-text)!important}
+#preplot-workspace .swl-station-table tbody tr[data-point-id] {cursor:pointer}
+#preplot-workspace #pills-sequence-allocation-page .container-fluid {padding:0!important}
+#preplot-workspace #swl-seq-tbl-assign {min-width:650px;background:var(--pp-panel);color:var(--pp-text)}
+#preplot-workspace #swl-seq-tbl-assign th {background:var(--pp-head)!important;color:var(--pp-text)!important;border-color:var(--pp-line)}
+#preplot-workspace #swl-seq-tbl-assign td {border-color:var(--pp-line);color:var(--pp-text);vertical-align:middle;overflow-wrap:anywhere}
+#preplot-workspace #pills-sequence-allocation-page .table-responsive {border:1px solid var(--pp-line);border-radius:5px}

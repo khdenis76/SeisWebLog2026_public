@@ -1,12 +1,12 @@
 <div
-  class="tab-pane fade"
+  class="tab-pane fade show active"
   id="source-bathy-map-pane"
   role="tabpanel"
   aria-labelledby="source-bathy-map-tab"
   data-options-url="{% url 'source_bathy_map_options' %}"
   data-generate-url="{% url 'source_generate_bathy_map' %}">
 
-  <div class="card border-0 shadow-sm mb-2">
+  <div class="card swl-source-filter-panel mb-2">
     <div class="card-body p-2">
 
       <div class="row g-2 align-items-end">
@@ -316,7 +316,7 @@
         style="
           width:100%;
           height:calc(100vh - 260px);
-          min-height:700px;
+          min-height:400px;
           resize:vertical;
           overflow:hidden;
         ">

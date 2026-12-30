@@ -1,6 +1,6 @@
-import { initSVPSplit } from "./initSVPSplit.js";
-import { initSVPTable } from "./initSVPTable.js";
-import { initSVPUpload } from "./initSVPUpload.js";
+import { initSVPSplit } from "./initSVPSplit.js?v=20261230-svpqc2";
+import { initSVPTable } from "./initSVPTable.js?v=20261230-svpqc2";
+import { initSVPUpload } from "./initSVPUpload.js?v=20261230-svpqc2";
 import {initSVPConfig} from "./initSVPConfig.js";
 
 document.addEventListener("DOMContentLoaded", () => {

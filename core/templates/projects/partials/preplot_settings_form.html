@@ -1,0 +1,380 @@
+{% load l10n %}
+{% localize off %}
+<section id="swl-project-settings-editor" aria-label="Project configuration">
+<!-- Tabs -->
+        <ul class="nav nav-pills swl-settings-subnav" id="swl-settings-subnav" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="swl-settings-geometry-tab" data-bs-toggle="tab"
+                    data-section="geometry" aria-controls="swl-settings-geometry" aria-selected="true" data-bs-target="#swl-settings-geometry" type="button" role="tab">
+              Geometry
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="swl-settings-qc-tab" data-bs-toggle="tab"
+                    data-section="qc" aria-controls="swl-settings-qc" aria-selected="false" data-bs-target="#swl-settings-qc" type="button" role="tab">
+              QC
+            </button>
+          </li>
+           <li class="nav-item" role="presentation">
+               <button class="nav-link" id="swl-settings-folders-tab" data-bs-toggle="tab" data-section="folders" aria-controls="swl-settings-folders" aria-selected="false" data-bs-target="#swl-settings-folders" type="button" role="tab">
+                   Folders
+               </button>
+           </li> 
+        </ul>
+
+        <form id="swl-project-settings-form" method="post" action="{% url 'project_settings' %}" novalidate>
+          <input type="hidden" name="swl_project_id" value="{{ project.pk }}">
+          <input type="hidden" name="swl_revision" value="{{ swl_revision }}">
+          <input type="hidden" name="swl_section" value="geometry">
+          {% csrf_token %}
+
+          <div class="tab-content">
+            <!-- ===================== GEOMETRY TAB ===================== -->
+            <div class="tab-pane fade show active" id="swl-settings-geometry" role="tabpanel" aria-labelledby="swl-settings-geometry-tab">
+              <section class="swl-settings-group">
+                <h3 class="swl-settings-group-title">Project information</h3>
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-main_name">Project name</label>
+                  <input type="text" name="main_name" id="swl-setting-main_name" class="form-control"
+                         value='{{ main.name|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-main_location">Location</label>
+                  <input type="text" name="main_location" id="swl-setting-main_location" class="form-control"
+                         value='{{ main.location|default_if_none:""|force_escape }}'>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-main_area">Area</label>
+                  <input type="text" name="main_area" id="swl-setting-main_area" class="form-control"
+                         value='{{ main.area|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-main_client">Client</label>
+                  <input type="text" name="main_client" id="swl-setting-main_client" class="form-control"
+                         value='{{ main.client|default_if_none:""|force_escape }}'>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-main_contractor">Contractor</label>
+                  <input type="text" name="main_contractor" id="swl-setting-main_contractor" class="form-control"
+                         value='{{ main.contractor|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-main_project_client_id">Client project ID</label>
+                  <input type="text" name="main_project_client_id" id="swl-setting-main_project_client_id" class="form-control"
+                         value='{{ main.project_client_id|default_if_none:""|force_escape }}'>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-main_project_contractor_id">Contractor project ID</label>
+                  <input type="text" name="main_project_contractor_id" id="swl-setting-main_project_contractor_id" class="form-control"
+                         value='{{ main.project_contractor_id|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-main_epsg">EPSG</label>
+                  <input type="text" name="main_epsg" id="swl-setting-main_epsg" class="form-control"
+                         value='{{ main.epsg|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-main_line_code">Line code</label>
+                  <input type="text" name="main_line_code" id="swl-setting-main_line_code" class="form-control"
+                         value='{{ main.line_code|default_if_none:""|force_escape }}'>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label" for="swl-setting-main_start_project">Start date</label>
+                  <input type="date" name="main_start_project" id="swl-setting-main_start_project" class="form-control"
+                         value='{{ main.start_project|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label" for="swl-setting-main_project_duration">Project duration (days)</label>
+                  <input type="number" name="main_project_duration" id="swl-setting-main_project_duration" class="form-control"
+                         value='{{ main.project_duration|default_if_none:""|force_escape }}'>
+                </div>
+              </div>
+              </section>
+              <section class="swl-settings-group">
+                <div class="swl-settings-group-heading">
+                  <h3 class="swl-settings-group-title">Survey geometry</h3>
+                  <button type="button" class="btn btn-outline-primary btn-sm" data-estimate-intervals title="Calculate average intervals from the imported receiver and source preplot coordinates">
+                    <i class="fas fa-calculator me-1" aria-hidden="true"></i> Calculate from preplot
+                  </button>
+                </div>
+                <div class="swl-interval-feedback" role="status" aria-live="polite" data-interval-feedback hidden></div>
+              <div class="row g-3">
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-geom_rpi" title="Receiver point interval">RPI (m) <span class="swl-interval-label">· Receiver point interval</span></label>
+                  <input type="number" step="any" name="geom_rpi" id="swl-setting-geom_rpi" class="form-control"
+                         value='{{ geom.rpi|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-geom_rli" title="Receiver line interval">RLI (m) <span class="swl-interval-label">· Receiver line interval</span></label>
+                  <input type="number" step="any" name="geom_rli" id="swl-setting-geom_rli" class="form-control"
+                         value='{{ geom.rli|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-geom_spi" title="Source point interval">SPI (m) <span class="swl-interval-label">· Source point interval</span></label>
+                  <input type="number" step="any" name="geom_spi" id="swl-setting-geom_spi" class="form-control"
+                         value='{{ geom.spi|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-geom_sli" title="Source line interval">SLI (m) <span class="swl-interval-label">· Source line interval</span></label>
+                  <input type="number" step="any" name="geom_sli" id="swl-setting-geom_sli" class="form-control"
+                         value='{{ geom.sli|default_if_none:""|force_escape }}'>
+                </div>
+
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-geom_rl_heading">RL heading (°)</label>
+                  <input type="number" step="any" name="geom_rl_heading" id="swl-setting-geom_rl_heading" class="form-control"
+                         value='{{ geom.rl_heading|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-geom_sl_heading">SL heading (°)</label>
+                  <input type="number" step="any" name="geom_sl_heading" id="swl-setting-geom_sl_heading" class="form-control"
+                         value='{{ geom.sl_heading|default_if_none:""|force_escape }}'>
+                </div>
+
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-geom_production_code">Production code</label>
+                  <input type="text" name="geom_production_code" id="swl-setting-geom_production_code" class="form-control"
+                         value='{{ geom.production_code|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-geom_non_production_code">Non-production code</label>
+                  <input type="text" name="geom_non_production_code" id="swl-setting-geom_non_production_code" class="form-control"
+                         value='{{ geom.non_production_code|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label" for="swl-setting-geom_kill_code">Kill code</label>
+                  <input type="text" name="geom_kill_code" id="swl-setting-geom_kill_code" class="form-control"
+                         value='{{ geom.kill_code|default_if_none:""|force_escape }}'>
+                </div>  
+
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-geom_rl_mask">RL mask (LLLL-Line PPPP-Point)</label>
+                  <input type="text" name="geom_rl_mask" id="swl-setting-geom_rl_mask" class="form-control"
+                         value='{{ geom.rl_mask|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-geom_sl_mask">SL mask (LLLL-Line PPPP-Point)</label>
+                  <input type="text" name="geom_sl_mask" id="swl-setting-geom_sl_mask" class="form-control"
+                         value='{{ geom.sl_mask|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="swl-setting-geom_sail_line_mask">Sail Line Mask</label>
+                  <input type="text" name="geom_sail_line_mask" id="swl-setting-geom_sail_line_mask" aria-describedby="swl-mask-help" class="form-control"
+                         value='{{ geom.sail_line_mask|default_if_none:""|force_escape }}'>
+                  <div class="form-text" id="swl-mask-help">L = line, A = ignored character, X = attempt, S = sequence. Example: LLLLAXSSSS.</div>
+                </div>
+                
+              </div>
+            </section>
+            </div>
+
+            <!-- ===================== QC TAB ===================== -->
+            <div class="tab-pane fade" id="swl-settings-qc" role="tabpanel" aria-labelledby="swl-settings-qc-tab">
+              <!-- Node QC block -->
+              <div class="swl-settings-qc-card">
+                <h5 class="h6 mb-3">
+                  <i class="fa-solid fa-wave-square me-1"></i> Node QC
+                </h5>
+                <div class="row g-3">
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-node_max_il_offset">Max IL offset (m)</label>
+                    <input type="number" step="any" name="node_max_il_offset" id="swl-setting-node_max_il_offset" class="form-control"
+                           value='{{ node_qc.max_il_offset|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-node_max_xl_offset">Max XL offset (m)</label>
+                    <input type="number" step="any" name="node_max_xl_offset" id="swl-setting-node_max_xl_offset" class="form-control"
+                           value='{{ node_qc.max_xl_offset|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-node_max_radial_offset">Max radial offset (m)</label>
+                    <input type="number" step="any" name="node_max_radial_offset" id="swl-setting-node_max_radial_offset" class="form-control"
+                           value='{{ node_qc.max_radial_offset|default_if_none:""|force_escape }}'>
+                  </div>
+
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-node_percent_of_depth">Percent of depth (%)</label>
+                    <input type="number" step="any" name="node_percent_of_depth" id="swl-setting-node_percent_of_depth" class="form-control"
+                           value='{{ node_qc.percent_of_depth|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-node_use_offset">Offset mode</label>
+                    <select name="node_use_offset" id="swl-setting-node_use_offset" class="form-select">
+                      <option value="0" {% if node_qc.use_offset == 0 %}selected{% endif %}>
+                        Use radial offset
+                      </option>
+                      <option value="1" {% if node_qc.use_offset == 1 %}selected{% endif %}>
+                        Use inline offset
+                      </option>
+                      <option value="2" {% if node_qc.use_offset == 2 %}selected{% endif %}>
+                        Use crossline offset
+                      </option>
+                    </select>
+                  </div>
+                   <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-battery_life">Battery life (days)</label>
+                    <input type="number" step="1" name="battery_life" id="swl-setting-battery_life" class="form-control"
+                           value='{{ node_qc.battery_life|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gnss_diffage_warning">GNSS Diff. Age warning</label>
+                    <input type="number" step="1" name="gnss_diffage_warning" id="swl-setting-gnss_diffage_warning" class="form-control"
+                           value='{{ node_qc.gnss_diffage_warning|default_if_none:""|force_escape }}'>
+                  </div> 
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gnss_diffage_error">GNSS Diff. Age error</label>
+                    <input type="number" step="1" name="gnss_diffage_error" id="swl-setting-gnss_diffage_error" class="form-control"
+                           value='{{ node_qc.gnss_diffage_error|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gnss_fixed_quality">GNSS Fixed quality</label>
+                    <input type="number" step="1" name="gnss_fixed_quality" id="swl-setting-gnss_fixed_quality" class="form-control"
+                           value='{{ node_qc.gnss_fixed_quality|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-max_sma">MAX SMA</label>
+                    <input type="number" step="any" name="max_sma" id="swl-setting-max_sma" class="form-control"
+                           value='{{ node_qc.max_sma|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-warning_sma">WARNING SMA</label>
+                    <input type="number" step="any" name="warning_sma" id="swl-setting-warning_sma" class="form-control"
+                           value='{{ node_qc.warning_sma|default_if_none:""|force_escape }}'>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Gun QC block -->
+              <div class="swl-settings-qc-card">
+                <h5 class="h6 mb-3">
+                  <i class="fa-solid fa-bullseye me-1"></i> Gun QC
+                </h5>
+                <div class="row g-3">
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_num_of_arrays">Number of arrays</label>
+                    <input type="number" name="gun_num_of_arrays" id="swl-setting-gun_num_of_arrays" class="form-control"
+                           value='{{ gun_qc.num_of_arrays|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_num_of_strings">Number of strings</label>
+                    <input type="number" name="gun_num_of_strings" id="swl-setting-gun_num_of_strings" class="form-control"
+                           value='{{ gun_qc.num_of_strings|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_num_of_guns">Number of guns</label>
+                    <input type="number" name="gun_num_of_guns" id="swl-setting-gun_num_of_guns" class="form-control"
+                           value='{{ gun_qc.num_of_guns|default_if_none:""|force_escape }}'>
+                  </div>
+
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_depth">Gun Depth (m)</label>
+                    <input type="number" step="any" name="gun_depth" id="swl-setting-gun_depth" class="form-control"
+                           value='{{ gun_qc.depth|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_depth_tolerance">Gun Depth tolerance (m)</label>
+                    <input type="number" step="any" name="gun_depth_tolerance" id="swl-setting-gun_depth_tolerance" class="form-control"
+                           value='{{ gun_qc.depth_tolerance|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_time_warning">Time warning (ms)</label>
+                    <input type="number" step="any" name="gun_time_warning" id="swl-setting-gun_time_warning" class="form-control"
+                           value='{{ gun_qc.time_warning|default_if_none:""|force_escape }}'>
+                  </div>
+
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_time_error">Time error (ms)</label>
+                    <input type="number" step="any" name="gun_time_error" id="swl-setting-gun_time_error" class="form-control"
+                           value='{{ gun_qc.time_error|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_pressure">Pressure (psi)</label>
+                    <input type="number" step="any" name="gun_pressure" id="swl-setting-gun_pressure" class="form-control"
+                           value='{{ gun_qc.pressure|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_pressure_drop">Pressure drop (psi)</label>
+                    <input type="number" step="any" name="gun_pressure_drop" id="swl-setting-gun_pressure_drop" class="form-control"
+                           value='{{ gun_qc.pressure_drop|default_if_none:""|force_escape }}'>
+                  </div>
+
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_volume">Total volume (in³)</label>
+                    <input type="number" step="any" name="gun_volume" id="swl-setting-gun_volume" class="form-control"
+                           value='{{ gun_qc.volume|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_max_il_offset">Max IL offset (m)</label>
+                    <input type="number" step="any" name="gun_max_il_offset" id="swl-setting-gun_max_il_offset" class="form-control"
+                           value='{{ gun_qc.max_il_offset|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_max_xl_offset">Max XL offset (m)</label>
+                    <input type="number" step="any" name="gun_max_xl_offset" id="swl-setting-gun_max_xl_offset" class="form-control"
+                           value='{{ gun_qc.max_xl_offset|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="swl-setting-gun_max_radial_offset">Max radial offset (m)</label>
+                    <input type="number" step="any" name="gun_max_radial_offset" id="swl-setting-gun_max_radial_offset" class="form-control"
+                           value='{{ gun_qc.max_radial_offset|default_if_none:""|force_escape }}'>
+                  </div>
+                  <div class="col-md-4">
+                      <label class="form-label" for="swl-setting-gun_kill_shots_cons">Max. consecutive killed shots (K or X)</label>
+                      <input type="number" step="1" name="gun_kill_shots_cons" id="swl-setting-gun_kill_shots_cons" class="form-control"
+                              value='{{ gun_qc.kill_shots_cons|default_if_none:""|force_escape }}'>
+                  </div> 
+                  <div class="col-md-4">
+                      <label class="form-label" for="swl-setting-gun_percentage_of_kill">Max. killed shots per line (%)</label>
+                      <input type="number" step="1" name="gun_percentage_of_kill" id="swl-setting-gun_percentage_of_kill" class="form-control"
+                              value='{{ gun_qc.percentage_of_kill|default_if_none:""|force_escape }}'>
+                  </div>   
+                </div>
+              </div>
+            </div>
+            <!-- ===================== FOLDERS TAB ===================== -->
+            <div class="tab-pane fade" id="swl-settings-folders" role="tabpanel" aria-labelledby="swl-settings-folders-tab">
+                 <div class="input-group">
+                      <label class="form-label" for="swl-setting-shapes_folder">Shapes folder</label>
+                      <input type="text" name="shapes_folder" id="swl-setting-shapes_folder" class="form-control"
+                         value='{{ folders.shapes_folder|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="input-group">
+                      <label class="form-label" for="swl-setting-image_folder">Images folder</label>
+                      <input type="text" name="image_folder" id="swl-setting-image_folder" class="form-control"
+                         value='{{ folders.image_folder|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="input-group">
+                      <label class="form-label" for="swl-setting-local_prj_folder">Project folder</label>
+                      <input type="text" name="local_prj_folder" id="swl-setting-local_prj_folder" class="form-control"
+                         value='{{ folders.local_prj_folder|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="input-group">
+                      <label class="form-label" for="swl-setting-bb_folder">Black Box folder</label>
+                      <input type="text" name="bb_folder" id="swl-setting-bb_folder" class="form-control"
+                         value='{{ folders.bb_folder|default_if_none:""|force_escape }}'>
+                </div>
+                <div class="input-group">
+                      <label class="form-label" for="swl-setting-segy_folder">SEGY folder</label>
+                      <input type="text" name="segy_folder" id="swl-setting-segy_folder" class="form-control"
+                         value='{{ folders.segy_folder|default_if_none:""|force_escape }}'>
+                </div>
+            </div><!--End of folder tab-pane-->  
+          </div>
+
+          <div class="swl-settings-footer">
+            <span data-settings-feedback role="status" aria-live="polite" class="swl-settings-feedback">No unsaved changes.</span>
+            <div class="swl-settings-actions">
+              <button class="btn btn-outline-secondary btn-sm" type="button" data-settings-discard disabled>Discard changes</button>
+              {% if can_edit %}
+              <button class="btn btn-primary btn-sm" type="submit" data-settings-save disabled><i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i>Save settings</button>
+              {% endif %}
+            </div>
+          </div>
+        </form>
+</section>
+{% endlocalize %}

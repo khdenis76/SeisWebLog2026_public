@@ -526,7 +526,6 @@ def rov_main_view(request):
                                                              json_return=True,
                                                              template=plotly_template)
     dsr_lines_body = dsrdb.render_dsr_line_summary_body()
-    bbox_fields_selectors = dsrdb.get_config_selector_table()
     bbox_config_list = dsrdb.get_bbox_configs_list()
     dsrdb.ensure_blackbox_file_stats_schema()
     rows = bbox_config_list
@@ -552,7 +551,6 @@ def rov_main_view(request):
                   "rov/rovpage.html",
                   {"project": project,
                    "dsr_lines_body": dsr_lines_body,
-                   "bbox_fields_selectors": bbox_fields_selectors,
                    "bbox_config_list": bbox_config_list,
                    "bbox_file_tbody": bbox_file_tbody,
                    "ok": True,
@@ -1194,7 +1192,9 @@ def save_bbox_config(request):
             depth1_name=Depth1_name,
             depth2_name=Depth2_name,
             mapping=mapping,
-            is_default=False,
+            # SWL PREPLOT BBOX KEEP DEFAULT V1
+            is_default=any(c["name"] == cfg_name and c["is_default"]
+                           for c in dsrd.get_bbox_configs_list()),
         )
         return JsonResponse({"ok": True, "message": "BlackBox config saved", "toast": {"title": "Default BBox config", "message": "Default configuration updated.", "type": "success"}})
 

@@ -41,19 +41,13 @@
                         data-bs-toggle="modal" data-bs-target="#rovUploadModal">
                     <i class="fas fa-folder-open me-1"></i> Upload files
                 </button>
-                <button type="button" class="btn btn-outline-secondary"
-                        data-bs-toggle="modal" data-bs-target="#bbox-config-modal">
-                    <i class="fas fa-gears me-1"></i> BBLog config
-                </button>
+                {# SWL PREPLOT BBOX CONFIG V1 — moved to Preplot & Shapes #}
                 <button type="button" id="sm-export-btn" class="btn btn-outline-secondary"
                         data-bs-toggle="modal" data-bs-target="#dsrExportSmModal"
                         data-rovs-url="{% url 'dsr_rovs_for_timeframe' %}">
                     <i class="fas fa-file-export me-1"></i> Export SM
                 </button>
-                <button type="button" id="rov-tides-button" class="btn btn-outline-secondary"
-                        data-bs-toggle="modal" data-bs-target="#rov-tides-modal">
-                    <i class="fas fa-water me-1"></i> Tides
-                </button>
+                {# SWL TIDE MANAGER MOVED TO PREPLOT V1 #}
             </div>
         </div>
     </div>
@@ -170,9 +164,7 @@
     </div><!--End of row-->
 </div><!-- End of container fluid-->
 {% include "rov/modals/rov_upload_modal.html" %}
-{% include "rov/modals/tides_modal.html" %}
 {% include "rov/modals/dsr_line_filter_modal.html" %}
-{% include "rov/modals/bbox_config_modal.html" %}
 {% include "rov/modals/export_to_sm_modal.html" %}
 {% include "rov/modals/export_to_sps_modal.html" %}
 {% include "rov/modals/bbox_delete_modal.html" %}

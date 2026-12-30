@@ -184,6 +184,22 @@ def source_home(request):
 
     pdb = ProjectDB(project.db_path)
     sd = SourceData(project.db_path)
+    # BEGIN SOURCE WORKSPACE TOTALS
+    from .workspace_totals import read_workspace_totals
+    if request.method == "GET" and request.GET.get("workspace_totals") == "1":
+        workspace_summary = sd.read_vessel_purpose_summary()
+        workspace_response = JsonResponse({
+            "ok": True,
+            "totals": read_workspace_totals(project.db_path, workspace_summary["totals"]),
+            "project_summary": render_to_string(
+                "source/partials/vessel_purpose_summary.html",
+                {"rows": workspace_summary["rows"], "totals": workspace_summary["totals"]},
+                request=request,
+            ),
+        })
+        workspace_response["Cache-Control"] = "no-store"
+        return workspace_response
+    # END SOURCE WORKSPACE TOTALS
     schema_result = sd.ensure_source_runtime_schema()
     mdb = MFADB(project.db_path)
     # ensure MFA schema exists
@@ -256,6 +272,9 @@ def source_home(request):
             "sps_summary": sps_summary,
             "gun_qc": gun_qc,
             "project_summary": project_summary,
+            "source_workspace_totals": read_workspace_totals(project.db_path, res["totals"]),
+            "project": project,
+            "source_project_totals": res["totals"],
             "shot_line_summary": shot_line_summary,
             "shot_filter_options": shot_filter_options,
             "shot_line_summary_count": shot_line_summary_count,
@@ -279,6 +298,23 @@ def source_upload_files(request):
     files = request.FILES.getlist("files")
     if not files:
         return JsonResponse({"ok": False, "error": "No files selected."}, status=400)
+
+    # MFA uploads share the main Source upload modal and retain the original
+    # MFA importer's replacement, filename parsing and sail-line linkage.
+    if file_type in ("MFA", "MFA_ZIP"):
+        from .mfa_upload_service import import_mfa_uploads
+        mfa_db = MFADB(project.db_path)
+        result = import_mfa_uploads(mfa_db, files, zipped=file_type == "MFA_ZIP")
+        if result["imported_count"]:
+            return JsonResponse({
+                "ok": True, "file_type": file_type, **result,
+                "target_tbody": "mfa-files-tbody",
+                "tbody_html": mfa_db.render_mfa_files_table_body(
+                    "source/partials/mfa_files_table_body.html", request
+                ),
+            })
+        errors = "; ".join(f"{item['file_name']}: {item['error']}" for item in result["failed"])
+        return JsonResponse({"ok": False, "error": errors or "No MFA files imported.", **result}, status=400)
 
     sd = SourceData(project.db_path)
     pdb = ProjectDB(project.db_path)

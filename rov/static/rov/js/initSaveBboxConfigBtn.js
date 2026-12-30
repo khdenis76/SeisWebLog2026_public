@@ -3,7 +3,7 @@ import { getCSRFToken } from "../../baseproject/js/csrf.js"; // adjust path if n
 export function initBBoxConfigSave() {
   const btn = document.getElementById("btnSaveBBoxCfg");
   const form = document.getElementById("bbox-config-form");
-  const errBox = document.getElementById("csvErr");
+  const errBox = document.getElementById("bbox-config-error") || document.getElementById("bbox-config-modal")?.querySelector("#csvErr");
 
   if (!btn || !form) return;
 
@@ -14,6 +14,9 @@ export function initBBoxConfigSave() {
   btn.addEventListener("click", async () => {
     errBox?.classList.add("d-none");
     if (errBox) errBox.textContent = "";
+    const msgWrap = document.getElementById("bbox-config-msg-wrap");
+    msgWrap?.classList.add("d-none");
+    btn.disabled = true;
 
     try {
       // 1) base form data
@@ -47,7 +50,15 @@ export function initBBoxConfigSave() {
 
       // 4) success → close modal
       const modalEl = document.getElementById("bbox-config-modal");
-      bootstrap.Modal.getInstance(modalEl)?.hide();
+      // SWL PREPLOT BBOX CONFIG V1
+      if (modalEl?.classList.contains("swl-preplot-bbox-editor")) {
+        modalEl.dispatchEvent(new CustomEvent("swl:bbox-config-saved", {
+          detail: {name: String(fd.get("layer_name") || "").trim(),
+                   message: data.message || "Black Box configuration saved."}
+        }));
+      } else if (modalEl) {
+        bootstrap.Modal.getInstance(modalEl)?.hide();
+      }
 
       // optional: notify / refresh config list
       // refreshBBoxConfigs();
@@ -56,8 +67,10 @@ export function initBBoxConfigSave() {
     } catch (e) {
       if (errBox) {
         errBox.textContent = e.message || String(e);
-        errBox.classList.remove("d-none");
+        errBox.className = "alert alert-danger mt-3";
       }
+    } finally {
+      btn.disabled = false;
     }
   });
 }

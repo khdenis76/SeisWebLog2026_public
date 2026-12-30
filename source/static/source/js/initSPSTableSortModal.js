@@ -170,6 +170,7 @@ export function initSpsTableAdvancedSort(options = {}) {
 
   if (!table || !thead || !tbody) return null;
 
+  const removedKeys = new Set(["startx", "starty", "endx", "endy"]);
   let sortStack = loadSortState();
   let suppressClick = false;
 
@@ -178,8 +179,7 @@ export function initSpsTableAdvancedSort(options = {}) {
     "linelength", "pplength", "percentline", "percentseq",
     "production", "nonproduction", "kill",
     "gdmin", "gdmax", "wdmin", "wdmax",
-    "seqlenpercentage", "maxspi",
-    "startx", "starty", "endx", "endy"
+    "seqlenpercentage", "maxspi"
   ]);
 
   const DATE_KEYS = new Set([
@@ -195,7 +195,7 @@ export function initSpsTableAdvancedSort(options = {}) {
   }
 
   function getRows() {
-    return Array.from(tbody.querySelectorAll("tr"));
+    return Array.from(tbody.querySelectorAll("tr[data-id]"));
   }
 
   function attemptRank(val) {
@@ -203,7 +203,7 @@ export function initSpsTableAdvancedSort(options = {}) {
     if (s === "R") return 0;
     if (s === "L") return 1;
     if (!s) return 9999;
-    return 100 + s.charCodeAt(0);
+    return /^\d+$/.test(s) ? 100 + Number(s) : 100000 + s.charCodeAt(0);
   }
 
   function readRaw(tr, key) {
@@ -231,10 +231,10 @@ export function initSpsTableAdvancedSort(options = {}) {
       case "wdmax": return tr.dataset.wdmax || "";
       case "seqlenpercentage": return tr.dataset.seqlenpercentage || "";
       case "maxspi": return tr.dataset.maxspi || "";
-      case "startx": return tr.dataset.startx || "";
-      case "starty": return tr.dataset.starty || "";
-      case "endx": return tr.dataset.endx || "";
-      case "endy": return tr.dataset.endy || "";
+
+
+
+
       case "start_time": return tr.dataset.startTime || "";
       case "prodstart": return tr.dataset.prodstart || "";
       case "prodend": return tr.dataset.prodend || "";
@@ -254,11 +254,12 @@ export function initSpsTableAdvancedSort(options = {}) {
 
     if (NUMERIC_KEYS.has(key)) {
       const n = Number(s);
-      return { type: "num", value: Number.isFinite(n) ? n : Number.NEGATIVE_INFINITY, raw: s };
+      return { type: "num", value: s !== "" && Number.isFinite(n) ? n : Number.NEGATIVE_INFINITY, raw: s };
     }
 
     if (DATE_KEYS.has(key)) {
-      const t = Date.parse(s);
+      const m = s.match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{4})(?:[ T](\d{1,2}):(\d{2}):(\d{2}))?/);
+      const t = m ? Date.UTC(+m[3],+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0),+(m[6]||0)) : Date.parse(s);
       if (Number.isFinite(t)) {
         return { type: "date", value: t, raw: s };
       }
@@ -341,7 +342,7 @@ export function initSpsTableAdvancedSort(options = {}) {
 
   function cycleDir(current) {
     if (current === "asc") return "desc";
-    if (current === "desc") return null;
+    if (current === "desc") return "asc";
     return "asc";
   }
 
@@ -385,6 +386,7 @@ export function initSpsTableAdvancedSort(options = {}) {
       th.classList.remove("sort-asc", "sort-desc", "sort-active");
       th.removeAttribute("data-sort-order");
       th.removeAttribute("data-sort-priority");
+      th.removeAttribute("aria-sort");
 
       const key = normalizeKey(th.dataset.sortKey);
       const idx = sortStack.findIndex(x => normalizeKey(x.key) === key);
@@ -394,6 +396,7 @@ export function initSpsTableAdvancedSort(options = {}) {
         th.classList.add(item.dir === "desc" ? "sort-desc" : "sort-asc");
         th.setAttribute("data-sort-order", item.dir);
         th.setAttribute("data-sort-priority", String(idx + 1));
+        if (idx === 0) th.setAttribute("aria-sort", item.dir === "desc" ? "descending" : "ascending");
       }
     });
   }
@@ -426,7 +429,7 @@ export function initSpsTableAdvancedSort(options = {}) {
           key: normalizeKey(x?.key),
           dir: x?.dir === "desc" ? "desc" : "asc",
         }))
-        .filter(x => x.key);
+        .filter(x => x.key && !removedKeys.has(x.key));
     } catch (_) {
       return [];
     }
@@ -446,7 +449,7 @@ export function initSpsTableAdvancedSort(options = {}) {
             key: normalizeKey(x?.key),
             dir: x?.dir === "desc" ? "desc" : "asc",
           }))
-          .filter(x => x.key)
+          .filter(x => x.key && !removedKeys.has(x.key))
           .slice(0, maxLevels)
       : [];
     sortRows();
@@ -460,7 +463,15 @@ export function initSpsTableAdvancedSort(options = {}) {
     sortRows();
   }
 
+  thead.querySelectorAll("th[data-sort-key]").forEach(th => {
+    th.tabIndex = 0; th.classList.add("swl-sort-header"); th.title = th.title || "Click to sort; Shift-click adds a sort level";
+  });
   thead.addEventListener("click", onHeaderClick);
+  thead.addEventListener("keydown", ev => {
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("th[data-sort-key]")) {
+      ev.preventDefault(); onHeaderClick(ev);
+    }
+  });
 
   // expose helpers globally so your AJAX update can call them
   window.spsTableSort = {
@@ -472,6 +483,16 @@ export function initSpsTableAdvancedSort(options = {}) {
   };
 
   sortRows();
+  // Reapply the current order after an AJAX replacement; moving existing rows
+  // does not retrigger sorting or clear their selection.
+  const known = new WeakSet(getRows());
+  new MutationObserver(() => {
+    const rows = getRows();
+    if (rows.some(row => !known.has(row))) {
+      rows.forEach(row => known.add(row));
+      sortRows();
+    }
+  }).observe(tbody, {childList:true});
 
   return window.spsTableSort;
 }

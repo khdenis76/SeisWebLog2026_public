@@ -1,48 +1,70 @@
-<div class="row mb-2" >
-                <button id="point-type-switch"
-                        class="btn btn-primary w-100"
-                        type="button" data-point-type="R">
-                      <i class="fas fa-sailboat me-1"></i>  RECEIVERS
-                </button>
-            </div>
-     <div class="row" >
-                <div class="col-12 d-grid gap-2">
-                   <button class="btn btn-primary tool-btn"
-                           type="button" data-point-type="R"
-                           data-post-url="{%   url 'export_sol_eol_to_csv' %}">
-                           Export REC SOL/EOL to CSV File
-                   </button>
-                   <button class="btn btn-primary tool-btn"
-                           type="button"
-                           data-point-type="R"
-                           data-post-url = "{% url 'export_splited_csv' %}">
-                       Export lines to CSV (split by lines)
-                   </button>
-                   <button class="btn btn-primary tool-btn"
-                           type="button"
-                           data-point-type="R"
-                           data-post-url = "{% url 'export_to_csv' %}">
-                           Export lines to CSV (one file for all)
-                   </button>
-                   <button class="btn btn-primary tool-btn"
-                           type="button"
-                           data-point-type="R"
-                           data-post-url = "{% url 'export_gpkg' %}" disabled>
-                       Export lines to GPKG
-                   </button>
-                   <button class="btn btn-primary tool-btn"
-                           type="button"
-                           data-point-type="R"
-                           data-post-url = "{% url 'export_to_shapes' %}">
-                       Export lines to shape(shp)
-                   </button>
-
-                   <button class="btn btn-primary tool-btn"
-                           type="button"
-                           data-point-type="R"
-                           data-post-url = "{% url 'export_to_sps' %}">
-                       Export lines to SPS (split by lines)
-                   </button>
-
-                </div>
-     </div>
+<div class="swl-tools" id="swl-preplot-tools" data-current-type="R">
+  <div class="swl-tools-heading">
+    <h6><i class="fas fa-file-export" aria-hidden="true"></i> Export tools</h6>
+  </div>
+  <div class="swl-tools-type">
+    <span class="swl-tools-type-label">Data type</span>
+    {# Existing switch remains the source of truth and the no-enhancement fallback. #}
+    <button id="point-type-switch" class="btn btn-primary w-100 swl-tools-legacy"
+            type="button" data-point-type="R">
+      <i class="fas fa-sailboat me-1"></i> RECEIVERS
+    </button>
+    <div class="swl-tools-segments" role="group" aria-label="Data type" hidden>
+      <button type="button" class="swl-tools-segment" data-swl-type="R" aria-pressed="true">
+        <i class="fas fa-location-dot" aria-hidden="true"></i> Receivers
+      </button>
+      <button type="button" class="swl-tools-segment" data-swl-type="S" aria-pressed="false">
+        <i class="fas fa-crosshairs" aria-hidden="true"></i> Sources
+      </button>
+    </div>
+    <div class="swl-tools-status" role="status" hidden></div>
+  </div>
+  <div class="swl-tools-groups">
+    <section class="swl-tools-group" aria-label="CSV exports">
+      <h6 class="swl-tools-category"><i class="fas fa-table" aria-hidden="true"></i> CSV exports</h6>
+      <div class="swl-tools-actions">
+        <button class="btn btn-primary tool-btn swl-tool-action" type="button" data-point-type="R"
+                data-post-url="{% url 'export_sol_eol_to_csv' %}">
+          <span class="swl-tool-format swl-tool-csv">CSV</span>
+          <span class="swl-tool-copy"><strong>SOL / EOL coordinates</strong><small>Start and end of each line</small></span>
+          <i class="fas fa-file-export swl-tool-icon" aria-hidden="true"></i>
+        </button>
+        <button class="btn btn-primary tool-btn swl-tool-action" type="button" data-point-type="R"
+                data-post-url="{% url 'export_splited_csv' %}">
+          <span class="swl-tool-format swl-tool-csv">CSV</span>
+          <span class="swl-tool-copy"><strong>CSV by line</strong><small>One file per line</small></span>
+          <i class="fas fa-file-export swl-tool-icon" aria-hidden="true"></i>
+        </button>
+        <button class="btn btn-primary tool-btn swl-tool-action" type="button" data-point-type="R"
+                data-post-url="{% url 'export_to_csv' %}">
+          <span class="swl-tool-format swl-tool-csv">CSV</span>
+          <span class="swl-tool-copy"><strong>Combined CSV</strong><small>All lines in one file</small></span>
+          <i class="fas fa-file-export swl-tool-icon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </section>
+    <section class="swl-tools-group" aria-label="GIS and SPS exports">
+      <h6 class="swl-tools-category"><i class="fas fa-map" aria-hidden="true"></i> GIS &amp; SPS exports</h6>
+      <div class="swl-tools-actions">
+        <button class="btn btn-primary tool-btn swl-tool-action" type="button" data-point-type="R"
+                data-post-url="{% url 'export_to_shapes' %}">
+          <span class="swl-tool-format swl-tool-shp">SHP</span>
+          <span class="swl-tool-copy"><strong>Shapefile</strong><small>Preplot point and line layers</small></span>
+          <i class="fas fa-file-export swl-tool-icon" aria-hidden="true"></i>
+        </button>
+        <button class="btn btn-primary tool-btn swl-tool-action" type="button" data-point-type="R"
+                data-post-url="{% url 'export_to_sps' %}">
+          <span class="swl-tool-format swl-tool-sps">SPS</span>
+          <span class="swl-tool-copy"><strong>SPS by line</strong><small>One SPS file per line</small></span>
+          <i class="fas fa-file-export swl-tool-icon" aria-hidden="true"></i>
+        </button>
+        <button class="btn btn-primary tool-btn swl-tool-action" type="button" data-point-type="R"
+                data-post-url="{% url 'export_gpkg' %}" disabled>
+          <span class="swl-tool-format swl-tool-gpkg">GPKG</span>
+          <span class="swl-tool-copy"><strong>GeoPackage</strong><small>Currently unavailable</small></span>
+          <i class="fas fa-lock swl-tool-icon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </section>
+  </div>
+</div>

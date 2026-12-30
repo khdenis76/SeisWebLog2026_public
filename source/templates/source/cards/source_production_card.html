@@ -1,181 +1,104 @@
-<div class="card shadow">
-    <div class="card-header bg-danger text-white fw-bold">
-        <h5><i class="fas fa-bomb me-2"></i> SOURCE PRODUCTION</h5>
+<ul class="nav nav-tabs swl-source-tabs" id="sourceTab" role="tablist" aria-label="Production data">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link active" id="shots-tab" data-bs-toggle="tab" data-bs-target="#shots-pane"
+            type="button" role="tab" aria-controls="shots-pane" aria-selected="true">
+      SPS
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="summary-tab" data-bs-toggle="tab" data-bs-target="#summary-pane"
+            type="button" role="tab" aria-controls="summary-pane" aria-selected="false">
+      SHOT TABLE
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="mfa-tab" data-bs-toggle="tab" data-bs-target="#mfa-pane"
+            type="button" role="tab" aria-controls="mfa-pane" aria-selected="false">
+      MFA
+    </button>
+  </li>
+</ul>
+
+<section class="swl-source-totals" aria-label="Production project totals">
+  <div class="swl-source-meta swl-source-totals-label"><span id="source-totals-heading">SPS · Project totals</span> <span id="source-totals-status" aria-live="polite"></span></div>
+  <div id="source-kpi-sps" class="swl-source-kpis" data-source-kpi="sps">
+    <div class="swl-source-kpi kpi-lines"><span>Acquired lines</span><strong data-source-total="sps.DistinctLines">{{ source_workspace_totals.sps.DistinctLines|default_if_none:0|default:0 }}</strong><small>Distinct lines</small></div>
+    <div class="swl-source-kpi kpi-production"><span>Production shots</span><strong data-source-total="sps.ProductionTotal">{{ source_workspace_totals.sps.ProductionTotal|default_if_none:0|default:0 }}</strong><small>SPS records</small></div>
+    <div class="swl-source-kpi kpi-nonprod"><span>Non-production</span><strong data-source-total="sps.NonProductionTotal">{{ source_workspace_totals.sps.NonProductionTotal|default_if_none:0|default:0 }}</strong><small>SPS records</small></div>
+    <div class="swl-source-kpi kpi-kill"><span>Kill shots</span><strong data-source-total="sps.KillTotal">{{ source_workspace_totals.sps.KillTotal|default_if_none:0|default:0 }}</strong><small>SPS records</small></div>
+  </div>
+  <div id="source-kpi-shot" class="swl-source-kpis d-none" data-source-kpi="shot">
+    <div class="swl-source-kpi kpi-lines"><span>Recorded sail lines</span><strong data-source-total="shot.SailLines">{{ source_workspace_totals.shot.SailLines|default:0 }}</strong><small>Line codes</small></div>
+    <div class="swl-source-kpi kpi-production"><span>Production shots</span><strong data-source-total="shot.ProductionTotal">{{ source_workspace_totals.shot.ProductionTotal|default:0 }}</strong><small>SHOT records</small></div>
+    <div class="swl-source-kpi kpi-nonprod"><span>Non-production</span><strong data-source-total="shot.NonProductionTotal">{{ source_workspace_totals.shot.NonProductionTotal|default:0 }}</strong><small>SHOT records</small></div>
+    <div class="swl-source-kpi kpi-kill"><span>Kill shots</span><strong data-source-total="shot.KillTotal">{{ source_workspace_totals.shot.KillTotal|default:0 }}</strong><small>SHOT records</small></div>
+  </div>
+  <div id="source-kpi-mfa" class="swl-source-kpis d-none" data-source-kpi="mfa">
+    <div class="swl-source-kpi kpi-lines"><span>MFA files</span><strong data-source-total="mfa.Files">{{ source_workspace_totals.mfa.Files|default:0 }}</strong><small>Imported files</small></div>
+    <div class="swl-source-kpi kpi-production"><span>QC pages</span><strong data-source-total="mfa.Pages">{{ source_workspace_totals.mfa.Pages|default:0 }}</strong><small>All files</small></div>
+    <div class="swl-source-kpi kpi-neutral"><span>Data rows</span><strong data-source-total="mfa.Rows">{{ source_workspace_totals.mfa.Rows|default:0 }}</strong><small>All pages</small></div>
+    <div class="swl-source-kpi kpi-lines"><span>Recorded shots</span><strong data-source-total="mfa.Shots">{{ source_workspace_totals.mfa.Shots|default:0 }}</strong><small>Unique per file</small></div>
+  </div>
+</section>
+
+<div class="tab-content swl-source-tab-content" id="sourceTabContent">
+  <div class="tab-pane fade show active" id="shots-pane" role="tabpanel" aria-labelledby="shots-tab">
+    <div class="swl-source-toolbar">
+      <button type="button" class="btn btn-sm btn-outline-primary position-relative"
+              data-bs-toggle="modal" data-bs-target="#spsFilterModal" id="sps-filter-button">
+        <i class="fa-solid fa-filter me-1" aria-hidden="true"></i> Filter
+        <span id="sps-filter-badge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">0</span>
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#spsSortModal">
+        <i class="fa-solid fa-arrow-down-wide-short me-1" aria-hidden="true"></i> Sort
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="sps-filter-clear-quick">
+        <i class="fa-solid fa-filter-circle-xmark me-1" aria-hidden="true"></i> Clear
+      </button>
+      <span class="swl-source-meta ms-auto" id="sps-filter-count" aria-live="polite"></span>
     </div>
-    <div class="card-body">
-        <div class="container-fluid mt-3">
-
-    <!-- Nav Tabs -->
-    <ul class="nav nav-tabs" id="sourceTab" role="tablist">
-
-        <li class="nav-item" role="presentation">
-            <button class="nav-link active"
-                    id="shots-tab"
-                    data-bs-toggle="tab"
-                    data-bs-target="#shots-pane"
-                    type="button"
-                    role="tab">
-                <i class="fas fa-crosshairs me-1"></i>
-                   SOURCE SPS
-            </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link"
-                    id="summary-tab"
-                    data-bs-toggle="tab"
-                    data-bs-target="#summary-pane"
-                    type="button"
-                    role="tab">
-                <i class="fas fa-table me-1"></i>
-                <i class="fas fa-gun me-2"></i> SHOT TABLE
-            </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link"
-                    id="mfa-tab"
-                    data-bs-toggle="tab"
-                    data-bs-target="#mfa-pane"
-                    type="button"
-                    role="tab">
-                <i class="fas fa-table me-1"></i>
-                <i class="fas fa-gun me-2"></i> MFA
-            </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link"
-                    id="stats-tab"
-                    data-bs-toggle="tab"
-                    data-bs-target="#stats-pane"
-                    type="button"
-                    role="tab">
-                <i class="fas fa-chart-line me-1"></i>
-                Statistics
-            </button>
-        </li>
-
-    </ul>
-
-    <!-- Tab Content -->
-    <div class="tab-content mt-3" id="sourceTabContent">
-
-        <!-- SHOT-TABLE TAB -->
-        <div class="tab-pane fade"
-             id="summary-pane"
-             role="tabpanel">
-
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <div>
-                        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-                                <button type="button"
-                                        class="btn btn-sm btn-outline-primary"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#shotSummaryFilterModal">
-                                    <i class="fa fa-filter me-1"></i> Filters
-                                </button>
-                                 <button type="button"
-                                         class="btn btn-sm btn-outline-primary"
-                                         data-bs-toggle="modal"
-                                         data-bs-target="#shotSortModal">
-                                   <i class="fas fa-sort me-1"></i> Sort
-                                 </button>
-                                 <span class="small text-muted" id="shot-summary-filter-status">
-                                   Showing {{ shot_line_summary_count|default:0 }} rows
-                                 </span>
-                         </div>
-                                <span class="small text-muted" id="shot-table-file-name">
-                                    Last uploaded ST:
-                                    {% if st_file_name %}
-                                        {{ st_file_name }}
-                                    {% else %}
-                                        —
-                                    {% endif %}
-                                </span>
-
-                    </div>
-                    <div id="shot-summary-container">
-                        {% include "source/partials/shot_line_summary_table.html" %}
-                    </div>
-                </div>
-                <div class="card-footer d-flex flex-wrap gap-2 justify-content-between align-items-center">
-                        <div class="small text-muted">
-                            Selected lines: <span id="shot-summary-selected-count">0</span>
-                        </div>
-                        <button type="button" id="btn-recalc-lines"
-                                class="btn btn btn-warning shadow" disabled>
-                              <i class="fa fa-sync me-2"></i> Recalc Selected
-                        </button>
-                        <button type="button"
-                                id="shot-summary-delete-button"
-                                class="btn btn-danger shadow"
-                                disabled>
-                            <i class="fas fa-trash-can me-2"></i>DELETE SELECTED LINES
-                        </button>
-                </div>
-            </div>
-
-        </div>
-
-        <!--SOURCE SPS TAB -->
-        <div class="tab-pane fade show active" id="shots-pane" role="tabpanel">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <h5>Shot Data</h5>
-
-                    <button type="button"
-                             class="btn btn-outline-info btn-sm position-relative"
-                             data-bs-toggle="modal"
-                             data-bs-target="#spsFilterModal"
-                             id="sps-filter-button">
-
-                         <i class="fa-solid fa-filter me-1"></i>
-                         Filter
-                     
-                         <span id="sps-filter-badge"
-                               class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">
-                             0
-                         </span>
-                     </button>
-                    <!--<button type="button"
-                            class="btn btn-outline-info btn-sm me-2"
-                            data-bs-toggle="modal"
-                            data-bs-target="#spsSortModal"
-                            id="sps-sort-open">
-                      <i class="fas fa-sort me-1"></i> Sort
-                    </button>-->
-                    {% include "source/partials/sps_table.html" %}
-                </div>
-                <div class="card-footer">
-                  <button type="button"
-                       id="sps-delete-button"
-                       class="btn btn-danger shadow"
-                       data-url="{% url 'sps_delete_selected' %}">
-                            <i class="fas fa-trash-can me-2"></i>DELETE SPS
-                  </button>
-                  <span class="small text-muted" id="sps-sort-label"></span>
-                </div>
-            </div>
-        </div>
-
-        <!-- STATISTICS TAB -->
-        <div class="tab-pane fade" id="stats-pane" role="tabpanel">
-            <div class="card shadow-sm">
-                <div class="card-body">
-                    <h5>Shot Statistics</h5>
-                    <div id="shot-stats-container">
-                        {{ project_summary|safe }}
-                    </div>
-                </div>
-            </div>
-        </div>
-        <!-- MFA TAB -->
-        <div class="tab-pane fade" id="mfa-pane" role="tabpanel">
-             {% include "source/partials/mfa_files_table.html" %}
-        </div>
-
+    {% include "source/partials/sps_table.html" %}
+    <div class="swl-source-footer">
+      <span class="swl-source-meta">Selected lines: <strong id="sps-selected-count">0</strong></span>
+      <button type="button" id="sps-delete-button" class="btn btn-sm btn-outline-danger"
+              data-url="{% url 'sps_delete_selected' %}" disabled>
+        <i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i> Delete selected
+      </button>
+      <span class="visually-hidden" id="sps-sort-label" aria-live="polite"></span>
     </div>
+  </div>
 
-</div>
+  <div class="tab-pane fade" id="summary-pane" role="tabpanel" aria-labelledby="summary-tab">
+    <div class="swl-source-toolbar">
+      <button type="button" class="btn btn-sm btn-outline-primary"
+              data-bs-toggle="modal" data-bs-target="#shotSummaryFilterModal">
+        <i class="fa-solid fa-filter me-1" aria-hidden="true"></i> Filters
+      </button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#shotSortModal">
+        <i class="fa-solid fa-sort me-1" aria-hidden="true"></i> Sort
+      </button>
+      <span class="swl-source-meta ms-auto" id="shot-summary-filter-status" aria-live="polite">Showing {{ shot_line_summary_count|default:0 }} rows</span>
     </div>
-
+    <div class="swl-source-file swl-source-meta" id="shot-table-file-name">
+      <i class="fa-regular fa-file-lines" aria-hidden="true"></i> Last uploaded ST:
+      {% if st_file_name %}{{ st_file_name }}{% else %}—{% endif %}
+    </div>
+    <div id="shot-summary-container">
+      {% include "source/partials/shot_line_summary_table.html" %}
+    </div>
+    <div class="swl-source-footer">
+      <div class="swl-source-meta">Selected lines: <strong id="shot-summary-selected-count">0</strong></div>
+      <div class="swl-source-footer-actions">
+        <button type="button" id="btn-recalc-lines" class="btn btn-sm btn-outline-primary" disabled>
+          <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i> Recalculate
+        </button>
+        <button type="button" id="shot-summary-delete-button" class="btn btn-sm btn-outline-danger" disabled>
+          <i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i> Delete selected
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="tab-pane fade" id="mfa-pane" role="tabpanel" aria-labelledby="mfa-tab">
+    {% include "source/partials/mfa_files_table.html" %}
+  </div>
 </div>

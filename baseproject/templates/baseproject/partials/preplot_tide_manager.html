@@ -1,0 +1,81 @@
+{% load static %}
+<section id="swl-preplot-tide-manager" class="swl-tide-manager" data-plotly-anchor="{% static 'baseproject/js/preplot_tide_manager.js' %}" aria-labelledby="swl-preplot-tide-heading">
+  <div class="swl-tide-heading">
+    <div>
+      <h6 id="swl-preplot-tide-heading"><i class="fas fa-water me-2" aria-hidden="true"></i>Tide Database Manager</h6>
+      <div class="swl-tide-subtitle">Vertical datum: MSL · Water level (m) · UTC</div>
+    </div>
+    <button type="button" id="swl-tide-refresh" class="btn btn-sm btn-outline-secondary">
+      <i class="fas fa-rotate-right me-1" aria-hidden="true"></i>Refresh
+    </button>
+  </div>
+  <div id="rov-tide-message" class="alert mb-3 d-none" role="status" aria-live="polite"></div>
+  <section class="swl-tide-card" aria-label="Active prediction dataset">
+    <div class="swl-tide-section-heading">
+      <h6>Active prediction dataset</h6>
+      <a id="rov-tide-export" class="btn btn-sm btn-outline-primary d-none" href="#" download>
+        <i class="fas fa-file-csv me-1" aria-hidden="true"></i>Export CSV
+      </a>
+    </div>
+    <div id="rov-tide-summary" class="swl-tide-summary" role="status" aria-live="polite">Loading…</div>
+    <div id="rov-tide-gaps" class="alert alert-warning small mb-0 mt-2 d-none"></div>
+  </section>
+  <section id="rov-tide-plot-section" class="swl-tide-card" aria-label="Tide height graph" hidden>
+    <h6>Water level vs time (UTC)</h6>
+    <form id="rov-tide-chart-form" class="swl-tide-chart-controls">
+      <div>
+        <label for="rov-tide-chart-start" class="form-label small">From (UTC)</label>
+        <input id="rov-tide-chart-start" type="datetime-local" step="1" class="form-control form-control-sm" required>
+      </div>
+      <div>
+        <label for="rov-tide-chart-end" class="form-label small">To (UTC)</label>
+        <input id="rov-tide-chart-end" type="datetime-local" step="1" class="form-control form-control-sm" required>
+      </div>
+      <div class="swl-tide-action-group">
+        <button class="btn btn-sm btn-primary" type="submit">Plot range</button>
+        <button class="btn btn-sm btn-outline-secondary" id="rov-tide-full-range" type="button">Full range</button>
+      </div>
+    </form>
+    <div id="rov-tide-chart-status" class="small swl-tide-muted mt-2" role="status"></div>
+    <div id="rov-tide-chart" class="swl-tide-chart" aria-label="UTC tide height graph"></div>
+  </section>
+  <div id="rov-tide-readonly" class="swl-tide-readonly" hidden><i class="fas fa-lock me-1" aria-hidden="true"></i>Read-only access: you can view and export tide data.</div>
+  <div id="rov-tide-editor" class="swl-tide-editor" hidden>
+    <section class="swl-tide-card">
+      <h6><i class="fas fa-upload me-1" aria-hidden="true"></i>Import prediction file</h6>
+      <form id="rov-tide-form" data-url="{% url 'rov_tide_prediction' %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label for="rov-tide-mode" class="form-label small">Import mode</label>
+        <select id="rov-tide-mode" name="action" class="form-select mb-2">
+          <option value="merge" selected>Add / Merge data</option>
+          <option value="replace">Replace all data</option>
+        </select>
+        <div id="rov-tide-mode-hint" class="form-text mb-3"></div>
+        <label for="rov-tide-file" class="form-label fw-semibold small">Prediction file</label>
+        <input type="file" id="rov-tide-file" name="file" accept=".txt,.dat" class="form-control mb-1" required>
+        <div class="form-text mb-3">Tide prediction text: Latitude, Longitude, Units: meters, Time Zone: UTC, Date/Time and Water Level.</div>
+        <div class="form-check mb-3">
+          <input type="checkbox" class="form-check-input" id="rov-tide-datum" name="datum" value="MSL" required>
+          <label class="form-check-label small" for="rov-tide-datum">I confirm the prediction water levels are relative to MSL.</label>
+        </div>
+        <button type="submit" class="btn btn-primary" id="rov-tide-submit" disabled>
+          <i class="fas fa-upload me-1" aria-hidden="true"></i>Upload prediction
+        </button>
+      </form>
+    </section>
+    <section class="swl-tide-card">
+      <h6><i class="fas fa-trash-can me-1" aria-hidden="true"></i>Delete predictions</h6>
+      <form id="rov-tide-delete-form">
+        <label for="rov-tide-delete-start" class="form-label small">From (UTC, inclusive)</label>
+        <input id="rov-tide-delete-start" type="datetime-local" step="1" class="form-control form-control-sm mb-2" required>
+        <label for="rov-tide-delete-end" class="form-label small">To (UTC, inclusive)</label>
+        <input id="rov-tide-delete-end" type="datetime-local" step="1" class="form-control form-control-sm mb-3" required>
+        <div class="swl-tide-action-group">
+          <button id="rov-tide-delete-range" type="submit" class="btn btn-sm btn-outline-danger">Delete range</button>
+          <button id="rov-tide-delete-all" type="button" class="btn btn-sm btn-danger">Delete all</button>
+        </div>
+      </form>
+      <div class="form-text mt-2">Deleted intervals cannot be used for SPS tide correction until the missing predictions are reloaded.</div>
+    </section>
+  </div>
+</section>

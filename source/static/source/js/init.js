@@ -1,28 +1,28 @@
 //import {initSourceUpload} from "./initSourceUpload.js";
-import {initColumnToggles} from "../../rov/js/initColumnToggles.js";
+import {initSourceWorkspace, initSourceSortControls} from "./initSourceWorkspace.js?v=20261230-3";
 import {initSpsTableSelection} from "./initSPSTableSelection.js";
-import {initSpsDelete} from "./initSPSDelete.js";
-import {initSpsTableFilterModal} from "./initSPSFilterModal.js";
-import { initShotLineSort } from "./shot_line_sort.js";
+import {initSpsDelete} from "./initSPSDelete.js?v=20261230-3";
+import {initSpsTableFilterModal} from "./initSPSFilterModal.js?v=20261230-1";
+import {initSourceTableHeaders, initMfaDelete} from "./initSourceTableHeaders.js?v=20261230-3";
 import {initSourceQCMap} from "./initSourceQCMap.js";
-import {initSourceQCStats} from "./initSourceQCStats.js";
-import {initDailyProductionTab} from "./initSourceDailyProduction.js";
+import {initSourceQCStats} from "./initSourceQCStats.js?v=20261230-3";
+import {initDailyProductionTab} from "./initSourceDailyProduction.js?v=20261230-1";
 import {initSpsRowLinePlot} from "./initSpsRowLinePlot.js";
-import {initSourceUploadSubmit} from "./initSourceUploadModal.js"
-import {initSpsTableAdvancedSort} from "./initSPSTableSortModal.js";
+import {initSourceUploadSubmit} from "./initSourceUploadModal.js?v=20261230-mfa2"
+import {initSpsTableAdvancedSort} from "./initSPSTableSortModal.js?v=20261230-4";
 import {initShotTableSort} from "./initShotTableSort.js";
 //import {initShotSummaryBackendFilters} from "./initShotTableFilterModal.js";
 import {initClickOnSTLine} from "./initClickOnSTLine.js";
-import {initShotSummaryDelete} from "./initShotSummaryDelete.js";
+import {initShotSummaryDelete} from "./initShotSummaryDelete.js?v=20261230-3";
 import {initShotSummaryRecalc} from "./initShotSummaryRecalc.js";
 import {initShotSummaryFilters} from "./initShotSummaryFilters.js";
 import {initSourceBathyMaps} from "./initSourceBathyMaps.js";
-import {initMfaUpload} from "./initMfaUpload.js";
 import {initMfaReport} from "./initMfaReport.js";
 
 //import {initRecalcLines} from "./initRecalcLines.js";
 
 document.addEventListener("DOMContentLoaded", () => {
+  initSourceWorkspace();
   initSourceUploadSubmit()
     //initSourceUpload();
     initSpsTableSelection();
@@ -44,11 +44,11 @@ document.addEventListener("DOMContentLoaded", () => {
     initShotTableSort();
     initDailyProductionTab();
     initSpsRowLinePlot();
-    initMfaUpload();
     initMfaReport();
     //initShotSummaryBackendFilters();
     initShotSummaryDelete();
-    initShotLineSort({ tbodyId: "shot-summary-tbody" }); // <-- your tbody id
+    initSourceTableHeaders();
+    initMfaDelete();
     initSpsTableAdvancedSort({
     tableId: "sps-table",
     theadId: "sps-table-thead",
@@ -57,6 +57,7 @@ document.addEventListener("DOMContentLoaded", () => {
     storageKey: "seisweblog:sps-sort",
     maxLevels: 4,
   });
+    initSourceSortControls();
     // Bathy / Density
 initSourceBathyMaps();
 
@@ -66,17 +67,4 @@ if (bathyTab) {
     initSourceBathyMaps();
   });
 }
-    initColumnToggles(
-    "source_toggle-left-rov-btn",
-    "source_left-rov-col",
-    "source_left-rov-toggle-icon",
-    { toggleElId: "source_right-rov-col", divOn: "col-12", divOff: "col-4" }
-    );
-
-  initColumnToggles(
-    "source_toggle-right-rov-btn",
-    "source_right-rov-col",
-    "source_right-rov-toggle-icon",
-    { toggleElId: "source_left-rov-col", divOn: "col-12", divOff: "col-4" }
-  );
 });

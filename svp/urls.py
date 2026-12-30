@@ -5,6 +5,7 @@ app_name = "svp"
 
 urlpatterns = [
     path("", views.svp_home, name="home"),
+    path("api/plotly-js/", views.svp_api_plotly_js, name="api_plotly_js"),
     path("api/list/", views.svp_api_list, name="api_list"),
     path("api/details/<int:profile_id>/", views.svp_api_details, name="api_details"),
     path("api/plot/<int:profile_id>/", views.svp_api_plot, name="api_plot"),

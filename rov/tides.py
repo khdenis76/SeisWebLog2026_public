@@ -357,20 +357,20 @@ class TideStore:
             conn.execute("BEGIN")
             info = self._info(conn)
             if not info:
-                raise TideError("No tide prediction is loaded. Open ROV DATA > Tides and upload a tide file before SPS export.")
+                raise TideError("No tide prediction is loaded. Open Preplot & Shapes > Tides and upload a tide file before SPS export.")
             if info["vertical_datum"] != "MSL":
                 raise TideError("The active tide prediction is not confirmed as MSL.")
             samples = np.asarray(conn.execute(
                 "SELECT epoch_seconds,water_level_m FROM TidePrediction ORDER BY epoch_seconds"
             ).fetchall(), dtype=float)
         if len(samples) != info["sample_count"] or len(samples) == 0:
-            raise TideError("Stored tide prediction is incomplete. Reload the file in ROV DATA > Tides.")
+            raise TideError("Stored tide prediction is incomplete. Reload the file in Preplot & Shapes > Tides.")
         times = samples[:, 0]
         interval = info["interval_seconds"]
         if (times[0] != info["first_epoch"] or times[-1] != info["last_epoch"]
                 or interval <= 0 or not np.all(np.diff(times) % interval == 0)
                 or not np.isfinite(samples[:, 1]).all()):
-            raise TideError("Stored tide prediction has inconsistent timestamps or levels. Reload the file in ROV DATA > Tides.")
+            raise TideError("Stored tide prediction has inconsistent timestamps or levels. Reload the file in Preplot & Shapes > Tides.")
         query = np.asarray([x.value / 1e9 for x in stamps], dtype=float)
         outside = (query < times[0]) | (query > times[-1])
         if np.any(outside):
@@ -378,7 +378,7 @@ class TideStore:
             raise TideError(
                 f"SPS export cancelled: {int(outside.sum())} selected tide reference timestamp(s) outside tide coverage. "
                 f"Example: {example}. Loaded period: {info['start_utc']} to {info['end_utc']} UTC. "
-                "Open ROV DATA > Tides and upload or merge new tide data covering the requested times."
+                "Open Preplot & Shapes > Tides and upload or merge new tide data covering the requested times."
             )
         right = np.searchsorted(times, query, side="left")
         safe_right = np.minimum(right, len(times) - 1)
@@ -392,7 +392,7 @@ class TideStore:
                 f"SPS export cancelled: {int(gap.sum())} selected tide reference timestamp(s) in a missing/deleted interval. "
                 f"Example: {example}; surrounding samples {_utc_text(times[left[i]])} and "
                 f"{_utc_text(times[safe_right[i]])} UTC. "
-                "Open ROV DATA > Tides and upload or merge the missing tide data."
+                "Open Preplot & Shapes > Tides and upload or merge the missing tide data."
             )
         return pd.Series(np.interp(query, times, samples[:, 1]), index=stamps.index), info
 
@@ -440,7 +440,7 @@ def correct_sps_depths(db_path, df, *, scope="none", tide_time_source="deploymen
             raise TideError(
                 f"SPS export cancelled: {int(outside.sum())} SPS record timestamp(s) outside tide coverage. "
                 f"Example: {example}. Loaded period: {info['start_utc']} to {info['end_utc']} UTC. "
-                "Open ROV DATA > Tides and upload or merge new tide data covering the requested times."
+                "Open Preplot & Shapes > Tides and upload or merge new tide data covering the requested times."
             )
     corrected = depth - level
     if (corrected < 0).any():

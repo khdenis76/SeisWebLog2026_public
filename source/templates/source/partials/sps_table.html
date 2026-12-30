@@ -1,10 +1,11 @@
-<div class="table-scroll" style="height: 50vh">
+<div class="swl-source-table-frame position-relative">
+<div class="table-scroll swl-source-data-scroll" tabindex="0" aria-label="Source SPS table">
   <table class="mb-0" id="sps-table">
     <thead id="sps-table-thead">
       <tr>
         <!-- MAIN CHECKBOX -->
         <th class="sticky-col sticky-col-0">
-          <input class="form-check-input m-0" type="checkbox" id="sps-check-all">
+          <input class="form-check-input m-0" type="checkbox" id="sps-check-all" aria-label="Select all visible SPS rows">
         </th>
 
              <!-- FIRST 3 STICKY DATA COLS (SailLine, Line, Seq) -->
@@ -33,10 +34,6 @@
 
 
              <th class="num sps-sortable" data-sort-key="maxspi">MaxSPI</th>
-             <th class="num sps-sortable" data-sort-key="startx">StartX</th>
-             <th class="num sps-sortable" data-sort-key="starty">StartY</th>
-             <th class="num sps-sortable" data-sort-key="endx">EndX</th>
-             <th class="num sps-sortable" data-sort-key="endy">EndY</th>
 
              <th class="sps-sortable" data-sort-key="start_time">SOL,time</th>
              <th class="sps-sortable" data-sort-key="prodstart">FGSP,Time</th>
@@ -49,4 +46,5 @@
        {{ sps_summary|safe }}
     </tbody>
   </table>
+</div>
 </div>

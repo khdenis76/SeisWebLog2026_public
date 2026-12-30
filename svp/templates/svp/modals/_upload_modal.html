@@ -15,10 +15,9 @@
           {% csrf_token %}
 
           <div class="alert alert-info py-2 small mb-3">
-            <b>Select files together.</b>
-            A standalone <b>.svp</b> file is imported as a complete processed profile.
-            Every <b>.000</b> file creates one raw profile; a matching <b>.svp</b> may provide ROV, coordinates, and instrument model.
-            Choose <b>Auto Detect</b> unless a file requires a saved custom configuration.
+            <b>Select .svp and .000 files together or upload a ZIP dive folder.</b>
+            The processed .svp supplies QC measurements and position; its matching .000 supplies the start time.
+            One profile is created per matching .000/.svp pair. You can upload them together or separately; a missing companion is attached to the existing profile when uploaded later. Raw-only profiles are excluded from averages.
           </div>
 
           <div class="row g-3">
@@ -38,7 +37,7 @@
             <div class="col-md-4">
               <label class="form-label fw-semibold">ROV</label>
               <input type="text" class="form-control" name="rov" placeholder="HD14">
-              <div class="form-text">Required if not available in .svp.</div>
+              <div class="form-text">Optional fallback if it is missing in the files.</div>
             </div>
 
             <div class="col-12">
@@ -48,31 +47,42 @@
                 class="form-control"
                 name="svp_files"
                 id="svpUploadFiles"
-                accept=".000,.svp"
+                accept=".000,.svp,.zip"
                 multiple
                 required
               >
               <div class="form-text">
-                Select one or many .000 and .svp files. Standalone .svp files are supported.
+                Select one or many .000/.svp files or ZIP archives. Ancillary PNG, TXT and USR files inside ZIPs are ignored.
               </div>
             </div>
 
             <div class="col-md-4">
               <label class="form-label fw-semibold">Instrument Model</label>
               <input type="text" class="form-control" name="instrument_model" placeholder="MIDAS SVX2 6000">
-              <div class="form-text">Required if not available in .svp.</div>
+              <div class="form-text">Optional fallback if it is missing in the files.</div>
             </div>
 
             <div class="col-md-4">
               <label class="form-label fw-semibold">Easting</label>
               <input type="number" step="0.01" class="form-control" name="coord_e" placeholder="368720.33">
-              <div class="form-text">Required if not available in .svp.</div>
+              <div class="form-text">Optional fallback if it is missing in the files.</div>
             </div>
 
             <div class="col-md-4">
               <label class="form-label fw-semibold">Northing</label>
               <input type="number" step="0.01" class="form-control" name="coord_n" placeholder="3038790.54">
-              <div class="form-text">Required if not available in .svp.</div>
+              <div class="form-text">Optional fallback if it is missing in the files.</div>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Dive number</label>
+              <input type="number" class="form-control" name="dive" min="0" step="1" placeholder="1393">
+              <div class="form-text">Detected from Dive_1393 folder/ZIP names. Enter as fallback for loose files.</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Coordinate CRS (EPSG)</label>
+              <input type="number" class="form-control" name="coord_epsg" value="32733" min="32601" max="32760" step="1" required>
+              <div class="form-text">32733 = WGS84 UTM 33 South. Confirm for this project; used to calculate latitude/longitude.</div>
             </div>
 
             <div class="col-12">

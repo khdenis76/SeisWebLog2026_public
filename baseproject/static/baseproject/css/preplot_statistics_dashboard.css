@@ -1,0 +1,107 @@
+/* SeisWebLog preplot statistics: local presentation only. */
+#preplot-workspace #preplot-statcard.swl-preplot-stats-v3 {
+  display:block; min-width:0; width:100%; max-width:100%;
+  padding:0; margin:0!important; border:0!important;
+  box-shadow:none!important; background:transparent!important;
+  color:var(--pp-text,#253347); overflow:visible;
+}
+#preplot-statcard .swl-stat-dashboard, #preplot-statcard .swl-stat-dashboard * {box-sizing:border-box}
+#preplot-statcard .swl-stat-dashboard {
+  --swl-stat-surface:var(--pp-panel,#fff);
+  --swl-stat-muted:var(--pp-muted,#5d6c7f);
+  --swl-stat-divider:var(--pp-line,#d6dee8);
+  --swl-stat-subtle:var(--pp-stripe,#f6f8fb);
+  --swl-stat-text:var(--pp-text,#253347);
+  min-width:0; width:100%;
+}
+#preplot-statcard .swl-stat-dashboard-header {
+  display:flex; align-items:center; margin:0 0 12px;
+}
+#preplot-statcard .swl-stat-dashboard-header h6 {
+  margin:0; color:var(--swl-stat-text); font-size:14px; font-weight:650;
+}
+#preplot-statcard .swl-stat-columns {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));
+  gap:12px; align-items:stretch; min-width:0;
+}
+#preplot-statcard .swl-stat-section {
+  --swl-stat-key:var(--pp-blue,#225a91);
+  --swl-stat-tint:var(--pp-blue-bg,#e7f0fa);
+  display:flex; flex-direction:column; min-width:0;
+  background:var(--swl-stat-surface); color:var(--swl-stat-text);
+  border:1px solid var(--swl-stat-divider); border-top:3px solid var(--swl-stat-key);
+  border-radius:6px; padding:14px; gap:14px;
+}
+#preplot-statcard .swl-stat-source {
+  --swl-stat-key:var(--pp-red,#a32727);
+  --swl-stat-tint:var(--pp-red-bg,#fce8e7);
+}
+#preplot-statcard .swl-stat-section-header {display:flex; gap:9px; align-items:center; min-width:0}
+#preplot-statcard .swl-stat-section-icon {
+  display:flex; flex:0 0 31px; width:31px; height:31px; align-items:center; justify-content:center;
+  border-radius:5px; background:var(--swl-stat-tint); color:var(--swl-stat-key);
+  font-size:14px;
+}
+#preplot-statcard .swl-stat-section-header h3 {font-size:15px; font-weight:650; margin:0; min-width:0; color:var(--swl-stat-text)}
+#preplot-statcard .swl-stat-kpis {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-width:0}
+#preplot-statcard .swl-stat-kpi {
+  min-width:0; padding:10px 11px; border:1px solid var(--swl-stat-divider); border-radius:5px;
+  background:var(--swl-stat-subtle);
+}
+#preplot-statcard .swl-stat-kpi-label {
+  color:var(--swl-stat-muted); font-size:12px; line-height:1.35; overflow-wrap:anywhere; margin:0 0 6px;
+}
+#preplot-statcard .swl-stat-kpi-value {
+  color:var(--swl-stat-text); font-size:clamp(16px,1.6vw,21px); line-height:1.22;
+  font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+#preplot-statcard .swl-stat-total .swl-stat-kpi-value {
+  color:var(--swl-stat-key); font-size:clamp(21px,2vw,29px); font-weight:700;
+}
+#preplot-statcard .swl-stat-unit {font-size:.8em; color:var(--swl-stat-muted); font-weight:400; white-space:nowrap}
+#preplot-statcard .swl-stat-detail, #preplot-statcard .swl-stat-files {min-width:0}
+#preplot-statcard .swl-stat-detail h4, #preplot-statcard .swl-stat-files h4 {
+  margin:0 0 6px; font-size:12px; font-weight:650; color:var(--swl-stat-text);
+}
+#preplot-statcard .swl-stat-table {
+  width:100%; max-width:100%; table-layout:fixed; border-collapse:collapse; border-spacing:0;
+  color:var(--swl-stat-text); font-size:12px; font-variant-numeric:tabular-nums;
+}
+#preplot-statcard .swl-stat-table :is(th,td) {
+  padding:7px 5px; border-bottom:1px solid var(--swl-stat-divider);
+  background:transparent; white-space:normal; overflow-wrap:anywhere; vertical-align:middle;
+}
+#preplot-statcard .swl-stat-table th:first-child {width:42%; text-align:left}
+#preplot-statcard .swl-stat-table :is(th,td):nth-child(2) {width:24%; text-align:right}
+#preplot-statcard .swl-stat-table :is(th,td):last-child {width:34%; text-align:right}
+#preplot-statcard .swl-stat-table thead th {color:var(--swl-stat-muted); font-size:11px; font-weight:600}
+#preplot-statcard .swl-stat-table tbody th {font-weight:500}
+#preplot-statcard .swl-stat-table tbody td:last-child {font-weight:650}
+#preplot-statcard .swl-stat-table tbody tr:last-child :is(th,td) {border-bottom:0}
+#preplot-statcard .swl-stat-files {border-top:1px solid var(--swl-stat-divider); padding-top:11px}
+#preplot-statcard .swl-stat-file-list {
+  display:grid; gap:5px; list-style:none; margin:0; padding:0; min-width:0;
+}
+#preplot-statcard .swl-stat-file-list li {
+  min-width:0; margin:0; padding:6px 8px; border-radius:4px;
+  background:var(--swl-stat-subtle); border:1px solid var(--swl-stat-divider);
+  line-height:1.45; font-size:12px; color:var(--swl-stat-text);
+  white-space:normal; overflow-wrap:anywhere; word-break:normal;
+}
+#preplot-statcard .swl-stat-empty {
+  color:var(--swl-stat-muted); background:var(--swl-stat-subtle); border:1px dashed var(--swl-stat-divider);
+  border-radius:5px; padding:16px; font-size:13px; min-width:0; overflow-wrap:anywhere;
+}
+#preplot-statcard .swl-stat-empty i {margin-right:5px}
+@media(max-width:575.98px) {
+  #preplot-statcard .swl-stat-section {padding:10px; gap:12px}
+  #preplot-statcard .swl-stat-kpi {padding:8px}
+}
+/* Let the KPI layout follow the actual resizable panel width (not viewport width). */
+#preplot-statcard .swl-stat-section {container-type:inline-size}
+@container (min-width: 620px) {
+  #preplot-statcard .swl-stat-kpis {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container (max-width: 255px) {
+  #preplot-statcard .swl-stat-kpis {grid-template-columns:minmax(0,1fr)}
+}

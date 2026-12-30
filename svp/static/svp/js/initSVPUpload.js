@@ -33,25 +33,18 @@ export function initSVPUpload() {
       return;
     }
 
-    const profileCount = result.count000 + (result.count000 ? 0 : result.countSVP);
-    const parts = [
-      `<div><b>${result.count000}</b> .000 file(s), <b>${result.countSVP}</b> .svp file(s) selected.</div>`,
-    ];
-    if (result.count000) {
-      parts.push(`<div>Ready to import ${profileCount} raw profile(s). Matching .svp files will supply metadata; unpaired .svp files will also be imported as processed profiles.</div>`);
-    } else {
-      parts.push(`<div class="text-success">Ready to import ${result.countSVP} processed SVP profile(s).</div>`);
-    }
-    setStatusHtml(selectedFilesEl, "muted", parts.join(""));
+    setStatus(selectedFilesEl, "muted",
+      `${result.count000} raw .000, ${result.countSVP} processed .svp, ${result.countZIP} ZIP archive(s). Matching files will create one cast.`);
   });
 
   btnSubmit.addEventListener("click", async () => {
     const result = inspectSVPFiles(filesInput.files);
     if (!result.ok || !result.countTotal) {
-      setStatus(statusEl, "danger", result.error || "Please select at least one .000 or .svp file.");
+      setStatus(statusEl, "danger", result.error || "Please select at least one .000, .svp or ZIP file.");
       return;
     }
 
+    if (!form.reportValidity()) return;
     const formData = buildBatchUploadFormData(form, result.files);
     btnSubmit.disabled = true;
     setStatus(statusEl, "muted", `Uploading ${result.countTotal} file(s)...`);
@@ -68,7 +61,8 @@ export function initSVPUpload() {
         btnSubmit.disabled = false;
         return;
       }
-      setStatus(statusEl, "success", data.message || `Imported ${data.imported_count || 0} SVP profile(s).`);
+      if (data.failed_count) setStatusHtml(statusEl, "warning", buildUploadErrorDetails(data));
+      else setStatus(statusEl, "success", data.message || `Imported ${data.imported_count || 0} SVP profile(s).`);
       // Keep the modal open so the user can review the result or upload more files.
       // Refresh the profile table, RP-preplot map, and aggregate statistics in place.
       window.dispatchEvent(new CustomEvent("svp:profiles-changed", {detail: data}));
@@ -113,20 +107,21 @@ async function loadUploadConfigs(selectEl, statusEl) {
 
 function inspectSVPFiles(fileList) {
   const files = Array.from(fileList || []);
-  const file000s = [], fileSVPs = [], unsupported = [];
+  const file000s = [], fileSVPs = [], fileZIPs = [], unsupported = [];
   for (const file of files) {
     const name = (file.name || "").toLowerCase();
     if (name.endsWith(".000")) file000s.push(file);
     else if (name.endsWith(".svp")) fileSVPs.push(file);
+    else if (name.endsWith(".zip")) fileZIPs.push(file);
     else unsupported.push(file.name || "Unknown file");
   }
-  if (unsupported.length) return {ok: false, error: `Unsupported file type: ${unsupported.join(", ")}. Select only .000 and .svp files.`};
-  return {ok: true, files, file000s, fileSVPs, count000: file000s.length, countSVP: fileSVPs.length, countTotal: files.length};
+  if (unsupported.length) return {ok: false, error: `Unsupported file type: ${unsupported.join(", ")}. Select .000, .svp or ZIP files.`};
+  return {ok: true, files, file000s, fileSVPs, count000: file000s.length, countSVP: fileSVPs.length, countZIP: fileZIPs.length, countTotal: files.length};
 }
 
 function buildBatchUploadFormData(form, files) {
   const data = new FormData();
-  for (const name of ["csrfmiddlewaretoken", "name", "notes", "config_id", "rov", "coord_e", "coord_n", "instrument_model"]) {
+  for (const name of ["csrfmiddlewaretoken", "name", "notes", "config_id", "rov", "coord_e", "coord_n", "instrument_model", "dive", "coord_epsg"]) {
     const field = form.querySelector(`[name="${name}"]`);
     if (field) data.append(name, field.value || "");
   }
@@ -147,7 +142,7 @@ function buildUploadErrorDetails(data) {
 function setStatus(el, type, message) { setStatusHtml(el, type, escapeHtml(message)); }
 function setStatusHtml(el, type, html) {
   if (!el) return;
-  const cls = type === "success" ? "text-success" : type === "danger" ? "text-danger" : "text-muted";
+  const cls = type === "success" ? "text-success" : type === "danger" ? "text-danger" : type === "warning" ? "text-warning" : "text-muted";
   el.innerHTML = `<div class="${cls}">${html}</div>`;
 }
 function clearStatus(el) { if (el) el.innerHTML = ""; }

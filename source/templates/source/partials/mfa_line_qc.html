@@ -1,0 +1,56 @@
+<div class="tab-pane fade" id="mfa-line-qc-pane" role="tabpanel" aria-labelledby="mfa-line-qc-tab"
+     data-pages-url="{% url 'source_mfa_qc_pages' 0 %}"
+     data-page-url="{% url 'source_mfa_qc_page' 0 0 %}"
+     data-table-url="{% url 'source_mfa_qc_table' 0 0 %}">
+  <div class="swl-mfa-top">
+    <div class="swl-mfa-current">
+      <div class="fw-semibold" id="mfa-qc-file-title">No MFA file selected</div>
+      <div class="small text-muted" id="mfa-qc-file-detail">Click a file row in the left MFA table.</div>
+    </div>
+    <button type="button" id="mfa-qc-refresh" class="btn btn-sm btn-outline-secondary" disabled title="Reload page list">
+      <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Reload
+    </button>
+  </div>
+  <div class="swl-mfa-qc-grid">
+    <aside class="swl-mfa-page-nav" aria-label="MFA pages">
+      <div class="swl-mfa-page-head">
+        <strong>MFA pages <span id="mfa-qc-page-count" class="text-muted"></span></strong>
+        <input type="search" class="form-control form-control-sm mt-2" id="mfa-qc-search" placeholder="Find a page..." aria-label="Find a plot page" disabled>
+      </div>
+      <div id="mfa-qc-page-list" class="swl-mfa-page-list" aria-label="Available MFA pages">
+        <div class="small text-muted p-2">Select a file to list its pages.</div>
+      </div>
+    </aside>
+    <section class="swl-mfa-plot-area" aria-label="Selected MFA page">
+      <div class="swl-mfa-plot-head">
+        <div class="fw-semibold" id="mfa-qc-page-title">Select an MFA page</div>
+        <div class="small text-muted" id="mfa-qc-page-detail"></div>
+        <div class="nav nav-pills swl-mfa-view-tabs mt-2" role="tablist" aria-label="MFA page view">
+          <button class="nav-link active" type="button" role="tab" id="mfa-qc-view-plot"
+                  aria-controls="mfa-qc-plot-view" aria-selected="true"><i class="fas fa-chart-line me-1" aria-hidden="true"></i>Plot</button>
+          <button class="nav-link" type="button" role="tab" id="mfa-qc-view-table"
+                  aria-controls="mfa-qc-table-view" aria-selected="false" tabindex="-1"><i class="fas fa-table me-1" aria-hidden="true"></i>Table</button>
+        </div>
+      </div>
+      <div id="mfa-qc-plot-view" role="tabpanel" aria-labelledby="mfa-qc-view-plot">
+      <div id="mfa-qc-status" class="swl-mfa-plot-status" role="status" aria-live="polite">The selected page will be loaded on demand.</div>
+      <div id="mfa-qc-plots" class="swl-mfa-plots"></div>
+      </div>
+      <div id="mfa-qc-table-view" role="tabpanel" aria-labelledby="mfa-qc-view-table" hidden>
+        <div class="swl-mfa-table-controls">
+          <div id="mfa-qc-table-status" class="small text-muted" role="status" aria-live="polite">Choose a page to view its data.</div>
+          <div class="d-flex align-items-center gap-1">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="mfa-qc-table-prev" disabled title="Previous rows">‹ Previous</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="mfa-qc-table-next" disabled title="Next rows">Next ›</button>
+          </div>
+        </div>
+        <div class="swl-mfa-data-scroll" tabindex="0" aria-label="MFA page data">
+          <table class="table table-sm table-hover mb-0 swl-mfa-data-table">
+            <thead id="mfa-qc-table-head"></thead>
+            <tbody id="mfa-qc-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

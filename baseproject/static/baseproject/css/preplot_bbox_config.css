@@ -1,0 +1,68 @@
+/* Scoped permanent editor. Breakpoints follow the right panel, not the screen. */
+#pills-bbox-config-page { container-type:inline-size; min-width:0; }
+#bbox-config-modal { color:var(--pp-text,var(--bs-body-color)); min-width:0; }
+#bbox-config-modal .bbox-editor-heading { margin:0 0 12px; }
+#bbox-config-modal .bbox-editor-heading h5 { font-size:1rem; font-weight:700; margin:0 0 4px; }
+#bbox-config-modal .bbox-editor-heading p { color:var(--pp-muted,var(--bs-secondary-color)); margin:0; font-size:.82rem; }
+#bbox-config-modal #bbox-config-form {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin:0;
+}
+#bbox-config-modal #bbox-config-form > .bbox-section {
+  min-width:0; grid-column:1/-1; margin:0!important; border:1px solid var(--pp-line,var(--bs-border-color));
+  border-radius:6px; box-shadow:none!important; background:var(--pp-panel,var(--bs-body-bg)); overflow:visible;
+}
+#bbox-config-modal .bbox-section-head {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 10px;
+  background:var(--pp-head,var(--bs-tertiary-bg))!important; color:var(--pp-text,var(--bs-body-color));
+  padding:8px 10px; border-bottom:1px solid var(--pp-line,var(--bs-border-color)); border-radius:5px 5px 0 0;
+}
+#bbox-config-modal .bbox-title { display:flex; align-items:center; gap:8px; font-size:.86rem; font-weight:700; }
+#bbox-config-modal .bbox-dot { width:8px; height:8px; flex:0 0 8px; border-radius:50%; background:#2785a5; box-shadow:none!important; }
+#bbox-config-modal .bbox-section-body { padding:10px; min-width:0; }
+#bbox-config-modal :is(.form-control,.form-select,.bbox-config-selector,.input-group-text) {
+  min-width:0; max-width:100%; font-size:.83rem; color:var(--pp-text,var(--bs-body-color));
+  border:1px solid var(--pp-line,var(--bs-border-color)); border-radius:4px;
+  background:var(--pp-panel,var(--bs-body-bg)); padding:6px 8px;
+}
+#bbox-config-modal .input-group-text { background:var(--pp-head,var(--bs-tertiary-bg)); font-weight:600; white-space:normal; overflow-wrap:anywhere; text-align:left; }
+#bbox-config-modal :is(.form-text,.text-muted) { color:var(--pp-muted,var(--bs-secondary-color))!important; overflow-wrap:anywhere; }
+#bbox-config-modal .bbox-grid-table, #bbox-config-modal .table-scroll > table { display:block; width:100%; margin:0; min-width:0; }
+#bbox-config-modal .bbox-grid-table > tbody, #bbox-config-modal .table-scroll > table > tbody {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:7px;
+}
+#bbox-config-modal .bbox-grid-table > tbody > tr { display:contents; }
+#bbox-config-modal .bbox-grid-table > tbody > tr > td, #bbox-config-modal .table-scroll > table > tbody > tr > td {
+  display:block; min-width:0; padding:0!important; border:0; box-shadow:none; background:transparent;
+  white-space:normal; overflow-wrap:anywhere; color:var(--pp-text,var(--bs-body-color)); font-size:.78rem;
+}
+#bbox-config-modal .bbox-grid-table .input-group { display:flex; flex-wrap:nowrap; width:100%; margin:0!important; }
+#bbox-config-modal .bbox-grid-table .input-group-text { flex:0 1 auto; max-width:57%; }
+#bbox-config-modal .bbox-grid-table .form-control { flex:1 1 0; min-width:0; }
+#bbox-config-modal #bbox-config-form .table-scroll { width:100%; height:auto!important; max-height:none!important; overflow:visible!important; border:0!important; }
+#bbox-config-modal .table-scroll > table > tbody > tr {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); align-items:center; gap:7px;
+  min-width:0; padding:5px 7px; border:1px solid var(--pp-line,var(--bs-border-color)); border-radius:4px;
+  background:var(--pp-bg,var(--bs-tertiary-bg)); 
+}
+#bbox-config-modal .bbox-config-selector { width:100%; min-height:31px; text-overflow:ellipsis; }
+#bbox-config-modal .bbox-editor-actions {
+  display:flex; flex-wrap:wrap; align-items:center; gap:7px; border:1px solid var(--pp-line,var(--bs-border-color));
+  border-radius:6px; padding:9px; margin-top:10px; background:var(--pp-panel,var(--bs-body-bg));
+}
+#bbox-config-modal .bbox-editor-actions .btn { margin:0!important; font-size:.82rem; padding:7px 10px; }
+#bbox-config-modal #btnSaveBBoxCfg { margin-inline-start:auto!important; background:#285780; border-color:#285780; color:white; font-weight:650; }
+#bbox-config-modal #btnSaveBBoxCfg:hover { background:#356c9e; }
+#bbox-config-modal #bbox-config-msg-wrap { margin-top:10px; }
+#bbox-config-modal #bbox-config-msg, #bbox-config-modal #bbox-config-error { overflow-wrap:anywhere; }
+@container (min-width:720px) {
+  #bbox-config-modal #bbox-config-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #bbox-config-modal #bbox-config-form > .bbox-section:nth-of-type(-n+2) { grid-column:auto; }
+  #bbox-config-modal .bbox-grid-table > tbody, #bbox-config-modal .table-scroll > table > tbody { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container (min-width:1080px) {
+  #bbox-config-modal .bbox-grid-table > tbody, #bbox-config-modal .table-scroll > table > tbody { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@container (max-width:410px) {
+  #bbox-config-modal .table-scroll > table > tbody > tr { grid-template-columns:minmax(0,1fr); }
+  #bbox-config-modal .bbox-editor-actions #btnSaveBBoxCfg { margin-inline-start:0!important; }
+}

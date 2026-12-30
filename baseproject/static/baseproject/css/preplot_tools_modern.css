@@ -1,0 +1,93 @@
+/* SeisWebLog — scoped export tools UI. Existing tool-btn event handlers remain intact. */
+#preplot-workspace #tools-page .swl-tools {
+  --swl-tool-surface:var(--pp-panel,#fff);
+  --swl-tool-subtle:var(--pp-stripe,#f6f8fb);
+  --swl-tool-line:var(--pp-line,#d6dee8);
+  --swl-tool-ink:var(--pp-text,#253347);
+  --swl-tool-muted:var(--pp-muted,#5d6c7f);
+  --swl-tool-accent:var(--pp-blue,#225a91);
+  --swl-tool-tint:var(--pp-blue-bg,#e7f0fa);
+  display:grid; gap:13px; min-width:0; color:var(--swl-tool-ink);
+  container-type:inline-size;
+}
+#preplot-workspace #tools-page .swl-tools[data-current-type="S"] {
+  --swl-tool-accent:var(--pp-red,#a32727);
+  --swl-tool-tint:var(--pp-red-bg,#fce8e7);
+}
+#preplot-workspace #tools-page .swl-tools [hidden] {display:none!important}
+#preplot-workspace #tools-page .swl-tools-heading h6 {
+  display:flex; gap:7px; align-items:center; margin:0; font-size:14px; font-weight:650;
+  color:var(--swl-tool-ink);
+}
+#preplot-workspace #tools-page .swl-tools-heading h6 i {color:var(--swl-tool-muted);font-size:13px}
+#preplot-workspace #tools-page .swl-tools-type {display:grid;gap:5px;min-width:0}
+#preplot-workspace #tools-page .swl-tools-type-label {font-size:11px;font-weight:600;color:var(--swl-tool-muted)}
+#preplot-workspace #tools-page .swl-tools-segments {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;
+  background:var(--swl-tool-subtle);border:1px solid var(--swl-tool-line);border-radius:6px;
+}
+#preplot-workspace #tools-page .swl-tools-segment {
+  appearance:none;min-width:0;min-height:35px;display:flex;align-items:center;justify-content:center;
+  gap:6px;padding:7px 5px;font:inherit;font-size:12px;font-weight:600;
+  background:transparent;color:var(--swl-tool-muted);border:1px solid transparent;border-radius:4px;
+  overflow-wrap:anywhere;transition:background-color .12s,border-color .12s;
+}
+#preplot-workspace #tools-page .swl-tools-segment[aria-pressed="true"] {
+  background:var(--swl-tool-tint);color:var(--swl-tool-accent);border-color:var(--swl-tool-accent);
+}
+#preplot-workspace #tools-page .swl-tools-segment:hover:not([aria-pressed="true"]) {
+  background:var(--swl-tool-surface);color:var(--swl-tool-ink);
+}
+#preplot-workspace #tools-page .swl-tools-status {font-size:11px;color:var(--swl-tool-accent);overflow-wrap:anywhere}
+#preplot-workspace #tools-page .swl-tools-groups {display:grid;gap:13px;min-width:0}
+#preplot-workspace #tools-page .swl-tools-group {min-width:0}
+#preplot-workspace #tools-page .swl-tools-category {
+  display:flex;align-items:center;gap:6px;margin:0 0 7px;padding:0 1px;
+  color:var(--swl-tool-muted);font-size:11px;font-weight:650;letter-spacing:.025em;
+}
+#preplot-workspace #tools-page .swl-tools-actions {display:grid;gap:6px;min-width:0}
+/* Higher specificity than the existing professional UI's .btn-primary and .tool-btn styles. */
+#preplot-workspace #leftpreplotColumn #tools-page .swl-tools .swl-tool-action {
+  appearance:none;display:grid;grid-template-columns:43px minmax(0,1fr) 18px;
+  align-items:center;gap:10px;width:100%;min-width:0;min-height:55px;
+  padding:8px 10px;white-space:normal;text-align:left;line-height:1.25;
+  border:1px solid var(--swl-tool-line);border-radius:5px;
+  color:var(--swl-tool-ink);background:var(--swl-tool-surface);
+  box-shadow:none!important;
+  transition:background-color .12s,border-color .12s;
+}
+#preplot-workspace #leftpreplotColumn #tools-page .swl-tools .swl-tool-action:hover:not(:disabled) {
+  background:var(--swl-tool-subtle);border-color:var(--swl-tool-accent);
+}
+#preplot-workspace #tools-page .swl-tool-format {
+  display:flex;align-items:center;justify-content:center;width:43px;height:34px;
+  border:1px solid var(--swl-tool-line);border-radius:5px;font-size:10px;font-weight:700;letter-spacing:.035em;
+}
+#preplot-workspace #tools-page .swl-tool-csv {background:var(--pp-blue-bg,#e7f0fa);color:var(--pp-blue,#225a91)}
+#preplot-workspace #tools-page .swl-tool-shp {background:var(--swl-tool-subtle);color:var(--swl-tool-ink)}
+#preplot-workspace #tools-page .swl-tool-sps {background:var(--pp-blue-bg,#e7f0fa);color:var(--pp-blue,#225a91)}
+#preplot-workspace #tools-page .swl-tool-gpkg {background:var(--swl-tool-subtle);color:var(--swl-tool-muted)}
+#preplot-workspace #tools-page .swl-tool-copy {display:grid;gap:3px;min-width:0}
+#preplot-workspace #tools-page .swl-tool-copy strong {
+  color:var(--swl-tool-ink);font-size:12px;font-weight:650;overflow-wrap:anywhere;
+}
+#preplot-workspace #tools-page .swl-tool-copy small {font-size:11px;color:var(--swl-tool-muted);overflow-wrap:anywhere}
+#preplot-workspace #tools-page .swl-tool-icon {font-size:13px;color:var(--swl-tool-muted);text-align:center}
+#preplot-workspace #leftpreplotColumn #tools-page .swl-tools .swl-tool-action:disabled {
+  background:var(--swl-tool-subtle);color:var(--swl-tool-muted);border-style:dashed;opacity:1;cursor:not-allowed;
+}
+#preplot-workspace #tools-page .swl-tool-action:disabled .swl-tool-copy strong {color:var(--swl-tool-muted)}
+#preplot-workspace #tools-page .swl-tools-segment:focus-visible,
+#preplot-workspace #tools-page .swl-tool-action:focus-visible {
+  outline:2px solid var(--swl-tool-accent);outline-offset:2px;
+}
+@container (min-width: 650px) {
+  #preplot-workspace #tools-page .swl-tools-groups {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width: 255px) {
+  #preplot-workspace #leftpreplotColumn #tools-page .swl-tools .swl-tool-action {
+    grid-template-columns:35px minmax(0,1fr) 12px;gap:6px;padding:7px;
+  }
+  #preplot-workspace #tools-page .swl-tool-format {width:35px;font-size:9px}
+  #preplot-workspace #tools-page .swl-tools-segment {gap:3px;font-size:11px}
+}
