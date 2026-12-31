@@ -1,3 +1,5 @@
+import {renderShotTable, renderLineStatistics} from "./lineQcDetails.js?v=20261231-line-details";
+
 export function initSpsRowLinePlot() {
     const mapEl = document.getElementById("source-line-map-plot");
     const depthEl = document.getElementById("gun-depth-plot");
@@ -10,8 +12,43 @@ export function initSpsRowLinePlot() {
     const panes = {
         depth: { el: depthEl, pane: "gun-water-pane", summary: document.getElementById("source-depth-summary") },
         map: { el: mapEl, pane: "line-map-pane" },
-        offsets: { el: offsetsEl, pane: "sp-offsets-pane", summary: document.getElementById("source-offsets-summary") },
+        offsets_en: { el: offsetsEl, pane: "sp-offsets-pane", summary: document.getElementById("source-offsets-summary") },
+        offsets_ilxl: { el: document.getElementById("source-ilxl-plot"), pane: "sp-ilxl-pane", summary: document.getElementById("source-ilxl-summary") },
+        timing: { el: document.getElementById("source-timing-plot"), pane: "sp-timing-pane", summary: document.getElementById("source-timing-summary") },
     };
+    panes.info = {el: document.getElementById("line-info-content"), pane:"line-info-pane", summary:document.getElementById("source-info-summary")};
+    panes.statistics = {el: document.getElementById("source-line-statistics-content"), pane:"line-statistics-pane", summary:document.getElementById("source-line-statistics-summary")};
+    const plotKinds = ["depth", "offsets_en", "offsets_ilxl", "timing"];
+    const scopedKinds = [...plotKinds, "info", "statistics"];
+    let infoFilters = {q:"", point_code:"", sort:"Point", dir:"asc", page:1};
+    const allKinds = [...scopedKinds, "map"];
+    const correction = document.getElementById("source-apply-tide");
+    const qcScroll = document.getElementById("source-qc-scroll");
+    // Fill the actual remaining height inside the resizable right pane.
+    // On short screens keep a readable minimum and let the existing pane scroll.
+    let fitFrame = 0;
+    function fitPlots() {
+        cancelAnimationFrame(fitFrame);
+        fitFrame = requestAnimationFrame(() => {
+            if (!qcScroll || !qcScroll.clientHeight) return;
+            for (const kind of plotKinds) {
+                const el = panes[kind].el;
+                if (!el.getClientRects().length) continue;
+                const offset = el.getBoundingClientRect().top - qcScroll.getBoundingClientRect().top + qcScroll.scrollTop;
+                const minimum = kind === "depth" || kind === "offsets_en" || kind === "timing" ? 530 : kind === "offsets_ilxl" ? 390 : 320;
+                const height = Math.max(minimum, Math.floor(qcScroll.clientHeight - offset - 12));
+                if (el.style.height !== height + "px") el.style.height = height + "px";
+            }
+        });
+    }
+    window.addEventListener("resize", fitPlots);
+    if (qcScroll && typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(fitPlots);
+        for (const el of [qcScroll, scopeForm, document.getElementById("lineTabs"),
+                         ...plotKinds.map(k => panes[k].summary)]) {
+            if (el) observer.observe(el);
+        }
+    }
     const rangeFields = document.getElementById("source-plot-range-fields");
     const from = document.getElementById("source-from-sp");
     const to = document.getElementById("source-to-sp");
@@ -37,7 +74,7 @@ export function initSpsRowLinePlot() {
     }
     function updateControls() {
         const innerActive = document.querySelector("#lineTabsContent > .tab-pane.active")?.id;
-        scopeForm.classList.toggle("d-none", !["gun-water-pane", "sp-offsets-pane"].includes(innerActive));
+        scopeForm.classList.toggle("d-none", !scopedKinds.some(k => panes[k].pane === innerActive));
         rangeFields.classList.toggle("d-none", mode !== "range");
         rangeFields.classList.toggle("d-flex", mode === "range");
         from.disabled = to.disabled = mode !== "range";
@@ -71,6 +108,7 @@ export function initSpsRowLinePlot() {
 
     async function loadActive(force = false) {
         updateControls();
+        fitPlots();
         const kind = activeKind();
         if (!kind) { cancelPending(); return; }
         const p = panes[kind];
@@ -80,7 +118,10 @@ export function initSpsRowLinePlot() {
             return;
         }
         const qs = new URLSearchParams({line: selected.line, plot: kind});
+        qs.set("theme", document.documentElement.getAttribute("data-bs-theme") === "dark" ? "dark" : "light");
         if (kind !== "map") {
+            if (kind === "depth" || kind === "statistics") qs.set("apply_tide", correction.checked ? "1" : "0");
+            if (kind === "info") for (const [name, value] of Object.entries(infoFilters)) qs.set(name,String(value));
             qs.set("scope",mode);
             if (mode !== "line") qs.set("sail_line",selected.sail);
             if (mode === "range") {
@@ -107,6 +148,23 @@ export function initSpsRowLinePlot() {
             if (requestId !== generation) return;
             if (!response.ok || !data.ok) throw new Error(data.error || `HTTP ${response.status}`);
             if (p.summary) p.summary.textContent = data.summary || "";
+            if (kind === "info" && data.details) {
+                const details = data.details;
+                infoFilters.page = details.page;
+                infoFilters.sort = details.sort;
+                infoFilters.dir = details.dir;
+                renderShotTable(p.el, details, infoFilters, changes => {
+                    Object.assign(infoFilters, changes);
+                    loadActive(true);
+                });
+                displayed.set(kind,key);
+                return;
+            }
+            if (kind === "statistics" && data.details) {
+                renderLineStatistics(p.el, data.details);
+                displayed.set(kind,key);
+                return;
+            }
             if (!data.item) {
                 message(p.el, "No valid records in the selected section.");
                 displayed.set(kind,key);
@@ -116,9 +174,11 @@ export function initSpsRowLinePlot() {
             // A unique host prevents an outdated asynchronous embed from replacing a newer plot.
             const host = document.createElement("div");
             host.className = "w-100";
-            if (kind === "map") host.style.height = "100%";
+            if (kind === "map" || plotKinds.includes(kind)) host.style.height = "100%";
             p.el.replaceChildren(host);
+            fitPlots();
             await window.Bokeh.embed.embed_item(data.item, host);
+            fitPlots();
             if (requestId === generation) displayed.set(kind,key);
         } catch (err) {
             if (requestId !== generation || err.name === "AbortError") return;
@@ -138,11 +198,12 @@ export function initSpsRowLinePlot() {
         const changed = !selected || selected.line !== String(line) || selected.sail !== sail;
         selected = {line: String(line), sail};
         if (changed) {
+            infoFilters = {...infoFilters, q:"", point_code:"", page:1};
             from.value = tr.dataset.fsp || "";
             to.value = tr.dataset.lsp || "";
             range = parseRange();
-            clearKinds(["depth","map","offsets"]);
-        } else if (force) clearKinds(["depth","map","offsets"]);
+            clearKinds(allKinds);
+        } else if (force) clearKinds(allKinds);
         loadActive(force);
     }
 
@@ -154,9 +215,10 @@ export function initSpsRowLinePlot() {
     scopeForm.addEventListener("change", event => {
         if (event.target.name !== "source-plot-mode") return;
         mode = event.target.value;
+        infoFilters = {...infoFilters, q:"", point_code:"", page:1};
         updateControls();
         if (mode === "range") range = parseRange();
-        clearKinds(["depth","offsets"]);
+        clearKinds(scopedKinds);
         loadActive();
     });
     scopeForm.addEventListener("submit", event => {
@@ -168,9 +230,18 @@ export function initSpsRowLinePlot() {
             return;
         }
         range = next;
-        clearKinds(["depth","offsets"]);
+        infoFilters = {...infoFilters, q:"", point_code:"", page:1};
+        clearKinds(scopedKinds);
         loadActive();
     });
+    correction.addEventListener("change", () => {
+        clearKinds(["depth", "statistics"]);
+        loadActive();
+    });
+    new MutationObserver(() => {
+        clearKinds(allKinds);
+        loadActive();
+    }).observe(document.documentElement, {attributes:true, attributeFilter:["data-bs-theme"]});
     // Bootstrap events bubble from either tab level.
     document.addEventListener("shown.bs.tab", event => {
         if (event.target.closest("#sourceQcTabs, #lineTabs")) loadActive();
@@ -180,10 +251,10 @@ export function initSpsRowLinePlot() {
         if (activeRow) chooseRow(activeRow, true);
         else {
             selected = null;
-            clearKinds(["depth","map","offsets"]);
+            clearKinds(allKinds);
             updateControls();
         }
     };
     updateControls();
-    clearKinds(["depth","map","offsets"]);
+    clearKinds(allKinds);
 }

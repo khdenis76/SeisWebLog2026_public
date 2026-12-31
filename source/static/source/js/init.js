@@ -1,13 +1,13 @@
 //import {initSourceUpload} from "./initSourceUpload.js";
-import {initSourceWorkspace, initSourceSortControls} from "./initSourceWorkspace.js?v=20261230-3";
+import {initSourceWorkspace, initSourceSortControls} from "./initSourceWorkspace.js?v=20261231-source-polish";
 import {initSpsTableSelection} from "./initSPSTableSelection.js";
 import {initSpsDelete} from "./initSPSDelete.js?v=20261230-3";
 import {initSpsTableFilterModal} from "./initSPSFilterModal.js?v=20261230-1";
 import {initSourceTableHeaders, initMfaDelete} from "./initSourceTableHeaders.js?v=20261230-3";
 import {initSourceQCMap} from "./initSourceQCMap.js";
-import {initSourceQCStats} from "./initSourceQCStats.js?v=20261230-3";
+import {initSourceQCStats} from "./initSourceQCStats.js?v=20261231-source-polish";
 import {initDailyProductionTab} from "./initSourceDailyProduction.js?v=20261230-1";
-import {initSpsRowLinePlot} from "./initSpsRowLinePlot.js";
+import {initSpsRowLinePlot} from "./initSpsRowLinePlot.js?v=20261231-line-report";
 import {initSourceUploadSubmit} from "./initSourceUploadModal.js?v=20261230-mfa2"
 import {initSpsTableAdvancedSort} from "./initSPSTableSortModal.js?v=20261230-4";
 import {initShotTableSort} from "./initShotTableSort.js";
@@ -18,6 +18,7 @@ import {initShotSummaryRecalc} from "./initShotSummaryRecalc.js";
 import {initShotSummaryFilters} from "./initShotSummaryFilters.js";
 import {initSourceBathyMaps} from "./initSourceBathyMaps.js";
 import {initMfaReport} from "./initMfaReport.js";
+import {initSpsLineReport} from "./initSpsLineReport.js?v=20261231-separate-reports";
 
 //import {initRecalcLines} from "./initRecalcLines.js";
 
@@ -27,6 +28,7 @@ document.addEventListener("DOMContentLoaded", () => {
     //initSourceUpload();
     initSpsTableSelection();
     initSpsDelete();
+    initSpsLineReport();
     //initSpsTableFilterModal();
     initSourceQCMap();
     initShotSummaryRecalc();

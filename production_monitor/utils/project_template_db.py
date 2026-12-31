@@ -94,6 +94,48 @@ def production_span_length(rows):
     return total
 
 
+def mark_shooting_frames(headers, rows, last_required_row):
+    """Frame adjacent available columns down to the last linked template row.
+
+    Availability belongs to the source column, not every cell inside the frame.
+    Empty, planned and acquired cells retain their existing meaning and colours.
+    Separate frames are used for gaps and different acquisition groups.
+    """
+    index = 0
+    count = 0
+    while index < len(headers):
+        if not headers[index]["shooting_available"]:
+            index += 1
+            continue
+        first = index
+        index += 1
+        while (index < len(headers)
+               and headers[index]["shooting_available"]
+               and not headers[index]["is_group_start"]):
+            index += 1
+        last = index - 1
+        bottom = max(last_required_row[headers[col]["line"]]
+                     for col in range(first, last + 1))
+
+        for col in range(first, last + 1):
+            classes = ["vo-shoot-frame"]
+            if col == first:
+                classes.append("vo-shoot-left")
+            if col == last:
+                classes.append("vo-shoot-right")
+            headers[col]["shoot_frame"] = " ".join(classes)
+            count += 1
+
+        for row_idx in range(bottom + 1):
+            cells = rows[row_idx]["cells"]
+            for col in {first, last}:
+                cells[col]["shoot_frame"] = headers[col]["shoot_frame"]
+        for col in range(first, last + 1):
+            cells = rows[bottom]["cells"]
+            cells[col]["shoot_frame"] = headers[col]["shoot_frame"] + " vo-shoot-bottom"
+    return count
+
+
 class ProjectTemplateDB:
     """
     Helper class for managing the `project_template` table in a project SQLite DB.
@@ -1174,7 +1216,18 @@ class ProjectTemplateDB:
                 if status.get("is_deployed")
             }
 
+            # SWL SHOOTING WINDOW V1: only complete, unrecovered receiver lines
+            # count as present on the seabed. Independent of SPS production totals.
+            on_bottom_rlines = {
+                line for line, status in rline_status.items()
+                if status["is_deployed"]
+                and status["planned_points"] > 0
+                and status["deployed_count"] >= status["planned_points"]
+                and status["retrieved_pct"] == 0
+                and status["retrieved_count"] == 0
+            }
             sl_required_rlines = {sl: set() for sl in sl_lines}
+            last_required_row = {}
             table_rows = []
 
             for r in template_rows:
@@ -1197,12 +1250,14 @@ class ProjectTemplateDB:
 
                     if in_range:
                         sl_required_rlines[sl].add(rline)
+                        last_required_row[sl] = len(table_rows)
 
                     cells.append({
                         "sl": sl,
                         "in_range": in_range,
                         "completed": completed,
                         "label": "---" if in_range else "",
+                        "shoot_frame": "",
                     })
 
                 status = rline_status.get(rline, {})
@@ -1275,6 +1330,9 @@ class ProjectTemplateDB:
                         and len(required_rlines) == len(deployed_required_rlines)
                 )
 
+                on_bottom_required_rlines = required_rlines.intersection(on_bottom_rlines)
+                shooting_available = bool(required_rlines) and required_rlines.issubset(on_bottom_rlines)
+
                 sl_source_rows = sl_source_rows_by_line.get(sl, [])
 
                 # Valid production spans, with overlap counted once.
@@ -1337,6 +1395,9 @@ class ProjectTemplateDB:
 
                     "required_rline_count": len(required_rlines),
                     "deployed_rline_count": len(deployed_required_rlines),
+                    "on_bottom_rline_count": len(on_bottom_required_rlines),
+                    "shooting_available": shooting_available,
+                    "shoot_frame": "",
 
                     "all_receivers_deployed": (
                             all_receivers_deployed
@@ -1348,11 +1409,14 @@ class ProjectTemplateDB:
                     "is_group_start": is_group_start,
                 })
 
+            shoot_available_count = mark_shooting_frames(sl_headers, table_rows, last_required_row)
+
             return {
                 "sl_headers": sl_headers,
                 "rows": table_rows,
                 "sl_count": len(sl_lines),
                 "rline_count": len(table_rows),
+                "shoot_available_count": shoot_available_count,
             }
 
         finally:

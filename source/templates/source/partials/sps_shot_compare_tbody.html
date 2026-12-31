@@ -5,6 +5,14 @@
     <td class="col-sps">{{ r.sps_SailLine }}</td>
     <td class="col-shot">{{ r.shot_nav_line_code }}</td>
 
+    <!-- TOTAL -->
+    <td class="diff-count {% if r.diff_total > 0 %}qc-fail{% else %}qc-pass{% endif %}">
+        {{ r.diff_total }}
+    </td>
+    <td class="qc-result {% if r.diff_total > 0 %}qc-fail{% else %}qc-pass{% endif %}">
+        {% if r.diff_total > 0 %}FAIL{% else %}PASS{% endif %}
+    </td>
+
     <!-- Line -->
     <td class="col-sps {% if r.diff_Line %}diff-cell{% endif %}">{{ r.sps_Line }}</td>
     <td class="col-shot {% if r.diff_Line %}diff-cell{% endif %}">{{ r.shot_nav_line }}</td>
@@ -97,10 +105,6 @@
     <td class="col-sps {% if r.diff_Year %}diff-cell{% endif %}">{{ r.sps_Year }}</td>
     <td class="col-shot {% if r.diff_Year %}diff-cell{% endif %}">{{ r.shot_year }}</td>
 
-    <!-- TOTAL -->
-    <td class="diff-total">
-        {{ r.diff_total|default:0 }}
-    </td>
 
 </tr>
 {% empty %}

@@ -6,6 +6,7 @@ from source.filter_view import shot_line_summary_table
 from .mfa_delete_view import mfa_delete_selected
 
 from . import mfa_qc_views
+from . import line_qc_report_views
 
 urlpatterns = [
     path("mfa/qc/<int:file_id>/pages/", mfa_qc_views.mfa_qc_pages, name="source_mfa_qc_pages"),
@@ -30,6 +31,7 @@ urlpatterns = [
     path("api/generate-bathy-map/", views.source_generate_bathy_map, name="source_generate_bathy_map"),
     path("mfa/upload/",views.mfa_upload,name="source_mfa_upload",),
     path("mfa/report/", views.mfa_generate_report, name="source_mfa_generate_report"),
+    path("sps/line-report/", line_qc_report_views.generate_report, name="source_line_qc_report"),
     path("bathymetry/sp-density/generate/",views.source_generate_sp_density_grid,name="source_generate_sp_density_grid",),
 
 

@@ -240,7 +240,6 @@ def build_motion_layout(data, metric="SOG", *, file_name=None):
     return _layout(header,_legend(groups,"Min / Max / Avg"+(" (circular for angles)" if angle else "")), [vessel,rov,depth])
 
 def build_dop_layout(data, *, file_name=None, hdop_good_max=2.0, hdop_warn_max=4.0):
-    # Keep existing validation, raw-header resolver, and DOP data-preparation module unchanged.
     from rov.bbox_dop_qc import prepare_dop
     from bokeh.models import Span
     d,names=prepare_dop(data)
@@ -249,28 +248,20 @@ def build_dop_layout(data, *, file_name=None, hdop_good_max=2.0, hdop_warn_max=4
         return _empty(header)
     xr=_xrange(d)
     shared=Span(location=None,dimension="height",line_color="#64748b",line_width=1,line_dash="dashed")
-    grouped={1:[],2:[],"delta":[]};plots=[]
-    for metric in ("HDOP","PDOP","Delta_HDOP","Delta_PDOP"):
-        delta=metric.startswith("Delta_");unit=metric.removeprefix("Delta_")
-        fields=[metric] if delta else [f"GNSS{i}_{metric}" for i in (1,2)]
-        title=f"Δ{unit} — {names[1]} minus {names[2]}" if delta else f"GNSS {unit} vs Time"
-        p=_plot(title,("Δ" if delta else "")+unit,xr,_range(d,fields,kind="delta" if delta else "dop"),shared,
-                height=225,bottom=metric=="Delta_PDOP")
-        if delta:
-            rs=_lines(p,d,metric,COLORS["delta"],f"Δ{unit}",unit="")
-            if rs:grouped["delta"].extend(rs)
-            else:p.title.text+=" — no valid pairs"
-            p.add_layout(Span(location=0,dimension="width",line_dash="dashed",line_color="#858585"))
-        else:
-            has_data=False
-            for i,key in ((1,"gnss1"),(2,"gnss2")):
-                rs=_lines(p,d,f"GNSS{i}_{metric}",COLORS[key],names[i],unit="")
-                if rs:grouped[i].extend(rs);has_data=True
-            if not has_data:p.title.text+=" — no valid data"
-            if metric=="HDOP":
-                for limit in (hdop_good_max,hdop_warn_max):
-                    if limit is not None:
-                        p.add_layout(Span(location=float(limit),dimension="width",line_dash="dashed",line_color="#999999",line_alpha=.5))
+    grouped={1:[],2:[]};plots=[]
+    for metric in ("HDOP","PDOP"):
+        fields=[f"GNSS{i}_{metric}" for i in (1,2)]
+        p=_plot(f"GNSS {metric} vs Time",metric,xr,_range(d,fields,kind="dop"),shared,
+                height=260,bottom=metric=="PDOP")
+        has_data=False
+        for i,key in ((1,"gnss1"),(2,"gnss2")):
+            rs=_lines(p,d,f"GNSS{i}_{metric}",COLORS[key],names[i],unit="")
+            if rs:grouped[i].extend(rs);has_data=True
+        if not has_data:p.title.text+=" — no valid data"
+        if metric=="HDOP":
+            for limit in (hdop_good_max,hdop_warn_max):
+                if limit is not None:
+                    p.add_layout(Span(location=float(limit),dimension="width",line_dash="dashed",line_color="#999999",line_alpha=.5))
         _hover(p,"")
         plots.append(p)
     groups=[]
@@ -278,7 +269,4 @@ def build_dop_layout(data, *, file_name=None, hdop_good_max=2.0, hdop_warn_max=4
         text=(f"<b>HDOP:</b> "+_stat_text(d[f"GNSS{i}_HDOP"],p95=True)+
               f'<div style="padding-left:27px;"><b>PDOP:</b> {_stat_text(d[f"GNSS{i}_PDOP"],p95=True)}</div>')
         groups.append((names[i],COLORS[key],text,grouped[i]))
-    delta=(f"<b>ΔHDOP:</b> "+_stat_text(d.Delta_HDOP,signed=True)+
-           f'<div style="padding-left:27px;"><b>ΔPDOP:</b> {_stat_text(d.Delta_PDOP,signed=True)}</div>')
-    groups.append(("GNSS1 − GNSS2",COLORS["delta"],delta,grouped["delta"]))
-    return _layout(header,_legend(groups,"Min / Max / Avg / P95 (P95 for raw DOP only)"),plots)
+    return _layout(header,_legend(groups,"Min / Max / Avg / P95"),plots)

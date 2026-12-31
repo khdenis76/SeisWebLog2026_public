@@ -1,4 +1,4 @@
-{% load static %}
+{% load static swl_bokeh %}
 <!doctype html>
 <html lang="en" data-bs-theme="{{ theme_mode|default:'dark' }}">
 <head>
@@ -23,7 +23,6 @@
 
   
 
-  <link href="https://cdn.bokeh.org/bokeh/release/bokeh-3.8.2.min.css" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'baseproject/css/bokeh_dark_mode.css' %}?v=3">
   {# SWL NAVIGATION V2: independent global controls #}
   <link rel="stylesheet" href="{% static 'css/swl_navigation.css' %}?v=20261230-1">
@@ -58,17 +57,10 @@
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
   
   
-  <script
-    src="https://cdn.bokeh.org/bokeh/release/bokeh-3.8.2.min.js">
-  </script>
+  {% swl_bokeh_scripts %}
 
-  <!-- Optional: widgets & tables -->
-  <script
-    src="https://cdn.bokeh.org/bokeh/release/bokeh-widgets-3.8.2.min.js">
-  </script>
-  <script
-    src="https://cdn.bokeh.org/bokeh/release/bokeh-tables-3.8.2.min.js">
-  </script>
+  
+  
   {% block extra_js %}{% endblock %}
 <script type="module" src="{% static 'baseproject/js/app.js' %}"></script>
 <div id="versionToastContainer"

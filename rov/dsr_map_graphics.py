@@ -1387,7 +1387,7 @@ class DSRMapPlots:
             p.add_layout(legend, "right")
 
         if save_html_path:
-            output_file(str(save_html_path), title=title)
+            output_file(str(save_html_path), title=title, mode="inline")
             save(p)
 
         return p if is_show else json_item(p)
@@ -5703,7 +5703,7 @@ class DSRMapPlots:
         layout = column(controls, p, sizing_mode="stretch_both")
 
         if save_path:
-            output_file(save_path, title=title)
+            output_file(save_path, title=title, mode="inline")
             save(layout)
 
         if is_show:
@@ -6491,7 +6491,7 @@ class DSRMapPlots:
         )
 
         if save_html:
-            output_file(str(save_html))
+            output_file(str(save_html), mode="inline")
             save(layout)
 
         if is_show:

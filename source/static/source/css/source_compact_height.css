@@ -1,0 +1,139 @@
+/* Source QC viewport fit. Scoped to the desktop Source workspace. */
+@media (min-width: 1200px) {
+  #source-workspace.swl-source-compact .swl-source-grid {
+    height: var(--source-compact-height, var(--source-pane-height));
+    grid-template-rows: minmax(0, 1fr);
+    box-sizing: border-box;
+  }
+
+  #source-workspace.swl-source-compact .swl-source-pane-tools,
+  #source-workspace.swl-source-compact .swl-source-qc-toolbar {
+    min-height: 28px;
+  }
+  #source-workspace.swl-source-compact .swl-source-production-panel {
+    min-height: 0;
+  }
+  #source-workspace.swl-source-compact .swl-source-production-panel > .swl-source-panel-header {
+    min-height: 33px;
+    padding: 2px 8px;
+  }
+
+  /* The existing outer scroll area is only a fallback for exceptionally short
+     screens / wrapped controls. On normal desktops it has no overflow. */
+  #source-workspace.swl-source-compact #source-production-scroll:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+  }
+  #source-workspace.swl-source-compact #sourceTab,
+  #source-workspace.swl-source-compact #source-production-scroll > .swl-source-totals {
+    flex: 0 0 auto;
+  }
+  #source-workspace.swl-source-compact #sourceTab {
+    padding: 3px 7px;
+  }
+  #source-workspace.swl-source-compact #sourceTab .nav-link {
+    padding-block: 4px;
+  }
+  #source-workspace.swl-source-compact #source-production-scroll > .swl-source-totals {
+    padding: 4px 8px 0;
+  }
+  #source-workspace.swl-source-compact .swl-source-totals-label {
+    margin-bottom: 3px;
+  }
+  #source-workspace.swl-source-compact .swl-source-kpi {
+    min-height: 61px;
+    padding: 4px 6px;
+    gap: 2px;
+  }
+  #source-workspace.swl-source-compact .swl-source-kpi strong {
+    font-size: clamp(16px, 1.3vw, 23px);
+  }
+
+  /* Each active production tab consumes whatever height remains after the
+     header, tabs, KPI cards and controls. Hidden Bootstrap tabs stay hidden. */
+  #source-workspace.swl-source-compact #sourceTabContent,
+  #source-workspace.swl-source-compact #sourceTabContent > .tab-pane.active,
+  #source-workspace.swl-source-compact #shots-pane > .swl-source-table-frame,
+  #source-workspace.swl-source-compact #shot-summary-container,
+  #source-workspace.swl-source-compact #mfa-pane > .swl-source-mfa,
+  #source-workspace.swl-source-compact #mfa-pane .swl-source-mfa-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+  #source-workspace.swl-source-compact #sourceTabContent {
+    padding: 5px 8px 6px;
+  }
+  #source-workspace.swl-source-compact #sourceTabContent .swl-source-toolbar,
+  #source-workspace.swl-source-compact #sourceTabContent .swl-source-file,
+  #source-workspace.swl-source-compact #sourceTabContent .swl-source-footer {
+    flex: 0 0 auto;
+  }
+  #source-workspace.swl-source-compact #sourceTabContent .swl-source-toolbar {
+    padding-bottom: 4px;
+  }
+  #source-workspace.swl-source-compact #sourceTabContent .swl-source-footer {
+    padding-top: 4px;
+  }
+  #source-workspace.swl-source-compact #sourceTabContent .swl-source-file {
+    margin-bottom: 4px;
+  }
+  #source-workspace.swl-source-compact #sourceTabContent :is(
+    .table-scroll.swl-source-data-scroll,
+    .shot-summary-wrap,
+    .mfa-table-wrap
+  ) {
+    flex: 1 1 0;
+    height: auto;
+    max-height: none;
+    min-height: 100px;
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  #source-workspace.swl-source-compact #sourceTabContent
+    :is(#sps-table, #st-sailline-summary-table, .mfa-files-table) :is(th,td) {
+    padding-block: 3px;
+  }
+
+  /* ST Compare: avoid a second vertical scrollbar around the right table.
+     Other QC pages keep their original independent scrolling for plots. */
+  #source-workspace.swl-source-compact #source-qc-scroll:has(#line-summary.active #st-compare-pane.active) #sourceQcTabsContent,
+  #source-workspace.swl-source-compact #source-qc-scroll:has(#line-summary.active #st-compare-pane.active) #line-summary.active,
+  #source-workspace.swl-source-compact #source-qc-scroll:has(#line-summary.active #st-compare-pane.active) #lineTabsContent,
+  #source-workspace.swl-source-compact #st-compare-pane.active,
+  #source-workspace.swl-source-compact #st-compare-pane.active > .sps-shot-compare-wrap {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+  #source-workspace.swl-source-compact #source-qc-scroll:has(#line-summary.active #st-compare-pane.active) {
+    display: flex;
+    flex-direction: column;
+  }
+  #source-workspace.swl-source-compact #source-qc-scroll:has(#line-summary.active #st-compare-pane.active) #lineTabs,
+  #source-workspace.swl-source-compact #source-qc-scroll:has(#line-summary.active #st-compare-pane.active) #source-plot-scope,
+  #source-workspace.swl-source-compact #st-compare-pane.active > :not(.sps-shot-compare-wrap) {
+    flex: 0 0 auto;
+  }
+  #source-workspace.swl-source-compact #source-qc-scroll:has(#line-summary.active #st-compare-pane.active) #lineTabs {
+    margin-bottom: 6px !important;
+  }
+  #source-workspace.swl-source-compact #st-compare-pane.active .sps-shot-compare-scroll {
+    height: auto;
+    max-height: none;
+    min-height: 100px;
+    flex: 1 1 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}

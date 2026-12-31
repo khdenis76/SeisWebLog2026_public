@@ -34,6 +34,12 @@ export function initBboxPlotClick() {
     label: "GNSS QC",
   },
   {
+    key: "gnss_delta",
+    divId: "gnss-delta-plot",
+    paneId: "pane-gnss-delta",
+    label: "GNSS ΔE/ΔN",
+  },
+  {
     key: "hdop",
     divId: "gnss-hdop-plot",
     paneId: "pane-hdop",
@@ -80,12 +86,6 @@ export function initBboxPlotClick() {
     divId: "rov2-ins-usbl-plot",
     paneId: "pane-rov2-ins-usbl",
     label: "ROV2 INS/USBL",
-  },
-  {
-    key: "gnss_delta",
-    divId: "gnss-delta-plot",
-    paneId: "pane-gnss-delta",
-    label: "GNSS ΔE/ΔN",
   },
 ];
 
@@ -214,12 +214,12 @@ export function initBboxPlotClick() {
       // A unique render target protects against an older asynchronous Bokeh embed.
       const host = document.createElement("div");
       host.id = `bbox-plot-render-${++renderId}`;
-      host.style.height = ["gnss_qc", "rov_ins_usbl_time", "pitch_roll"].includes(plot.key) ? "auto" : (["hdop", "vessel_sog", "vessel_cog"].includes(plot.key) ? "auto" : (["rov_ins_usbl_time", "hdop"].includes(plot.key) ? "auto" : "100%"));
+      host.style.height = ["gnss_qc", "hdop", "vessel_sog", "vessel_cog", "rov_ins_usbl_time", "pitch_roll", "rovs_depths"].includes(plot.key) ? "auto" : "100%";
       host.style.width = "100%";
       el.appendChild(host);
       // SWL_BBOX_GNSS_BLANK_FIX_v1
       // SWL_BBOX_LINKED_STACK_FIX_v1 — await every linked BBOX embed.
-      if (["gnss_qc", "hdop", "vessel_sog", "vessel_cog", "rov_ins_usbl_time", "pitch_roll"].includes(plot.key)) {
+      if (["gnss_qc", "hdop", "vessel_sog", "vessel_cog", "rov_ins_usbl_time", "pitch_roll", "rovs_depths"].includes(plot.key)) {
         // The first tab may be opened before its layout has completed.
         // Await the Bokeh promise directly so errors cannot disappear silently.
         host.style.minHeight = "800px";
@@ -251,7 +251,7 @@ export function initBboxPlotClick() {
 
       loadedPlots.delete(plot.key);
       console.error("BBOX plot load/render failed:", plot.key, err);
-      if (["gnss_qc", "hdop", "vessel_sog", "vessel_cog", "rov_ins_usbl_time", "pitch_roll"].includes(plot.key)) {
+      if (["gnss_qc", "hdop", "vessel_sog", "vessel_cog", "rov_ins_usbl_time", "pitch_roll", "rovs_depths"].includes(plot.key)) {
         // Show the actual failure instead of an empty panel; allow a retry.
         el.replaceChildren();
         const msg = document.createElement("div");

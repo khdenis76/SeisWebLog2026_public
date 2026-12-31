@@ -60,6 +60,17 @@
     {% include "source/partials/sps_table.html" %}
     <div class="swl-source-footer">
       <span class="swl-source-meta">Selected lines: <strong id="sps-selected-count">0</strong></span>
+      <div class="dropdown">
+        <button type="button" id="sps-report-button" class="btn btn-sm btn-outline-primary dropdown-toggle"
+                data-bs-toggle="dropdown" aria-expanded="false" data-url="{% url 'source_line_qc_report' %}" data-project-id="{{ project.pk }}" disabled>
+          <i class="fa-solid fa-file-lines me-1" aria-hidden="true"></i> Report
+        </button>
+        <ul class="dropdown-menu" aria-labelledby="sps-report-button">
+          <li><button class="dropdown-item" type="button" data-sps-report="html"><i class="fa-solid fa-chart-line me-2"></i>Interactive HTML report</button></li>
+          <li><button class="dropdown-item" type="button" data-sps-report="pdf"><i class="fa-solid fa-file-pdf me-2"></i>PDF report</button></li>
+        </ul>
+      </div>
+      <span id="sps-report-status" class="small text-muted" role="status" aria-live="polite"></span>
       <button type="button" id="sps-delete-button" class="btn btn-sm btn-outline-danger"
               data-url="{% url 'sps_delete_selected' %}" disabled>
         <i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i> Delete selected

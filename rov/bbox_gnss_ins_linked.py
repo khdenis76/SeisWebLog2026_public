@@ -12,6 +12,7 @@ from rov.bbox_linked_qc import (
     _heading, _legend, _layout, _empty, _lines, _hover, prepare_motion
 )
 from rov.bbox_ins_usbl_timeseries import prepare_rov_series
+from rov.bbox_refstation_qc import station_values, station_summary, add_reference_station_plot
 
 def _frame(data):
     return (data if data is not None else pd.DataFrame()).loc[:,lambda x:~x.columns.duplicated()].reset_index(drop=True)
@@ -36,6 +37,8 @@ def prepare_gnss_qc(data, *, gnss1_label=None, gnss2_label=None):
                 # Existing SeisWebLog/NMEA fix-quality code range.
                 v=v.where(v.between(0,9) & v.mod(1).eq(0))
             d[col]=v
+        field=f"GNSS{i}_RefStation"
+        d[field]=station_values(frame,field)
     return d.dropna(subset=["T"]).sort_values("T",kind="stable").reset_index(drop=True),names
 
 def _scope_text(s):
@@ -114,7 +117,7 @@ def _gnss_chunked_lines(plot, series, *, color, name,
 
 def build_gnss_qc_layout(data, *, file_name=None, gnss1_label=None, gnss2_label=None,
                          diff_good_max=19.9, diff_warn_max=29.9):
-    """Three linked receiver plots: satellites, age and discrete fix quality."""
+    """Four linked receiver plots: satellites, age, fix quality and reference station."""
     from bokeh.models import Range1d, Span, FixedTicker
     d,names=prepare_gnss_qc(data,gnss1_label=gnss1_label,gnss2_label=gnss2_label)
     header=_heading(data,d,"GNSS QC",file_name)
@@ -136,7 +139,7 @@ def build_gnss_qc_layout(data, *, file_name=None, gnss1_label=None, gnss2_label=
             yr=Range1d(0,max(float(diff_warn_max),maximum,1)*1.08)
         else:
             yr=_range(d,fields,kind="dop")
-        p=_plot(title,ylabel,xr,yr,shared,height=245,bottom=metric=="FixQuality")
+        p=_plot(title,ylabel,xr,yr,shared,height=245,bottom=False)
         if metric=="FixQuality":
             p.yaxis.ticker=FixedTicker(ticks=list(range(10)))
         if metric=="DiffAge":
@@ -161,13 +164,15 @@ def build_gnss_qc_layout(data, *, file_name=None, gnss1_label=None, gnss2_label=
             groups[i].extend(rs)
         if not valid_any:p.title.text+=" — no valid data"
         _hover(p,unit);plots.append(p)
+    plots.append(add_reference_station_plot(d,names,xr,shared,groups))
     legend=[]
     for i in (1,2):
         text=(f"<b>NOS:</b> {_stat_text(d[f'GNSS{i}_NOS'])}"
               f'<div style="padding-left:27px;"><b>Age (s):</b> {_stat_text(d[f"GNSS{i}_DiffAge"])}</div>'
-              f'<div style="padding-left:27px;"><b>Fix quality:</b> {_scope_text(d[f"GNSS{i}_FixQuality"])}</div>')
+              f'<div style="padding-left:27px;"><b>Fix quality:</b> {_scope_text(d[f"GNSS{i}_FixQuality"])}</div>'
+              f'<div style="padding-left:27px;"><b>Reference station:</b> {station_summary(d[f"GNSS{i}_RefStation"])}</div>')
         legend.append((names[i],COLORS[f"gnss{i}"],text,groups[i]))
-    return _layout(header,_legend(legend,"Min / Max / Avg; fix quality uses most common code"),plots)
+    return _layout(header,_legend(legend,"Min / Max / Avg; fix quality and station IDs use most common values"),plots)
 
 def _scatter(plot, samples, field, color, name, *, has_depth=False):
     from bokeh.models import ColumnDataSource

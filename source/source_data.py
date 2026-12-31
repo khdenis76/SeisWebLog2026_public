@@ -4862,34 +4862,20 @@ class SourceData:
                 ON sps.SailLine = st.nav_line_code
                AND sps.Point    = st.nav_station
         )
-        SELECT *
+        SELECT *, (
+            diff_Line + diff_Attempt + diff_Seq + diff_Point +
+            diff_PointCode + diff_FireCode + diff_ArrayCode + diff_PointDepth +
+            diff_WaterDepth + diff_Easting + diff_Northing + diff_Elevation +
+            diff_Day + diff_Hour + diff_Minute + diff_Second +
+            diff_Microsecond + diff_Year
+        ) AS diff_total
         FROM cmp
         """
 
         params = [sailline, sailline]
 
         if mismatches_only:
-            sql += """
-            WHERE
-                   diff_Line = 1
-                OR diff_Attempt = 1
-                OR diff_Seq = 1
-                OR diff_Point = 1
-                OR diff_PointCode = 1
-                OR diff_FireCode = 1
-                OR diff_ArrayCode = 1
-                OR diff_PointDepth = 1
-                OR diff_WaterDepth = 1
-                OR diff_Easting = 1
-                OR diff_Northing = 1
-                OR diff_Elevation = 1
-                OR diff_Day = 1
-                OR diff_Hour = 1
-                OR diff_Minute = 1
-                OR diff_Second = 1
-                OR diff_Microsecond = 1
-                OR diff_Year = 1
-            """
+            sql += " WHERE diff_total > 0"
 
         sql += " ORDER BY sps_Line, sps_Seq, sps_Point"
 

@@ -269,67 +269,6 @@
 }
 
 /* ============================================================
-   Hover row + column
-   ============================================================ */
-
-.visual-offset-table tbody tr:hover td {
-  background-color: rgba(59,130,246,.06);
-}
-
-.visual-offset-table tbody td:hover {
-  background-color: rgba(59,130,246,.14) !important;
-}
-
-.visual-offset-table tr.vo-hover-row td,
-.visual-offset-table tr.vo-hover-row .vo-rline,
-.visual-offset-table tr.vo-hover-row .vo-rline-vessel {
-  background-color: #fff3bf !important;
-}
-
-.visual-offset-table td.vo-hover-col,
-.visual-offset-table th.vo-hover-col {
-  background-color: #ffe8a3 !important;
-}
-
-/* ============================================================
-   Keep strong hover colors
-   ============================================================ */
-
-.visual-offset-table .vo-active.vo-hover-col,
-.visual-offset-table tr.vo-hover-row .vo-active {
-  background-color: #d97706 !important;
-}
-
-.visual-offset-table .vo-completed.vo-hover-col,
-.visual-offset-table tr.vo-hover-row .vo-completed {
-  background-color: #16a34a !important;
-}
-
-/* ============================================================
-   Receiver status hover colors
-   ============================================================ */
-
-.visual-offset-table .vo-rline-deployed.vo-hover-col,
-.visual-offset-table tr.vo-hover-row .vo-rline-deployed {
-  background-color: #eab308 !important;
-}
-
-.visual-offset-table .vo-rline-ready-recovery.vo-hover-col,
-.visual-offset-table tr.vo-hover-row .vo-rline-ready-recovery {
-  background-color: #16a34a !important;
-}
-
-.visual-offset-table .vo-rline-partial-recovered.vo-hover-col,
-.visual-offset-table tr.vo-hover-row .vo-rline-partial-recovered {
-  background-color: #2563eb !important;
-}
-
-.visual-offset-table .vo-rline-recovered.vo-hover-col,
-.visual-offset-table tr.vo-hover-row .vo-rline-recovered {
-  background-color: #d97706 !important;
-}
-
-/* ============================================================
    Toolbar / legend
    ============================================================ */
 
@@ -479,15 +418,6 @@
 .visual-offset-table .vo-rline-partial-deployed .vo-rline-counts {
   color: #674100 !important;
 }
-/* Preserve status distinction while highlighting a hovered receiver row. */
-.visual-offset-table .vo-rline-preplot.vo-hover-col,
-.visual-offset-table tr.vo-hover-row .vo-rline-preplot {
-  background-color: #e9eef5 !important;
-}
-.visual-offset-table .vo-rline-partial-deployed.vo-hover-col,
-.visual-offset-table tr.vo-hover-row .vo-rline-partial-deployed {
-  background-color: #ffe28a !important;
-}
 .vo-dot-partial-deployed {
   background-color: #fff2b3;
   border-color: #b98b23;
@@ -508,14 +438,6 @@
 [data-bs-theme="dark"] .visual-offset-table .vo-rline-partial-deployed .vo-rline-counts {
   color: #fff5cf !important;
 }
-[data-bs-theme="dark"] .visual-offset-table .vo-rline-preplot.vo-hover-col,
-[data-bs-theme="dark"] .visual-offset-table tr.vo-hover-row .vo-rline-preplot {
-  background-color: #37485d !important;
-}
-[data-bs-theme="dark"] .visual-offset-table .vo-rline-partial-deployed.vo-hover-col,
-[data-bs-theme="dark"] .visual-offset-table tr.vo-hover-row .vo-rline-partial-deployed {
-  background-color: #876018 !important;
-}
 [data-bs-theme="dark"] .vo-dot-preplot {
   background-color: #263342;
   border-color: #708197;
@@ -526,4 +448,85 @@
 }
 [data-bs-theme="dark"] .vo-matrix-shell .vo-legend {
   color: #d5dee9;
+}
+
+/* SWL SHOOTING WINDOW V1
+   Inset outlines preserve the existing grid, sticky headers, hover and cell fills. */
+.vo-matrix-shell {
+  --vo-shoot-color: #d6192c;
+  --vo-shoot-width: 3px;
+}
+[data-bs-theme="dark"] .vo-matrix-shell {
+  --vo-shoot-color: #ff6675;
+}
+.visual-offset-table .vo-shoot-frame {
+  box-shadow:
+    inset var(--vo-frame-left, 0px) 0 0 var(--vo-shoot-color),
+    inset calc(-1 * var(--vo-frame-right, 0px)) 0 0 var(--vo-shoot-color),
+    inset 0 var(--vo-frame-top, 0px) 0 var(--vo-shoot-color),
+    inset 0 calc(-1 * var(--vo-frame-bottom, 0px)) 0 var(--vo-shoot-color);
+}
+.visual-offset-table .vo-shoot-left { --vo-frame-left: var(--vo-shoot-width); }
+.visual-offset-table .vo-shoot-right { --vo-frame-right: var(--vo-shoot-width); }
+.visual-offset-table .vo-shoot-top { --vo-frame-top: var(--vo-shoot-width); }
+.visual-offset-table .vo-shoot-bottom { --vo-frame-bottom: var(--vo-shoot-width); }
+.vo-dot-shooting {
+  border: 3px solid var(--vo-shoot-color);
+  background: transparent;
+  border-radius: 0.12rem;
+}
+.vo-shoot-legend {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* SWL MATRIX CROSSHAIR V1
+   Hover is a second, blue outline, not a change to any status background. */
+.vo-matrix-shell {
+  --vo-hover-color: #005bff;
+  --vo-hover-width: 2px;
+}
+[data-bs-theme="dark"] .vo-matrix-shell {
+  --vo-hover-color: #25dcff;
+}
+.visual-offset-table tbody td {
+  position: relative;
+}
+.visual-offset-table tr.vo-hover-row > th,
+.visual-offset-table tr.vo-hover-row > td {
+  --vo-hover-top: var(--vo-hover-width);
+  --vo-hover-bottom: var(--vo-hover-width);
+}
+.visual-offset-table tr.vo-hover-row > :first-child {
+  --vo-hover-left: var(--vo-hover-width);
+}
+.visual-offset-table tr.vo-hover-row > :last-child {
+  --vo-hover-right: var(--vo-hover-width);
+}
+.visual-offset-table .vo-hover-col {
+  --vo-hover-left: var(--vo-hover-width);
+  --vo-hover-right: var(--vo-hover-width);
+}
+.visual-offset-table thead tr:first-child > .vo-hover-col {
+  --vo-hover-top: var(--vo-hover-width);
+}
+.visual-offset-table tbody tr:last-child > .vo-hover-col {
+  --vo-hover-bottom: var(--vo-hover-width);
+}
+.visual-offset-table tr.vo-hover-row > th::after,
+.visual-offset-table tr.vo-hover-row > td::after,
+.visual-offset-table th.vo-hover-col::after,
+.visual-offset-table td.vo-hover-col::after {
+  content: "";
+  position: absolute;
+  /* Inset the hover outline inside any red shooting-window edge. */
+  inset: var(--vo-frame-top, 0px) var(--vo-frame-right, 0px)
+         var(--vo-frame-bottom, 0px) var(--vo-frame-left, 0px);
+  border-style: solid;
+  border-color: var(--vo-hover-color);
+  border-width: var(--vo-hover-top, 0px) var(--vo-hover-right, 0px)
+                var(--vo-hover-bottom, 0px) var(--vo-hover-left, 0px);
+  pointer-events: none;
+  box-sizing: border-box;
+  z-index: 1;
 }

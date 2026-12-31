@@ -674,6 +674,20 @@ def source_qc_sunburst_json(request):
         drop_zeros=True,
         title="Source — Vessel → Purpose → Shot totals",
     )
+    # Compute the expensive preplot comparison only when Statistics opens.
+    import sqlite3
+    from .source_radial_summary import add_radial_maxima
+    summary = SourceData(project.db_path).read_vessel_purpose_summary()
+    try:
+        add_radial_maxima(project.db_path, summary)
+        radial_note = "Max radial offset: all valid matched SPS points; unmatched/ambiguous or invalid coordinates excluded. — = no matched points."
+    except (sqlite3.Error, ValueError, KeyError, TypeError):
+        radial_note = "Radial offsets unavailable; check the SPS/preplot database and schema."
+    item["project_summary"] = render_to_string(
+        "source/partials/vessel_purpose_summary.html",
+        {"rows": summary["rows"], "totals": summary["totals"], "radial_note": radial_note},
+        request=request,
+    )
     return JsonResponse(item)
 @login_required
 @log_action("upload source dbd graph", object_type="SOU")
@@ -816,26 +830,40 @@ def source_sp_solution_vs_preplot_json(request):
         return JsonResponse({"ok": False, "error": "Invalid or missing line."}, status=400)
 
     plot = request.GET.get("plot", "all")
-    if plot not in ("all", "depth", "map", "offsets"):
+    if plot not in ("all", "depth", "map", "offsets", "offsets_en", "offsets_ilxl", "timing", "info", "statistics"):
         return JsonResponse({"ok": False, "error": "Unknown plot type."}, status=400)
 
-    if plot in ("depth", "offsets"):
-        from .line_qc_plots import ShotScope, depth_plot, offsets_plot
+    if plot in ("depth", "offsets", "offsets_en", "offsets_ilxl", "timing", "info", "statistics"):
+        from .line_qc_plots import ShotScope, depth_plot, offsets_plot, timing_plot
+        from .line_qc_details import shot_table, line_statistics
         try:
             scope = ShotScope.from_query(line, request.GET)
         except ValueError as e:
             return JsonResponse({"ok": False, "error": str(e)}, status=400)
         try:
+            dark = request.GET.get("theme") == "dark"
             pdb = ProjectDB(project.db_path)
-            gun_qc = pdb.get_gun_qc()
-            if plot == "depth":
-                item, summary = depth_plot(project.db_path, scope, gun_qc)
+            if plot == "info":
+                details, summary = shot_table(project.db_path, scope, request.GET, dark=dark)
+                return JsonResponse({"ok": True, "line": line, "details": details, "summary": summary})
+            if plot == "statistics":
+                details, summary = line_statistics(project.db_path, scope, pdb.get_geometry(),
+                    pdb.get_gun_qc(), dark=dark, apply_tide=request.GET.get("apply_tide", "1") == "1")
+                return JsonResponse({"ok": True, "line": line, "details": details, "summary": summary})
+            if plot == "timing":
+                item, summary = timing_plot(project.db_path, scope, dark=dark)
+            elif plot == "depth":
+                gun_qc = pdb.get_gun_qc()
+                item, summary = depth_plot(project.db_path, scope, gun_qc, dark=dark,
+                    apply_tide=request.GET.get("apply_tide", "1") == "1")
             else:
                 from math import isfinite
                 heading = float(pdb.get_geometry().sl_heading)
                 if not isfinite(heading):
                     return JsonResponse({"ok": False, "error": "Invalid SL heading in project geometry."}, status=400)
-                item, summary = offsets_plot(project.db_path, scope, gun_qc, heading)
+                group = {"offsets_en": "horizontal", "offsets_ilxl": "inline"}.get(plot, "all")
+                item, summary = offsets_plot(project.db_path, scope, pdb.get_gun_qc(), heading,
+                                             group=group, dark=dark)
             return JsonResponse({"ok": True, "line": line, "item": item, "summary": summary})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)}, status=500)
@@ -854,7 +882,7 @@ def source_sp_solution_vs_preplot_json(request):
         sm = SourceMapGraphics(project.db_path)
         map_item = sm.build_sp_solution_vs_preplot(
             line=line, is_show=False, json_return=True,
-            label_every=label_every, point_size=point_size,
+            label_every=label_every, point_size=point_size, dark=request.GET.get("theme") == "dark",
         )
         if plot == "map":
             return JsonResponse({"ok": True, "line": line, "item": map_item})
@@ -863,7 +891,7 @@ def source_sp_solution_vs_preplot_json(request):
         depth_result = sm.graph_sps_depths_stacked(
             sail_line=line, nominal_gun_depth=getattr(gun_qc, "depth", None),
             gun_depth_tolerance=getattr(gun_qc, "depth_tolerance", None),
-            is_show=False, json_return=True, save_to_file=False,
+            is_show=False, json_return=True, save_to_file=False, dark=request.GET.get("theme") == "dark",
         )
         depth_error = depth_result.get("error") if isinstance(depth_result, dict) else None
         return JsonResponse({"ok": True, "line": line, "item": map_item,

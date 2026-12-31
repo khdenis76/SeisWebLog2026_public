@@ -27,6 +27,7 @@
       <span><i class="vo-dot vo-dot-plan"></i> Planned source cells</span>
       <span><i class="vo-dot vo-dot-source"></i> Source completed</span>
       <span><i class="vo-dot vo-dot-partial"></i> Partially recovered</span>
+      <span class="vo-shoot-legend" title="All template-linked receiver lines are fully deployed, with no recorded recovery. Includes acquired source lines."><i class="vo-dot vo-dot-shooting"></i> Shooting window ({{ shoot_available_count }})</span>
     </div>
 
   </div>
@@ -47,7 +48,7 @@
           <th class="vo-sticky-col-2 vo-corner-2">Vessel</th>
 
           {% for h in sl_headers %}
-            <th class="vo-head-vessel {{ h.vessel_class }} {% if h.is_group_start %} vo-group-start {% endif %}">
+            <th class="vo-head-vessel {{ h.vessel_class }} {% if h.is_group_start %} vo-group-start {% endif %} {{ h.shoot_frame }} {% if h.shooting_available %}vo-shoot-top{% endif %}">
               {{ h.vessel }}
             </th>
           {% endfor %}
@@ -59,7 +60,7 @@
           <th class="vo-sticky-col-2 vo-corner-2">Production</th>
 
           {% for h in sl_headers %}
-            <th class="vo-head-seq
+            <th class="vo-head-seq {{ h.shoot_frame }}
                        {% if h.is_group_start %} vo-group-start {% endif %}"
                 title="SL {{ h.line }} | Production Seq: {{ h.seq|default:'-' }}">
               {{ h.seq|default:"" }}
@@ -73,7 +74,7 @@
           <th class="vo-sticky-col-2 vo-corner-2">Vessel</th>
 
           {% for h in sl_headers %}
-            <th class="vo-head-sl
+            <th class="vo-head-sl {{ h.shoot_frame }}
                        {% if h.prod_pp_length > 0 %}
                          {% if h.source_completed %}
                            vo-sl-completed
@@ -92,6 +93,8 @@ Production Length: {{ h.prod_line_length|floatformat:1 }} / {{ h.prod_pp_length|
 Production %: {{ h.prod_len_pct|floatformat:1 }}%
 Required RLines: {{ h.required_rline_count }}
 Deployed RLines: {{ h.deployed_rline_count }}
+Fully deployed and unrecovered RLines: {{ h.on_bottom_rline_count }}
+Shooting window: {% if h.shooting_available %}Available (template-linked receivers){% elif h.required_rline_count %}Not available — required receivers incomplete or recovered{% else %}No template-linked receivers{% endif %}
 Group: {{ h.group_no }}
 ">
 
@@ -157,7 +160,7 @@ Vessel: {{ r.vessel|default:'-' }}
 
               {% if c.in_range %}
 
-                <td class="vo-cell
+                <td class="vo-cell {{ c.shoot_frame }}
                            {% if c.completed %}
                              vo-completed
                            {% else %}
@@ -173,7 +176,7 @@ Range {{ r.first_sl }} → {{ r.last_sl }}
 
               {% else %}
 
-                <td class="vo-cell vo-empty"></td>
+                <td class="vo-cell vo-empty {{ c.shoot_frame }}"></td>
 
               {% endif %}
 

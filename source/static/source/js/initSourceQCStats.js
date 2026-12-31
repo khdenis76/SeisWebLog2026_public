@@ -48,6 +48,10 @@ export function initSourceQCStats() {
 
       const data = await res.json();
 
+      const summary = document.getElementById("shot-stats-container");
+      if (summary && typeof data?.project_summary === "string" && !reloadPending) {
+        summary.innerHTML = data.project_summary;
+      }
       if (!data || data.ok !== true || !data.figure) {
         // your error helper returns html in data.html
         const html = (data && data.html) ? data.html : `<div class="alert alert-danger">Sunburst error</div>`;
@@ -101,6 +105,13 @@ export function initSourceQCStats() {
     if (loading) { reloadPending = true; return; }
     if (tabBtn.getClientRects().length && tabBtn.classList.contains("active")) loadSunburst();
   });
+
+  // Dark/light switches must redraw the pie with the correct palette.
+  new MutationObserver(() => {
+    loaded = false;
+    if (loading) { reloadPending = true; return; }
+    if (tabBtn.getClientRects().length && tabBtn.classList.contains("active")) loadSunburst();
+  }).observe(document.documentElement, {attributes:true, attributeFilter:["data-bs-theme"]});
 
   // load when tab opened
   tabBtn.addEventListener("shown.bs.tab", loadSunburst);

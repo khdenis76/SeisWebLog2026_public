@@ -18,7 +18,22 @@
     <button class="nav-link" id="sp-offsets-tab" data-bs-toggle="tab"
       data-bs-target="#sp-offsets-pane" type="button" role="tab"
       aria-controls="sp-offsets-pane" aria-selected="false">
-      <i class="fas fa-crosshairs me-1"></i> SP Offsets
+      <i class="fas fa-crosshairs me-1"></i> ΔE / ΔN / Radial
+    </button>
+  </li>
+
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="sp-ilxl-tab" data-bs-toggle="tab"
+      data-bs-target="#sp-ilxl-pane" type="button" role="tab"
+      aria-controls="sp-ilxl-pane" aria-selected="false">
+      <i class="fas fa-arrows-alt me-1"></i> Inline / Xline
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="sp-timing-tab" data-bs-toggle="tab"
+      data-bs-target="#sp-timing-pane" type="button" role="tab"
+      aria-controls="sp-timing-pane" aria-selected="false">
+      <i class="fas fa-clock me-1"></i> Shot Timing
     </button>
   </li>
 
@@ -49,6 +64,13 @@
       <i class="fas fa-circle-info me-1"></i> Line Info
     </button>
   </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="line-statistics-tab" data-bs-toggle="tab"
+      data-bs-target="#line-statistics-pane" type="button" role="tab"
+      aria-controls="line-statistics-pane" aria-selected="false">
+      <i class="fas fa-chart-column me-1"></i> Line Statistics
+    </button>
+  </li>
    <li class="nav-item" role="presentation">
     <button
       class="nav-link"
@@ -59,7 +81,7 @@
       role="tab"
       aria-controls="st-compare-pane"
       aria-selected="false">
-      <i class="fas fa-code-compare me-1"></i> ST Compare
+      <i class="fas fa-code-compare me-1"></i> ST vs SPS
     </button>
   </li>
 
@@ -103,15 +125,29 @@
     role="tabpanel"
     aria-labelledby="gun-water-tab">
 
+    <div class="form-check form-switch mb-1">
+      <input class="form-check-input" type="checkbox" id="source-apply-tide" checked>
+      <label class="form-check-label small" for="source-apply-tide" title="Disable if SPS water depths are already reduced to MSL.">Show MSL-corrected water depth</label>
+    </div>
     <div class="small text-muted mb-2" id="source-depth-summary" aria-live="polite"></div>
-    <div id="gun-depth-plot" class="w-100 swl-source-line-depth"></div>
+    <div id="gun-depth-plot" class="w-100 swl-source-line-depth swl-source-qc-fill"></div>
   </div>
 
 
   <!-- Actual source positions minus preplot -->
   <div class="tab-pane fade" id="sp-offsets-pane" role="tabpanel" aria-labelledby="sp-offsets-tab">
     <div class="small text-muted mb-2" id="source-offsets-summary" aria-live="polite"></div>
-    <div id="source-offsets-plot" class="w-100"></div>
+    <div id="source-offsets-plot" class="w-100 swl-source-qc-fill"></div>
+  </div>
+
+  <div class="tab-pane fade" id="sp-ilxl-pane" role="tabpanel" aria-labelledby="sp-ilxl-tab">
+    <div class="small text-muted mb-2" id="source-ilxl-summary" aria-live="polite"></div>
+    <div id="source-ilxl-plot" class="w-100 swl-source-qc-fill"></div>
+  </div>
+
+  <div class="tab-pane fade" id="sp-timing-pane" role="tabpanel" aria-labelledby="sp-timing-tab">
+    <div class="small text-muted mb-2" id="source-timing-summary" aria-live="polite"></div>
+    <div id="source-timing-plot" class="w-100 swl-source-qc-fill"></div>
   </div>
 
   <!-- Line Map -->
@@ -133,8 +169,13 @@
     role="tabpanel"
     aria-labelledby="line-info-tab">
 
+    <div class="small text-muted mb-2" id="source-info-summary" aria-live="polite"></div>
     <div id="line-info-content" class="w-100 swl-source-line-info"></div>
 
+  </div>
+  <div class="tab-pane fade" id="line-statistics-pane" role="tabpanel" aria-labelledby="line-statistics-tab">
+    <div class="small text-muted mb-2" id="source-line-statistics-summary" aria-live="polite"></div>
+    <div id="source-line-statistics-content" class="w-100"></div>
   </div>
   <!-- Shot Table Comparison -->
   <div

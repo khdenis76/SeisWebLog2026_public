@@ -16,7 +16,6 @@ from bokeh.models import (
     SaveTool,
 )
 from bokeh.plotting import figure
-from bokeh.resources import CDN
 
 
 class ProjectTemplatePlots:
@@ -286,7 +285,7 @@ class ProjectTemplatePlots:
         p.title.text_font_style = "bold"
 
         if save_html_path:
-            output_file(str(save_html_path), title=title)
+            output_file(str(save_html_path), title=title, mode="inline")
             save(p)
 
         if is_show:

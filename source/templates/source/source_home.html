@@ -6,8 +6,9 @@
    <link rel="stylesheet" href="{% static 'source/css/source_vessel_colors.css' %}">
    <link rel="stylesheet" href="{% static 'source/css/sps_table_summary.css' %}">
    <link rel="stylesheet" href="{% static 'source/css/mfa.css' %}">
-   <link rel="stylesheet" href="{% static 'source/css/source_workspace.css' %}?v=20261230-3">
+   <link rel="stylesheet" href="{% static 'source/css/source_workspace.css' %}?v=20261231-report-refine">
    <link rel="stylesheet" href="{% static 'source/css/mfa_line_qc.css' %}?v=20261230-mfa2">
+    <link rel="stylesheet" href="{% static 'source/css/source_compact_height.css' %}?v=1">
 {% endblock %}
 {% block title %}SOURCE QC — {{ project.name }}{% endblock %}
 {% block content %}
@@ -73,6 +74,7 @@
 
 {% endblock %}
 {% block extra_js %}
-    <script type="module" src="{% static 'source/js/init.js' %}?v=20261230-mfa2"></script>
+    <script type="module" src="{% static 'source/js/init.js' %}?v=20261231-separate-reports"></script>
     <script type="module" src="{% static 'source/js/initMfaLineQc.js' %}?v=20261230-mfa2"></script>
+    <script type="module" src="{% static 'source/js/sourceCompactHeight.js' %}?v=1"></script>
 {% endblock %}

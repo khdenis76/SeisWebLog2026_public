@@ -24,7 +24,7 @@ from bokeh.io import show
 import sqlite3
 import geopandas as gpd
 from bokeh.models.tiles import WMTSTileSource
-from bokeh.resources import CDN
+from bokeh.resources import INLINE
 from bokeh.transform import factor_cmap
 from django.template.loader import render_to_string
 from pyproj import Transformer
@@ -1640,7 +1640,11 @@ class SourceMapGraphics:
             label_every: int = 10,
             preplot_dash: str = "dashed",
             point_size: int = 7,
+            dark: bool = False,
+            sail_line: str | None = None,
     ):
+        from .line_qc_details import code_color, _normalize_codes
+        from .line_qc_plots import _figure_theme, _legend_theme
         line = int(line)
         label_every = max(1, min(20, int(label_every)))
         point_size = max(2, int(point_size))
@@ -1677,6 +1681,7 @@ class SourceMapGraphics:
                 ON s.Seq BETWEEN sva.seq_first AND sva.seq_last
                AND COALESCE(sva.is_active, 1) = 1
             WHERE s.Line = ?
+              AND (? IS NULL OR s.SailLine = ?)
               AND COALESCE(s.Easting, 0) != 0
               AND COALESCE(s.Northing, 0) != 0
             ORDER BY s.Seq, s.Point
@@ -1685,7 +1690,7 @@ class SourceMapGraphics:
         try:
             with self.get_conn() as conn:
                 preplot_df = pd.read_sql_query(sql_preplot, conn, params=(line,))
-                solution_df = pd.read_sql_query(sql_solution, conn, params=(line,))
+                solution_df = pd.read_sql_query(sql_solution, conn, params=(line, sail_line, sail_line))
 
             if preplot_df.empty and solution_df.empty:
                 raise ValueError(f"No SPPreplot / SPSolution data found for Line {line}")
@@ -1693,6 +1698,7 @@ class SourceMapGraphics:
             if not preplot_df.empty:
                 preplot_df = preplot_df.copy()
                 preplot_df["PointCode"] = preplot_df["PointCode"].fillna("").astype(str)
+                preplot_df["color"] = preplot_df["PointCode"].map(lambda c: code_color(c,dark))
                 preplot_df["label"] = preplot_df["Point"].astype(str)
                 preplot_df["size"] = point_size
 
@@ -1703,6 +1709,7 @@ class SourceMapGraphics:
                 solution_df["FireCode"] = solution_df["FireCode"].fillna("").astype(str)
                 solution_df["ArrayCode"] = pd.to_numeric(solution_df["ArrayCode"], errors="coerce")
                 solution_df["SeqPurpose"] = solution_df["SeqPurpose"].fillna("Unknown").astype(str)
+                _normalize_codes(solution_df)
                 solution_df["label"] = solution_df["Point"].astype(str)
                 solution_df["size"] = point_size
 
@@ -1727,7 +1734,7 @@ class SourceMapGraphics:
             pady = dy * 0.05
 
             p = figure(
-                title=f"SPSolution vs SPPreplot - Line {line}",
+                title=f"SPSolution vs SPPreplot - {sail_line or f'Line {line}'}",
                 x_range=(min_x - padx, max_x + padx),
                 y_range=(min_y - pady, max_y + pady),
                 tools="pan,wheel_zoom,box_zoom,reset,save",
@@ -1737,6 +1744,7 @@ class SourceMapGraphics:
                 match_aspect=True,
             )
 
+            _figure_theme(p,dark)
             p.xaxis.axis_label = "X / Easting"
             p.yaxis.axis_label = "Y / Northing"
 
@@ -1746,24 +1754,6 @@ class SourceMapGraphics:
             seq_legends = {}
             seq_labels = []
             label_sources = []
-
-            def _red_gradient(v, vmin_, vmax_):
-                if pd.isna(v):
-                    return "#ff8080"
-
-                if vmax_ <= vmin_:
-                    t = 0.5
-                else:
-                    t = (float(v) - vmin_) / (vmax_ - vmin_)
-
-                r = 255
-                g = int(210 - 140 * t)
-                b = int(210 - 140 * t)
-
-                g = max(0, min(255, g))
-                b = max(0, min(255, b))
-
-                return f"#{r:02x}{g:02x}{b:02x}"
 
             # -------------------------------------------------
             # PREPLOT
@@ -1787,9 +1777,11 @@ class SourceMapGraphics:
                     y="y",
                     source=src_pre,
                     size="size",
-                    marker="circle",
-                    alpha=0.75,
-                    color="gray",
+                    marker="diamond",
+                    alpha=0.85,
+                    fill_alpha=0,
+                    line_width=1.6,
+                    line_color="color",
                 )
 
                 pre_lbl_df = preplot_df.copy()
@@ -1839,6 +1831,8 @@ class SourceMapGraphics:
                     glyph_height=16,
                     glyph_width=22,
                 )
+                _legend_theme(lg_pre,dark)
+                lg_pre.title_text_color="#e6edf6" if dark else "#243247"
                 p.add_layout(lg_pre, "right")
                 all_legends.append(lg_pre)
 
@@ -1850,13 +1844,6 @@ class SourceMapGraphics:
                 "#9467bd", "#8c564b", "#e377c2", "#17becf",
                 "#bcbd22", "#7f7f7f", "#393b79", "#637939",
                 "#8c6d31", "#843c39", "#7b4173",
-            ]
-
-            pointcode_color_pool = [
-                "#1f77b4", "#2ca02c", "#ff7f0e", "#9467bd",
-                "#8c564b", "#e377c2", "#17becf", "#bcbd22",
-                "#7f7f7f", "#393b79", "#637939", "#8c6d31",
-                "#843c39", "#7b4173",
             ]
 
             if not solution_df.empty:
@@ -1892,30 +1879,16 @@ class SourceMapGraphics:
                         LegendItem(label="Track", renderers=[r_seq_line])
                     ]
 
-                    pointcodes = sorted(seq_df["PointCode"].astype(str).unique().tolist())
+                    pointcodes = sorted(seq_df["QCCode"].astype(str).unique().tolist())
                     if not pointcodes:
                         pointcodes = [""]
 
                     for pc_index, pc in enumerate(pointcodes):
-                        part = seq_df[seq_df["PointCode"].astype(str) == str(pc)].copy()
+                        part = seq_df[seq_df["QCCode"].astype(str) == str(pc)].copy()
                         if part.empty:
                             continue
 
-                        base_color = pointcode_color_pool[pc_index % len(pointcode_color_pool)]
-                        part["color"] = base_color
-
-                        kill_mask = part["FireCode"].astype(str).str.upper() == "K"
-                        if kill_mask.any():
-                            kill_vals = pd.to_numeric(part.loc[kill_mask, "ArrayCode"], errors="coerce")
-
-                            if kill_vals.notna().any():
-                                vmin = float(kill_vals.min())
-                                vmax = float(kill_vals.max())
-                                part.loc[kill_mask, "color"] = [
-                                    _red_gradient(v, vmin, vmax) for v in kill_vals
-                                ]
-                            else:
-                                part.loc[kill_mask, "color"] = "#cc0000"
+                        part["color"] = code_color(pc,dark)
 
                         src_pc = ColumnDataSource(part)
                         all_sources.append(src_pc)
@@ -1969,7 +1942,7 @@ class SourceMapGraphics:
                         source=src_seq_lbl,
                         text_font_size="8pt",
                         text_alpha=0.75,
-                        text_color="black",
+                        text_color="#e6edf6" if dark else "#243247",
                         x_offset=5,
                         y_offset=5,
                     )
@@ -2055,6 +2028,9 @@ class SourceMapGraphics:
                 }
             """))
 
+            for lg in all_legends:
+                _legend_theme(lg,dark)
+                lg.title_text_color="#e6edf6" if dark else "#243247"
             controls = [btn_legend, size_slider, label_input]
 
             if seq_labels:
@@ -2117,8 +2093,10 @@ class SourceMapGraphics:
             save_to_file=False,
             save_path=None,
             is_show=False,
+            dark=False,
     ):
-        colors = Category20[20]
+        from .line_qc_details import code_color, _normalize_codes
+        from .line_qc_plots import _figure_theme, _point_code_legend
 
         where = ""
         params = []
@@ -2160,13 +2138,13 @@ class SourceMapGraphics:
         if df.empty:
             return {"error": f"No valid SPS depth data for Line: {sail_line}"}
 
-        df["PointCode"] = df["PointCode"].fillna("Unknown").astype(str)
+        df["PointCode"] = df["PointCode"].fillna("").astype(str)
         df["FireCode"] = df["FireCode"].fillna("").astype(str)
         df["ArrayCode"] = df["ArrayCode"].fillna("").astype(str)
 
-        point_codes = sorted(df["PointCode"].unique())
-        color_map = {code: colors[i % len(colors)] for i, code in enumerate(point_codes)}
-        df["color"] = df["PointCode"].map(color_map)
+        _normalize_codes(df)
+        point_codes = sorted(df["QCCode"].unique())
+        df["color"] = df["QCCode"].map(lambda code: code_color(code,dark))
 
         df["base_size"] = 5
         df["size"] = df["base_size"]
@@ -2240,7 +2218,7 @@ class SourceMapGraphics:
                 p1.y_range.end = qc_max
 
         for code in point_codes:
-            view = CDSView(filter=GroupFilter(column_name="PointCode", group=code))
+            view = CDSView(filter=GroupFilter(column_name="QCCode", group=code))
 
             gun_renderer = p1.scatter(
                 "Point",
@@ -2329,7 +2307,7 @@ class SourceMapGraphics:
         ))
 
         for code in point_codes:
-            view = CDSView(filter=GroupFilter(column_name="PointCode", group=code))
+            view = CDSView(filter=GroupFilter(column_name="QCCode", group=code))
 
             water_renderer = p2.scatter(
                 "Point",
@@ -2357,39 +2335,14 @@ class SourceMapGraphics:
         # =========================
         # COMMON LEGEND
         # =========================
-        legend_items = []
+        p1.xaxis.visible=False
+        for panel in (p1,p2):
+            _figure_theme(panel,dark)
+            panel.min_border_left=85
+            panel.min_border_right=12
+        legend_panel=_point_code_legend(point_codes,
+            {str(code): [gun_renderers_by_code[str(code)],water_renderers_by_code[str(code)]] for code in point_codes},dark)
 
-        for code in point_codes:
-            code_str = str(code)
-            renderers = []
-
-            if code_str in gun_renderers_by_code:
-                renderers.append(gun_renderers_by_code[code_str])
-
-            if code_str in water_renderers_by_code:
-                renderers.append(water_renderers_by_code[code_str])
-
-            if renderers:
-                legend_items.append((code_str, renderers))
-
-        legend_items.append(("Water Depth Line", [water_line]))
-
-        common_legend = Legend(
-            items=legend_items,
-            orientation="horizontal",
-            location="center",
-            click_policy="hide",
-        )
-
-        common_legend.spacing = 8
-        common_legend.label_text_font_size = "9pt"
-        common_legend.visible = True
-
-        p1.add_layout(common_legend, "above")
-
-        # =========================
-        # CONTROLS
-        # =========================
         radius_slider = Slider(
             title="Point Size",
             start=1,
@@ -2426,7 +2379,7 @@ class SourceMapGraphics:
         )
 
         legend_button.js_on_click(CustomJS(
-            args=dict(common_legend=common_legend, legend_button=legend_button),
+            args=dict(common_legend=legend_panel, legend_button=legend_button),
             code="""
                 common_legend.visible = !common_legend.visible;
                 legend_button.label = common_legend.visible ? "Hide Legend" : "Show Legend";
@@ -2448,7 +2401,7 @@ class SourceMapGraphics:
 
         layout = column(
             controls,
-            plot_grid,
+            row(plot_grid, legend_panel, sizing_mode="stretch_both"),
             sizing_mode="stretch_both",
         )
 
@@ -2460,7 +2413,7 @@ class SourceMapGraphics:
             return json_item(layout)
 
         if save_to_file:
-            html = file_html(layout, CDN, f"SPS Depth Plot {title_line}")
+            html = file_html(layout, INLINE, f"SPS Depth Plot {title_line}")
 
             if save_path:
                 save_path = Path(save_path)

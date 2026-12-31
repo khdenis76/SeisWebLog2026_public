@@ -1419,11 +1419,9 @@ def bbox_file_selected(request):
             fig = build_dop_layout(data, file_name=file_name)
 
         elif plot_key == "rovs_depths":
-            fig = bbgr.bokeh_bbox_depth12_diff_timeseries(
-                df=data,
-                diff_threshold=10,
-                plot_kind="vbar",
-                is_show=False,
+            from rov.bbox_depth_linked_qc import build_depth_layout
+            fig = build_depth_layout(
+                data, file_name=file_name, diff_threshold=10,
             )
 
         elif plot_key == "vessel_sog":
@@ -2269,7 +2267,7 @@ def bbox_plot_item(request):
             if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='SWL_ROV_BBoxImports'").fetchone():
                 r = conn.execute("SELECT Sha256,MappingHash,Revision FROM SWL_ROV_BBoxImports WHERE File_FK=?",(file_id,)).fetchone()
                 rev = tuple(r) if r else None
-        cache_key = "bbox_v1:" + hashlib.sha256(repr((str(project.db_path),file_id,rev,file_details)).encode()).hexdigest()
+        cache_key = "bbox_v2_refstation:" + hashlib.sha256(repr((str(project.db_path),file_id,rev,file_details)).encode()).hexdigest()
         cached_data = None
         if rev is not None and plot_key != "pitch_roll":
             try:
@@ -2355,11 +2353,9 @@ def bbox_plot_item(request):
             fig = build_dop_layout(data, file_name=file_name)
 
         elif plot_key == "rovs_depths":
-            fig = bbgr.bokeh_bbox_depth12_diff_timeseries(
-                df=data,
-                diff_threshold=10,
-                plot_kind="vbar",
-                is_show=False,
+            from rov.bbox_depth_linked_qc import build_depth_layout
+            fig = build_depth_layout(
+                data, file_name=file_name, diff_threshold=10,
             )
 
         elif plot_key == "vessel_sog":

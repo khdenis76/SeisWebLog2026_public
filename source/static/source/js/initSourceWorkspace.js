@@ -176,10 +176,11 @@ export function initSourceWorkspace() {
       });
       const summary = document.getElementById("shot-stats-container");
       if (summary && typeof data.project_summary === "string") {
-        const changed = (summary.dataset.lastSummary ?? summary.innerHTML.trim()) !== data.project_summary.trim();
+        // The lazy radial comparison can change even if the aggregate counts
+        // have not. Always invalidate after actual upload/delete row updates.
         summary.innerHTML = data.project_summary;
         summary.dataset.lastSummary = data.project_summary.trim();
-        if (changed) document.dispatchEvent(new CustomEvent("source:statistics-changed"));
+        document.dispatchEvent(new CustomEvent("source:statistics-changed"));
       }
       status.textContent = "";
     } catch (error) {

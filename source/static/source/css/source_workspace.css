@@ -398,17 +398,14 @@ html[data-bs-theme="dark"] .swl-source {
   .swl-source .swl-source-project {font-size:12px;}
 }
 
-/* Statistics table is wide: show it below the chart on normal workstations,
-   alongside only when the actual QC pane has enough room. */
+/* Statistics table always appears underneath the pie, including wide monitors. */
 .swl-source-qc-scroll {container-type:inline-size;}
 .swl-source-stats-layout {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;}
 .swl-source-stat-summary {min-width:0;}
 .swl-source-stat-summary h3 {font-size:13px;font-weight:650;margin:0 0 8px;}
 .swl-source-stat-summary .swl-source-data-scroll {max-height:440px;}
 .swl-source .swl-source-stat-plot {height:clamp(350px,49vh,540px);}
-@container (min-width:1550px) {
-  .swl-source-stats-layout {grid-template-columns:minmax(0,2fr) minmax(0,3fr);}
-}
+/* Keep the statistics layout single-column at every width. */
 .swl-source-kpi.kpi-neutral {border-color:var(--src-muted);}
 .swl-source-kpi.kpi-neutral strong {color:var(--src-ink);}
 .swl-source th.swl-sort-header {cursor:pointer;user-select:none;}
@@ -418,3 +415,50 @@ html[data-bs-theme="dark"] .swl-source {
 .swl-source th.swl-sort-header[aria-sort="ascending"]::after {content:"▲";}
 .swl-source th.swl-sort-header[aria-sort="descending"]::after {content:"▼";}
 .swl-source .btn-outline-danger:disabled {opacity:.45;cursor:not-allowed;}
+
+/* Source Line QC: the measured height is assigned by initSpsRowLinePlot.
+   Bokeh receives a definite parent size and can stretch in both directions. */
+.swl-source .swl-source-qc-fill {min-width:0; height:530px; overflow:visible;}
+.swl-source #source-ilxl-plot {height:390px;}
+.swl-source #source-timing-plot {height:530px;}
+
+/* Read-only SPS Line Info and Line Statistics; styles follow Source QC theme. */
+.swl-source .swl-line-detail-toolbar {display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:8px; margin-bottom:7px;}
+.swl-source .swl-line-detail-form {display:flex; flex-wrap:wrap; align-items:end; gap:6px;}
+.swl-source .swl-line-field {display:flex; flex-direction:column; gap:2px; min-width:95px;}
+.swl-source .swl-line-search {min-width:170px;}
+.swl-source .swl-line-detail-count {margin:0 0 6px;}
+.swl-source .swl-line-details-scroll {max-width:100%; overflow:auto; border:1px solid var(--src-line); border-radius:5px; max-height:clamp(250px,calc(100dvh - 420px),900px); scrollbar-width:thin; scrollbar-color:var(--src-line) var(--src-surface);}
+.swl-source .swl-line-details-table {width:max-content; min-width:100%; border-collapse:separate; border-spacing:0; color:var(--src-ink); background:var(--src-surface); font-size:11.5px; font-variant-numeric:tabular-nums;}
+.swl-source .swl-line-details-table :is(th,td) {white-space:nowrap; border-bottom:1px solid var(--src-line); padding:6px 9px; vertical-align:middle;}
+.swl-source .swl-line-details-table th {position:sticky; top:0; z-index:2; text-align:left; font-weight:650; background:var(--src-head);}
+.swl-source .swl-line-details-table tbody tr:nth-child(even) {background:var(--src-stripe);}
+.swl-source .swl-line-details-table tbody tr:hover {background:var(--src-hover);}
+.swl-source .swl-line-details-table td.swl-line-num {text-align:right;}
+.swl-source .swl-line-sort-header {border:0; background:transparent; color:inherit; font-weight:650; padding:0; text-align:left; cursor:pointer;}
+.swl-source .swl-line-sort-header:hover {color:var(--src-accent);}
+.swl-source .swl-line-pagination {justify-content:flex-end; align-items:center; margin:7px 0 0;}
+.swl-source .swl-line-pagination span {margin-right:auto;}
+.swl-source .swl-line-stat-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px;}
+.swl-source .swl-line-stat-cards .swl-source-kpi {min-height:65px;}
+.swl-source .swl-line-stat-section {margin-top:12px;}
+.swl-source .swl-line-stat-section h3 {font-size:13px;font-weight:650;margin:0 0 6px;}
+.swl-source .swl-line-stat-section p {margin-top:4px;}
+.swl-source .swl-line-stat-scroll {max-height:420px;}
+
+/* SPS / SHOT TABLE QC result: meaningful text + high contrast in both themes. */
+.swl-source .swl-compare-table :is(td.qc-result,td.diff-count) {
+  text-align:center; font-weight:700; white-space:nowrap;
+}
+.swl-source .swl-compare-table td.qc-pass {
+  background:#dcfce7!important; color:#166534!important;
+}
+.swl-source .swl-compare-table td.qc-fail {
+  background:#fee2e2!important; color:#991b1b!important;
+}
+[data-bs-theme="dark"] .swl-source .swl-compare-table td.qc-pass {
+  background:#143b2e!important; color:#86efac!important;
+}
+[data-bs-theme="dark"] .swl-source .swl-compare-table td.qc-fail {
+  background:#4c2529!important; color:#fca5a5!important;
+}

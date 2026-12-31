@@ -82,7 +82,8 @@ class BlackBoxGraphics(object):
         if file_name:
             file_names = list(file_names) + [file_name]
 
-        if columns is None:
+        use_default_columns = columns is None
+        if use_default_columns:
             # common package used by most plots in this file
             columns = [
                 "bb.TimeStamp AS T",
@@ -95,6 +96,7 @@ class BlackBoxGraphics(object):
                 "bb.GNSS2_NOS", "bb.GNSS2_DiffAge", "bb.GNSS2_FixQuality","bb.GNSS2_HDOP", "bb.GNSS2_PDOP",
                 "bb.GNSS1_Northing", "bb.GNSS1_Easting","bb.GNSS2_Northing", "bb.GNSS2_Easting",
                 "bb.GNSS1_Elevation", "bb.GNSS2_Elevation",
+                "bb.GNSS1_RefStation", "bb.GNSS2_RefStation",
 
                 # ROV depths (both rovs; keep as-is even if null in some configs)
                 "bb.ROV1_Depth1", "bb.ROV1_Depth2",
@@ -157,7 +159,13 @@ class BlackBoxGraphics(object):
         # Legacy/malformed rows remain accessible through the old parser.
         time_expr = "swl_iso_time(bb.TimeStamp)"
         with self._connect() as conn:
-            if "TimeStampUTC" in {r[1] for r in conn.execute("PRAGMA table_info(BlackBox)")}:
+            available_fields = {str(r[1]).casefold() for r in conn.execute("PRAGMA table_info(BlackBox)")}
+            if use_default_columns:
+                # Older project databases may not contain the optional GNSS station fields.
+                # Supply NULLs instead of migrating the schema or failing every QC page.
+                columns = [f"NULL AS {col[3:]}" if col in ("bb.GNSS1_RefStation", "bb.GNSS2_RefStation")
+                           and col[3:].casefold() not in available_fields else col for col in columns]
+            if "timestamputc" in available_fields:
                 check = "SELECT 1 FROM BlackBox WHERE TimeStampUTC IS NULL"
                 args = []
                 if file_ids:

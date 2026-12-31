@@ -108,8 +108,12 @@ def write_bbox_samples(conn, uploaded_file, mapping, file_fk, chunk_rows=5000):
     sql = "INSERT INTO BlackBox (" + ",".join('"' + c + '"' for c in insert_cols) + ") VALUES (" + ",".join("?" for _ in insert_cols) + ")"
     seen = set()
     total = cleaned = 0
+    # Reference-station IDs are text, including leading zeros. Prevent pandas
+    # from inferring integers/floats for numeric-looking station identifiers.
+    text_dtypes = {source: str for field, source in resolved.items()
+                   if field == "TimeStamp" or field.endswith("_RefStation")}
     for chunk in pd.read_csv(uploaded_file, usecols=selected, chunksize=chunk_rows, low_memory=False,
-                             dtype={resolved["TimeStamp"]: str}):
+                             dtype=text_dtypes):
         out = {}
         ts = chunk[resolved["TimeStamp"]].map(normalize_timestamp)
         if ts.isna().any():

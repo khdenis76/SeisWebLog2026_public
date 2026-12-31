@@ -196,6 +196,9 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'core' / 'static']
+# Serve BokehJS from the installed Bokeh wheel, with versioned URLs.
+from django.conf.global_settings import STATICFILES_FINDERS as DEFAULT_STATICFILES_FINDERS
+STATICFILES_FINDERS = [*DEFAULT_STATICFILES_FINDERS, 'core.bokeh_assets.BokehAssetsFinder']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 MEDIA_URL = 'media/'

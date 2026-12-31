@@ -42,11 +42,7 @@ export function initLineMinMaxQc() {
   };
 
   const ensureBokeh = () => {
-    // Requires BokehJS to be loaded globally.
-    // In templates, include:
-    // <script src="https://cdn.bokeh.org/bokeh/release/bokeh-3.4.3.min.js"></script>
-    // <script src="https://cdn.bokeh.org/bokeh/release/bokeh-widgets-3.4.3.min.js"></script>
-    // (version must match your server json_item)
+    // BokehJS is provided by the shared template's version-matched local loader.
     if (!window.Bokeh || !window.Bokeh.embed || !window.Bokeh.embed.embed_item) {
       throw new Error("BokehJS is not loaded. Include bokeh.js before calling initLineMinMaxQc().");
     }

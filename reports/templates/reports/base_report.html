@@ -1,4 +1,4 @@
-{% load static %}
+{% load static swl_bokeh %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -7,6 +7,7 @@
   <title>{{ page_title|default:"SeisWebLog Reports" }}</title>
   <link href="{% static 'reports/css/reports.css' %}" rel="stylesheet">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  {% swl_bokeh_scripts %}
 </head>
 <body class="swl-report-body">
   <div class="swl-shell">
