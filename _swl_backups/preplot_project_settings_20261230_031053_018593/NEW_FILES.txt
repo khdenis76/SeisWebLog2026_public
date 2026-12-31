@@ -1,6 +1,0 @@
-core/project_settings_service.py
-core/project_settings_panel.py
-core/templates/projects/partials/preplot_settings_form.html
-baseproject/templates/baseproject/partials/preplot_project_settings_host.html
-baseproject/static/baseproject/css/preplot_project_settings.css
-baseproject/static/baseproject/js/preplot_project_settings.js

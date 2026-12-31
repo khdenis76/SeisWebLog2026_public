@@ -12,6 +12,12 @@ SECRET_KEY = 'dev-secret-key'
 DEBUG = True
 
 ALLOWED_HOSTS = ["127.0.0.1", "10.100.146.140", "172.21.77.154"]
+# The shared launcher supplies a specific, user-selected LAN address.
+if os.environ.get("SWL_ALLOWED_HOST"):
+    from ipaddress import IPv4Address
+    _lan_host = IPv4Address(os.environ["SWL_ALLOWED_HOST"])
+    if _lan_host.is_private and not (_lan_host.is_unspecified or _lan_host.is_loopback or _lan_host.is_multicast):
+        ALLOWED_HOSTS.append(str(_lan_host))
 
 INSTALLED_APPS = [
     'obn_optimizer',

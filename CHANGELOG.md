@@ -202,3 +202,13 @@ BlackBox config fixed
 
 
    
+
+## [2026.1.09.16] - 2026-12-30
+
+### Changed
+- Consolidated Windows setup, diagnostics, web/desktop launchers and unified launcher menu.
+- Source-only transactional updates and restore with verified rollback archive, local conflict checks and protected user configuration.
+- Shared Python 3.11 x64 environment for all desktop modules; removed the optimizer environment fallback.
+- Stop generating migrations at normal startup; verify committed migrations and back up the registry before pending migrations.
+- Updated documentation, version and repository ignore rules.
+- Removed mandatory QGIS environment initialization from Source bathymetry; use the standalone GDAL wheel installed in myenv.

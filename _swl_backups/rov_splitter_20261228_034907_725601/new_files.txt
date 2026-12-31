@@ -1,2 +1,0 @@
-rov/static/rov/css/rov_workspace_splitter.css
-rov/static/rov/js/rov_workspace_splitter.js

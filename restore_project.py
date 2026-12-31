@@ -1,88 +1,61 @@
+"""Restore a verified managed-source transaction, never an entire project folder."""
+from __future__ import annotations
+
+import argparse
 import sys
-import shutil
-import zipfile
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-BACKUP_DIR = PROJECT_ROOT / "backup_updates"
+from swl_admin.files import apply_restore, maintenance_lock, restore_plan
 
-# NEVER touch Django DB.
-# db.sqlite3 must survive restore.
-SKIP_DIRS_RESTORE = {
-    ".git",
-    ".idea",
-    "__pycache__",
-    "myenv",
-    "node_modules",
-    "backup_updates",
-    "update_tmp",
-    "logs",
-    "media",
-    "data",
-}
+ROOT = Path(__file__).resolve().parent
 
-SKIP_FILE_NAMES_RESTORE = {
-    "db.sqlite3",
-}
 
-def list_backups() -> list[Path]:
-    if not BACKUP_DIR.exists():
-        return []
-    return sorted(BACKUP_DIR.glob("backup_*.zip"), reverse=True)
-
-def select_backup(backups: list[Path]) -> Path:
-    print("Available backups:")
-    for index, backup_file in enumerate(backups, start=1):
-        print(f"{index}. {backup_file.name}")
-
-    print()
-    choice = input("Select backup number to restore: ").strip()
-    selected_index = int(choice) - 1
-
-    if selected_index < 0 or selected_index >= len(backups):
-        raise ValueError("Invalid backup selection.")
-
-    return backups[selected_index]
-
-def clear_project_files() -> None:
-    for item in PROJECT_ROOT.iterdir():
-        if item.name in SKIP_DIRS_RESTORE:
-            continue
-        if item.name in SKIP_FILE_NAMES_RESTORE:
-            continue
-
-        if item.is_dir():
-            shutil.rmtree(item, ignore_errors=True)
-        else:
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--backup", type=Path, help="Use a specific new-format source rollback archive.")
+    p.add_argument("--check", action="store_true")
+    p.add_argument("--yes", action="store_true")
+    p.add_argument("--pause", action="store_true")
+    args = p.parse_args()
+    try:
+        journal = args.backup
+        if journal is None:
+            files = sorted((ROOT / "backup_updates").glob("swl_*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if not files:
+                print("No new-format source transaction backups found. Legacy backup_*.zip archives are intentionally not restored automatically.")
+                return 1
+            for i, path in enumerate(files, 1):
+                print(f"{i:3d}. {path.name}")
+            selection = int(input("Choose backup number (0 to cancel): "))
+            if selection == 0:
+                return 0
+            if not 1 <= selection <= len(files):
+                raise ValueError("Invalid backup number.")
+            journal = files[selection - 1]
+        journal = journal.resolve()
+        plan = restore_plan(ROOT, journal)
+        print(f"{len(plan)} managed source files would change. Databases and user settings will not be rolled back.")
+        if not plan or args.check:
+            return 0
+        print("WARNING: older application source may not match a newer database schema or installed packages.")
+        print("If reverting the initial overhaul, older unsafe maintenance tools may be restored.")
+        if not args.yes and input("Close all SWL applications and restore source [y/N]: ").strip().lower() not in ("y", "yes"):
+            return 0
+        with maintenance_lock(ROOT):
+            reverse = apply_restore(ROOT, journal)
+        print(f"Restore completed. Undo archive: {reverse}")
+        print("Run installer repair if package versions differ. Review database compatibility before starting the web application.")
+        return 0
+    except (Exception, KeyboardInterrupt) as exc:
+        print(f"RESTORE STOPPED: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if args.pause:
             try:
-                item.unlink()
-            except Exception:
+                input("Press Enter to close...")
+            except (EOFError, KeyboardInterrupt):
                 pass
 
-def restore_from_zip(zip_path: Path) -> None:
-    print(f"Restoring from {zip_path.name} ...")
-    clear_project_files()
-
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        members = [m for m in zf.namelist() if Path(m).name not in SKIP_FILE_NAMES_RESTORE]
-        for member in members:
-            zf.extract(member, PROJECT_ROOT)
-
-    print("Restore completed.")
-
-def main() -> int:
-    backups = list_backups()
-    if not backups:
-        print("No backup archives found in backup_updates.")
-        return 1
-
-    try:
-        backup = select_backup(backups)
-        restore_from_zip(backup)
-        return 0
-    except Exception as exc:
-        print(f"Restore failed: {exc}")
-        return 1
 
 if __name__ == "__main__":
     sys.exit(main())

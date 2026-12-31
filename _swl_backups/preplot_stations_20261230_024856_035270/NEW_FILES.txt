@@ -1,7 +1,0 @@
-fleet/templates/fleet/partials/sequence_allocation_panel.html
-fleet/templates/fleet/partials/sequence_allocation_modal.html
-baseproject/station_service.py
-baseproject/station_views.py
-baseproject/templates/baseproject/partials/preplot_stations.html
-baseproject/static/baseproject/js/preplot_stations.js
-baseproject/static/baseproject/css/preplot_stations.css

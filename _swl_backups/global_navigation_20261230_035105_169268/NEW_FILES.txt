@@ -1,2 +1,0 @@
-core/static/css/swl_navigation.css
-core/static/js/swl_navigation.js

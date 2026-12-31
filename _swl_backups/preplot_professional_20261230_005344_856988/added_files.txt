@@ -1,4 +1,0 @@
-baseproject/static/baseproject/css/preplot_workspace.css
-baseproject/static/baseproject/js/preplot_workspace.js
-baseproject/static/baseproject/js/preplot_map_theme.js
-baseproject/static/baseproject/js/preplot_line_filters.js

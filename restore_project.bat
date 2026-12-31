@@ -1,36 +1,10 @@
 @echo off
-setlocal
-
-set "WORKDIR=%~dp0"
-cd /d "%WORKDIR%"
-
-echo ============================================
-echo SeisWebLog Project Restore
-echo ============================================
-echo.
-
-if exist "%WORKDIR%myenv\Scripts\python.exe" (
-    set "PYTHON_EXE=%WORKDIR%myenv\Scripts\python.exe"
-) else (
-    set "PYTHON_EXE=python"
-)
-
-"%PYTHON_EXE%" "%WORKDIR%restore_project.py"
-if errorlevel 1 (
-    echo.
-    echo Restore failed.
+setlocal EnableExtensions
+cd /d "%~dp0"
+if not exist "myenv\Scripts\python.exe" (
+    echo Please run run_it_first.bat first.
     pause
     exit /b 1
 )
-
-echo.
-echo Restore finished successfully.
-echo.
-
-if exist "%WORKDIR%runlocal.bat" (
-    call "%WORKDIR%runlocal.bat"
-) else (
-    pause
-)
-
-endlocal
+rem Detached console: the running BAT has finished before source replacement.
+start "SeisWebLog Maintenance" "%~dp0myenv\Scripts\python.exe" "%~dp0restore_project.py" --pause %* & exit /b

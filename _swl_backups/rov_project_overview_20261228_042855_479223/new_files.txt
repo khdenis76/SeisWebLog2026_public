@@ -1,2 +1,0 @@
-rov/templates/rov/partials/project_overview_tabs.html
-rov/static/rov/js/rov_overview_tabs.js

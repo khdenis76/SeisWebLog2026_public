@@ -52,3 +52,33 @@ rov/*_test.py
 /staticfiles/
 /dataviewer_fast/
 /manual/
+
+
+# Local maintenance state and rollback archives
+/.optimizer_env/
+/_swl_backups/
+/swl_backups/
+/backup_updates/
+/update_tmp/
+/_swl_state/
+/logs/
+/media/
+/data/
+
+# Per-computer settings and credentials / known-host state
+/dataviewer2_state.json
+/ftpsync/ftp_sync_config_v4.json
+/ftpsync/ftp_sync_known_hosts_v4
+/ocr/ocr_config.json
+/ocr/rov_overlay_config.json
+/ocr/ocr_results*.csv
+/ocr/_roi_preview.png
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.before_obn
+
+# Archived one-time installers
+/install_obn.py
+/install_source_qc_statistics_v3.py
+/install_source_rov_workspace.py

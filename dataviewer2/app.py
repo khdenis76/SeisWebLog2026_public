@@ -81,7 +81,7 @@ def resolve_start_path(argument: str | None) -> tuple[Path | None, bool]:
 
 def show_startup_error(project_path: Path, text: str) -> None:
     log_locations = [
-        Path.cwd() / "dataviewer2_startup_error.log",
+        find_projects_database().parent / "logs" / "dataviewer2_startup_error.log",
         project_path.parent / "dataviewer2_startup_error.log"
         if project_path.is_file()
         else project_path / "dataviewer2_startup_error.log",
@@ -116,7 +116,8 @@ def main() -> int:
     def exception_hook(exc_type, exc_value, exc_tb):
         text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
         try:
-            log_path = Path.cwd() / "dataviewer2_crash.log"
+            log_path = find_projects_database().parent / "logs" / "dataviewer2_crash.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
             with log_path.open("a", encoding="utf-8") as handle:
                 handle.write(f"\n--- {datetime.now().isoformat(timespec='seconds')} ---\n")
                 handle.write(text)

@@ -1,5 +1,0 @@
-baseproject/static/baseproject/css/preplot_bbox_config.css
-baseproject/static/baseproject/js/preplot_bbox_config.js
-baseproject/templates/baseproject/partials/preplot_bbox_config_host.html
-rov/bbox_config_panel_views.py
-baseproject/templates/baseproject/partials/preplot_bbox_config_editor.html

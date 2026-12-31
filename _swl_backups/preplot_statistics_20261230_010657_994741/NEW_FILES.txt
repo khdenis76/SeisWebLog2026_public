@@ -1,3 +1,0 @@
-baseproject/templates/baseproject/partials/preplot_stat_column.html
-baseproject/static/baseproject/css/preplot_statistics_dashboard.css
-baseproject/static/baseproject/js/preplot_statistics_dashboard.js

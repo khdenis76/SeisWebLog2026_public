@@ -1,2 +1,0 @@
-baseproject/static/baseproject/css/preplot_tools_modern.css
-baseproject/static/baseproject/js/preplot_tools_modern.js

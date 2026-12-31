@@ -7,9 +7,8 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal, osr
 
-from source.gis_env import configure_qgis_env
-
-configure_qgis_env(verbose=False)
+# Use the validated GDAL wheel from the shared Python environment.
+# Do not require QGIS or inject its potentially incompatible DLLs and packages.
 
 from osgeo import gdal
 from osgeo import ogr
