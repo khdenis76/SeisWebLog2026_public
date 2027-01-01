@@ -72,8 +72,8 @@ class BatchWorker(QObject):
         files = list(self.settings.explicit_files or [])
         if not files:
             files = scan_images(self.settings.folder, main_config.file_masks, main_config.include_subfolders)
-        ocr_main = OCREngine(use_easyocr_first=main_config.use_easyocr_first)
-        ocr_alt = OCREngine(use_easyocr_first=alt_config.use_easyocr_first)
+        ocr_main = OCREngine()
+        ocr_alt = OCREngine()
         skip_checked = bool(bundle.get("skip_checked", True))
 
         rows: List[Dict[str, Any]] = []

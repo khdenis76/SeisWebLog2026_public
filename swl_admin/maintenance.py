@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+from importlib import metadata
 import ipaddress
 import os
 import shutil
@@ -17,6 +18,54 @@ PY = sys.executable
 LOG = ROOT / "logs" / "installation.log"
 GDAL_INDEX = "https://gisidx.github.io/gwi"
 GDAL_VERSION = "3.11.4"
+OPENCV_REQUIREMENT = "opencv-python>=4.13.0.92,<5"
+OPENCV_VARIANTS = (
+    "opencv-python", "opencv-python-headless",
+    "opencv-contrib-python", "opencv-contrib-python-headless",
+)
+
+def installed_distribution(name):
+    try:
+        return metadata.version(name)
+    except metadata.PackageNotFoundError:
+        return None
+
+def legacy_ocr_status():
+    """Return installed legacy OCR distributions, not module names."""
+    return {name: version for name in ("easyocr", *OPENCV_VARIANTS)
+            if (version := installed_distribution(name)) is not None}
+
+def cleanup_legacy_ocr():
+    """Explicit opt-in: remove the former OCR engine and known duplicate OpenCV.
+    Do not remove PyTorch or other packages that might be used independently.
+    Reinstall the chosen OpenCV distribution after uninstalling the shared cv2
+    namespace, even if pip thinks opencv-python is already installed.
+    """
+    current = legacy_ocr_status()
+    unexpected = set(current) & {"opencv-contrib-python", "opencv-contrib-python-headless"}
+    if unexpected:
+        raise RuntimeError("Additional OpenCV distributions found: " + ", ".join(sorted(unexpected)) +
+                           ". Review these manually before using --cleanup-legacy-ocr.")
+    remove = [name for name in ("easyocr", "opencv-python-headless") if name in current]
+    if not remove:
+        say("No legacy EasyOCR packages to remove.")
+        return
+    say("Removing obsolete OCR packages from this project's myenv: " + ", ".join(remove))
+    run([PY, "-m", "pip", "uninstall", "-y", *remove], log=True)
+    if "opencv-python-headless" in remove:
+        run([PY, "-m", "pip", "install", "--force-reinstall", "--no-deps",
+             OPENCV_REQUIREMENT], log=True)
+
+def warn_legacy_ocr():
+    current = legacy_ocr_status()
+    variants = [name for name in OPENCV_VARIANTS if name in current]
+    if "easyocr" in current or len(variants) > 1 or any(n != "opencv-python" for n in variants):
+        say("WARNING: obsolete EasyOCR or additional OpenCV distribution(s) in myenv: " +
+            ", ".join(current))
+        say("For the old EasyOCR/headless installation, run run_it_first.bat --cleanup-legacy-ocr "
+            "after closing SWL applications. Other OpenCV variants need manual review.")
+        return True
+    return False
 
 
 def say(message):
@@ -89,21 +138,62 @@ def install_system_tools(skip=False):
     return missing
 
 
-SMOKE = """
+GDAL_SMOKE = """
 import numpy as np
 from osgeo import gdal, gdal_array
+gdal.UseExceptions()
+assert gdal.VersionInfo('RELEASE_NAME') == '3.11.4'
 a = np.array([[1, 2], [3, 4]], dtype=np.float32)
 ds = gdal.GetDriverByName('MEM').Create('', 2, 2, 1, gdal.GDT_Float32)
 ds.GetRasterBand(1).WriteArray(a)
 assert np.array_equal(ds.ReadAsArray(), a)
-import django, pandas, bokeh, geopandas, fiona, shapely, pyproj
+"""
+SMOKE = GDAL_SMOKE + """
+import io
+import tempfile
+from pathlib import Path
+import django, pandas, bokeh, geopandas, fiona, shapely, pyproj, pyogrio
 import scipy, rasterio, plotly, matplotlib, openpyxl, reportlab
-import PySide6, pyqtgraph, cv2, pytesseract, easyocr, paramiko, pyvista, pyvistaqt, vtk
-print('Core imports and GDAL NumPy round-trip OK:', gdal.VersionInfo(), np.__version__)
+import PySide6, shiboken6, pyqtgraph, cv2, pytesseract, paramiko, pyvista, pyvistaqt, vtk
+import requests, pygments, xyzservices, bs4
+from PIL import Image
+from reportlab.pdfgen import canvas
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+# Verify actual image processing, rather than only importing cv2 and Pillow.
+gray = np.array([[0, 255]], dtype=np.uint8)
+assert cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY)[1].tolist() == [[0, 255]]
+assert Image.fromarray(gray).size == (2, 1)
+
+# A minimal GeoPackage write/read tests the real vector driver and shared GIS imports.
+from shapely.geometry import Point
+with tempfile.TemporaryDirectory(prefix='swl-gis-check-') as directory:
+    path = Path(directory) / 'test.gpkg'
+    frame = geopandas.GeoDataFrame({'id': [1]}, geometry=[Point(10, 20)], crs=4326)
+    pyogrio.write_dataframe(frame, path, layer='points', driver='GPKG')
+    result = pyogrio.read_dataframe(path, layer='points')
+    assert len(result) == 1 and result.crs.to_epsg() == 4326
+    assert result.geometry.iloc[0].equals(Point(10, 20))
+
+# Verify static PNG and ReportLab PDF generation without a GUI or browser.
+png = io.BytesIO()
+fig = Figure(figsize=(2, 1))
+FigureCanvasAgg(fig)
+fig.add_subplot(111).plot([0, 1], [0, 1])
+fig.savefig(png, format='png')
+assert png.getvalue().startswith(bytes.fromhex('89504e470d0a1a0a'))
+pdf = io.BytesIO()
+doc = canvas.Canvas(pdf)
+doc.drawString(36, 36, 'SWL test')
+doc.save()
+assert pdf.getvalue().startswith(b'%PDF')
+print('Core imports, GDAL/NumPy, GeoPackage, OCR image, PNG and ReportLab PDF checks OK:',
+      gdal.VersionInfo(), np.__version__)
 """
 
 
-def dependency_setup():
+def dependency_setup(*, cleanup_ocr=False):
     validate_python()
     run([PY, "-m", "pip", "install", "--upgrade", "pip", "setuptools", "wheel", "packaging"], log=True)
     # Use the declared NumPy requirement before the GDAL wheel; never upgrade it
@@ -114,9 +204,11 @@ def dependency_setup():
     if not numpy_req:
         raise RuntimeError("requirements.txt must explicitly constrain NumPy")
     run([PY, "-m", "pip", "install", numpy_req], log=True)
+    if cleanup_ocr:
+        cleanup_legacy_ocr()
     run([PY, "-m", "pip", "install", "-r", req], log=True)
     # Always use the Windows binary GDAL wheel, not an accidental source build.
-    if run([PY, "-c", "from osgeo import gdal, gdal_array; assert gdal.VersionInfo('RELEASE_NAME') == '3.11.4'"],
+    if run([PY, "-c", GDAL_SMOKE],
            log=True, check=False):
         run([PY, "-m", "pip", "install", "--index-url", GDAL_INDEX, "--only-binary=:all:",
              "--no-deps", "--force-reinstall", f"GDAL=={GDAL_VERSION}"], log=True)
@@ -130,12 +222,19 @@ def diagnostics(*, log=False, django=True):
     run([PY, "-c", SMOKE], log=log)
     if django:
         run([PY, "manage.py", "check"], log=log)
+    warn_legacy_ocr()
     optional_missing = []
-    for exe in ("tesseract", "pdflatex"):
-        path = shutil.which(exe)
-        say(f"{exe}: {path or 'NOT FOUND (optional OCR/LaTeX feature)'}")
-        if not path:
-            optional_missing.append(exe)
+    # Test actual executable discovery, Tesseract English language data and basic LaTeX.
+    tesseract = shutil.which("tesseract")
+    say(f"tesseract: {tesseract or 'NOT FOUND (OCR feature unavailable)'}")
+    if not tesseract or run([PY, "-c",
+            "import pytesseract; print(pytesseract.get_tesseract_version()); "
+            "assert 'eng' in pytesseract.get_languages(config='')"], log=log, check=False):
+        optional_missing.append("Tesseract OCR / English language data")
+    latex = shutil.which("pdflatex")
+    say(f"pdflatex: {latex or 'NOT FOUND (LaTeX PDF feature unavailable)'}")
+    if not latex or run([latex, "--version"], log=log, check=False):
+        optional_missing.append("MiKTeX / pdflatex")
     # WeasyPrint may require platform DLLs even though pip installed its wheel.
     if run([PY, "-c", "from weasyprint import HTML; assert HTML(string='<p>SWL test</p>').write_pdf().startswith(b'%PDF')"],
            log=log, check=False):
@@ -173,7 +272,7 @@ def setup(args):
     LOG.parent.mkdir(exist_ok=True)
     with LOG.open("a", encoding="utf-8") as f:
         f.write("\n=== Setup " + dt.datetime.now().isoformat() + " ===\n")
-    dependency_setup()
+    dependency_setup(cleanup_ocr=args.cleanup_legacy_ocr)
     if args.dependencies_only:
         say("Dependencies verified. Database and optional system tools were not modified.")
         return
@@ -225,6 +324,8 @@ def main():
     setup_parser = sub.add_parser("setup")
     setup_parser.add_argument("--skip-system", action="store_true")
     setup_parser.add_argument("--dependencies-only", action="store_true")
+    setup_parser.add_argument("--cleanup-legacy-ocr", action="store_true",
+                              help="Remove obsolete EasyOCR and headless OpenCV from this SWL myenv; repair cv2.")
     sub.add_parser("diagnose")
     launch_parser = sub.add_parser("launch")
     launch_parser.add_argument("application", choices=["web", *MODULES])

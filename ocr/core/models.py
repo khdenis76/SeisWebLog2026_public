@@ -59,7 +59,7 @@ class OCRConfig:
             "recovery_images": self.recovery_images,
             "delta_warning": self.delta_warning,
             "delta_error": self.delta_error,
-            "use_easyocr_first": self.use_easyocr_first,
+            "use_easyocr_first": False,  # Legacy key retained for config compatibility.
             "roi_fields": [f.to_dict() for f in self.roi_fields],
         }
 
@@ -75,6 +75,6 @@ class OCRConfig:
             recovery_images=int(data.get("recovery_images", 2)),
             delta_warning=float(data.get("delta_warning", 5.0)),
             delta_error=float(data.get("delta_error", 10.0)),
-            use_easyocr_first=bool(data.get("use_easyocr_first", False)),
+            use_easyocr_first=False,  # Legacy EasyOCR settings are no longer active.
             roi_fields=[ROIField.from_dict(x) for x in data.get("roi_fields", [])],
         )

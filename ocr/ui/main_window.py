@@ -82,7 +82,6 @@ class ConfigDialog(QDialog):
         self.recovery = QSpinBox(); self.recovery.setRange(1, 99); self.recovery.setValue(self.main_cfg.recovery_images)
         self.warn = QDoubleSpinBox(); self.warn.setRange(0, 99999); self.warn.setDecimals(2); self.warn.setValue(self.main_cfg.delta_warning)
         self.err = QDoubleSpinBox(); self.err.setRange(0, 99999); self.err.setDecimals(2); self.err.setValue(self.main_cfg.delta_error)
-        self.easy = QCheckBox("Use EasyOCR first"); self.easy.setChecked(self.main_cfg.use_easyocr_first)
         form.addRow("Comment", self.comment)
         form.addRow("Input filename pattern", self.filename_pattern)
         form.addRow("Output filename mask", self.output_pattern)
@@ -94,7 +93,6 @@ class ConfigDialog(QDialog):
         form.addRow("Alt width", self.alt_w); form.addRow("Alt height", self.alt_h)
         form.addRow("Deploy images", self.deploy); form.addRow("Recovery images", self.recovery)
         form.addRow("Delta warning", self.warn); form.addRow("Delta error", self.err)
-        form.addRow("", self.easy)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
@@ -111,8 +109,8 @@ class ConfigDialog(QDialog):
         self.main_cfg.expected_width = self.main_w.value(); self.main_cfg.expected_height = self.main_h.value()
         self.alt_cfg.expected_width = self.alt_w.value(); self.alt_cfg.expected_height = self.alt_h.value()
         self.main_cfg.deploy_images = self.deploy.value(); self.main_cfg.recovery_images = self.recovery.value()
-        self.main_cfg.delta_warning = self.warn.value(); self.main_cfg.delta_error = self.err.value(); self.main_cfg.use_easyocr_first = self.easy.isChecked()
-        self.alt_cfg.delta_warning = self.main_cfg.delta_warning; self.alt_cfg.delta_error = self.main_cfg.delta_error; self.alt_cfg.use_easyocr_first = self.main_cfg.use_easyocr_first
+        self.main_cfg.delta_warning = self.warn.value(); self.main_cfg.delta_error = self.err.value()
+        self.alt_cfg.delta_warning = self.main_cfg.delta_warning; self.alt_cfg.delta_error = self.main_cfg.delta_error
         self.bundle["main_config"] = self.main_cfg.to_dict(); self.bundle["alt_config"] = self.alt_cfg.to_dict()
         return self.bundle
 

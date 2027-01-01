@@ -1,5 +1,12 @@
 # Changelog
 
+## [2027.1.01.01] - 2027-01-01
+- Consolidate all applications into the root shared requirements.txt; remove obsolete EasyOCR, PyShp, dotenv and runtime pytest requirements.
+- Use Django 5.2 LTS, explicitly declare Pillow and Pyogrio, and keep GDAL 3.11.4 outside pip requirements.
+- Remove the inactive EasyOCR UI option while preserving legacy OCR configurations.
+- Add opt-in legacy OCR/OpenCV cleanup and expanded installer dependency, Tesseract and PDF checks.
+- Generate static PDF report chart images with Matplotlib; interactive Plotly charts remain unchanged. No Kaleido or Chrome dependency.
+
 ## [2026.0.9.10] - 2026-03-02
 ### Added
 - Source upload: auto year detection by JDAY

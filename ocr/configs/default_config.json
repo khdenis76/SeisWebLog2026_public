@@ -17,7 +17,7 @@
     "recovery_images": 1,
     "delta_warning": 5.0,
     "delta_error": 10.0,
-    "use_easyocr_first": true,
+    "use_easyocr_first": false,
     "roi_fields": [
       {
         "name": "rov",
@@ -113,7 +113,7 @@
     "recovery_images": 2,
     "delta_warning": 5.0,
     "delta_error": 10.0,
-    "use_easyocr_first": true,
+    "use_easyocr_first": false,
     "roi_fields": []
   }
 }

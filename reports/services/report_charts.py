@@ -4,9 +4,14 @@ Plotly chart generation for interactive SeisWebLog reports.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 import plotly.express as px
 import pandas as pd
+
+from .report_chart_images import render_chart_png
+
+LOG = logging.getLogger(__name__)
 
 
 class ReportCharts:
@@ -18,7 +23,7 @@ class ReportCharts:
         if self.export_dir:
             self.export_dir.mkdir(parents=True, exist_ok=True)
 
-    def _fig_to_payload(self, fig, name):
+    def _fig_to_payload(self, fig, name, kind, frame, title):
         payload = {
             "kind": "plotly",
             "title": name.replace("_", " ").title(),
@@ -28,9 +33,12 @@ class ReportCharts:
         if self.export_dir:
             image_path = self.export_dir / f"{name}.png"
             try:
-                fig.write_image(str(image_path), scale=2)
+                render_chart_png(image_path, kind, frame, title)
                 payload["image_path"] = str(image_path)
+                payload["image_uri"] = image_path.resolve().as_uri()
             except Exception:
+                LOG.exception("Could not export report chart %s", name)
+                payload["image_error"] = "Static chart export unavailable."
                 payload["image_path"] = ""
         return payload
 
@@ -40,7 +48,7 @@ class ReportCharts:
             return {"kind": "plotly", "title": "Daily Activity", "html": "<div class='empty-plot'>No data</div>", "image_path": ""}
         fig = px.bar(df, x="day", y=["deployed", "recovered"], barmode="group", title="Daily Deployment / Recovery")
         fig.update_layout(height=420, margin=dict(l=30, r=20, t=60, b=30))
-        return self._fig_to_payload(fig, "daily_activity")
+        return self._fig_to_payload(fig, "daily_activity", "daily", df, "Daily Deployment / Recovery")
 
     def pie_chart(self, rows, title, name):
         df = pd.DataFrame(rows)
@@ -48,7 +56,7 @@ class ReportCharts:
             return {"kind": "plotly", "title": title, "html": "<div class='empty-plot'>No data</div>", "image_path": ""}
         fig = px.pie(df, names="name", values="count", hole=0.45, title=title)
         fig.update_layout(height=420, margin=dict(l=20, r=20, t=60, b=20))
-        return self._fig_to_payload(fig, name)
+        return self._fig_to_payload(fig, name, "pie", df, title)
 
     def histogram(self, values, title, name):
         if not values:
@@ -56,7 +64,7 @@ class ReportCharts:
         df = pd.DataFrame({"value": values})
         fig = px.histogram(df, x="value", nbins=30, title=title)
         fig.update_layout(height=420, margin=dict(l=30, r=20, t=60, b=30))
-        return self._fig_to_payload(fig, name)
+        return self._fig_to_payload(fig, name, "histogram", df, title)
 
     def build_all(self):
         fleet = self.metrics.get("fleet", {})

@@ -29,7 +29,10 @@
     {% for key, chart in payload.charts.items %}
       {% if chart.image_path %}
         <h3>{{ chart.title }}</h3>
-        <img class="img" src="file://{{ chart.image_path }}" alt="{{ chart.title }}">
+        <img class="img" src="{% if chart.image_uri %}{{ chart.image_uri }}{% else %}file://{{ chart.image_path }}{% endif %}" alt="{{ chart.title }}">
+      {% elif chart.image_error %}
+        <h3>{{ chart.title }}</h3>
+        <p class="small">{{ chart.image_error }}</p>
       {% endif %}
     {% endfor %}
   </div>

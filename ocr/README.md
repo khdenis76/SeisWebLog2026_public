@@ -14,6 +14,8 @@ PySide6 desktop tool for SeisWebLog that:
 
 ## Run
 
+Install dependencies once using the root `run_it_first.bat` and root `requirements.txt`. Start OCR Studio with `tools\ocr_studio.bat`. Tesseract OCR must be installed separately (the installer offers it).
+
 ```bash
 python ocr/run_ocr_v3.py
 ```
@@ -36,7 +38,7 @@ The tool reads coordinates from:
 ## Notes
 - The ROI editor is included for manual config creation.
 - Sample config is in `ocr/configs/sample_rov_overlay.json`.
-- EasyOCR is preferred; pytesseract is used only as fallback.
+- OCR uses Tesseract via PyTesseract and OpenCV. EasyOCR / PyTorch is not required. Legacy JSON configs remain compatible.
 - Double-click a result row to open the source image.
 
 ## Current scope
