@@ -1,0 +1,77 @@
+/* Scoped to ROV only. Existing split/expand/collapse behavior is retained. */
+
+/* The original map size is kept unless it would overflow the visible screen. */
+#rov-workspace.swl-rov-map-fit :is(#rov-progress-map-wrap,#progress-map-container,#rov-progress-map-target) {
+  height: var(--swl-rov-map-height, 80vh) !important;
+}
+
+/* Only the three offset/ellipse dashboards use a bounded viewport.
+   Other BBOX timeseries and QC tabs keep their normal layout. */
+#rov-workspace :is(#gnss-delta-plot,#rov1-ins-usbl-plot,#rov2-ins-usbl-plot) {
+  box-sizing: border-box;
+  height: var(--swl-rov-offset-height, 70vh) !important;
+  min-height: 430px;
+  overflow: auto;
+  padding: 2px !important;
+}
+#rov-workspace :is(#gnss-delta-plot,#rov1-ins-usbl-plot,#rov2-ins-usbl-plot) > .bk-root {
+  width: 100%;
+  height: 100%;
+}
+
+@media (min-width: 1200px) {
+  #rov-workspace.swl-rov-left-fit #production-card:not(:has(#prod-card-toggle-btn[aria-expanded="false"])) {
+    display: flex;
+    flex-direction: column;
+    height: var(--swl-rov-left-height);
+    min-height: 0;
+    margin-bottom: 0 !important;
+  }
+
+  #rov-workspace.swl-rov-left-fit #production-card > .card-header {
+    flex: 0 0 auto;
+  }
+
+  #rov-workspace.swl-rov-left-fit #production-card:not(:has(#prod-card-toggle-btn[aria-expanded="false"])) > #prod-card-body:not(.d-none):not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto; /* safety net if KPI or action rows wrap */
+  }
+
+  #rov-workspace.swl-rov-left-fit #prod-card-body > #pills-tab {
+    flex: 0 0 auto;
+  }
+  #rov-workspace.swl-rov-left-fit #pills-tabContent {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  #rov-workspace.swl-rov-left-fit #pills-tabContent > .tab-pane.active {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  #rov-workspace.swl-rov-left-fit #pills-tabContent > :is(#pills-dsr,#pills-bbox-list).active {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+  #rov-workspace.swl-rov-left-fit :is(#pills-dsr,#pills-bbox-list).active > :not(#dsr-line-table-div):not(.bbox-file-table-container) {
+    flex: 0 0 auto;
+  }
+
+  /* Replace the legacy 50vh table limits. The table, not its buttons/header,
+     absorbs the extra space. Sticky table headings and both scrollbars survive. */
+  #rov-workspace.swl-rov-left-fit #pills-dsr.active > #dsr-line-table-div,
+  #rov-workspace.swl-rov-left-fit #pills-bbox-list.active > .bbox-file-table-container {
+    flex: 1 1 0;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 100px;
+    overflow: auto;
+  }
+}

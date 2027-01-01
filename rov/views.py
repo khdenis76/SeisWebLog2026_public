@@ -547,9 +547,11 @@ def rov_main_view(request):
     bbox_vessel_options = dsrdb.get_bbox_vessel_options()
     bbox_file_tbody = dsrdb.get_bbox_file_table()
     dsr_lines =dsrdb.get_rlsolution_lines()
+    from .sps_timestamp import project_sps_start_year
     return render(request,
                   "rov/rovpage.html",
                   {"project": project,
+                   "sps_project_start_year": project_sps_start_year(pdb.get_main().start_project),
                    "dsr_lines_body": dsr_lines_body,
                    "bbox_config_list": bbox_config_list,
                    "bbox_file_tbody": bbox_file_tbody,
@@ -1404,6 +1406,7 @@ def bbox_file_selected(request):
 
         elif plot_key == "gnss_delta":
             fig = bbgr.bokeh_gnss12_dxdy_ellipse(
+                compact_layout=True,
                 data=data,
                 title="GNSS Antenna Difference",
                 color_by="range",
@@ -2003,6 +2006,17 @@ def export_dsr_to_sps(request):
         if not project.can_view(request.user):
             return JsonResponse({"ok": False, "message": "Permission denied."}, status=403)
 
+        # SWL_SPS_DAY_NUMBERING_V1
+        from .sps_timestamp import SPSTimestampError, resolve_sps_day_options
+        try:
+            sps_day_mode, sps_start_year = resolve_sps_day_options(
+                request.POST.get("sps_day_mode"),
+                (request.POST.get("sps_start_year") or "").strip(),
+                pdb.get_main().start_project,
+            )
+        except SPSTimestampError as exc:
+            return JsonResponse({"ok": False, "message": str(exc), "files": []}, status=400)
+
         result = dsrdb.export_dsr_lines_to_sps(
             export_dir=export_dir,
             selected_lines=selected_lines,
@@ -2024,7 +2038,8 @@ def export_dsr_to_sps(request):
             xy_unit=xy_unit,
             z_unit=z_unit,
             timestamp_source=(request.POST.get("timestamp_source") or "deployment").strip(),
-            sps_start_year=(request.POST.get("sps_start_year") or "").strip(),
+            sps_start_year=sps_start_year,
+            sps_day_mode=sps_day_mode,
             tide_scope=(request.POST.get("tide_scope") or "none").strip(),
             tide_time_source=(request.POST.get("tide_time_source") or "deployment").strip(),
             tide_confirm=request.POST.get("tide_confirm") in ("1", "true", "on"),
@@ -2036,6 +2051,10 @@ def export_dsr_to_sps(request):
         return JsonResponse({
             "ok": True,
             "message": (result.get("message", "SPS export completed.") +
+                        (f" Day numbering: continuous (survey year {sps_start_year})."
+                         if sps_day_mode == "continuous" else
+                         " Day numbering: calendar-year reset (client convention)."
+                         if sps_day_mode == "calendar" else "") +
                         (" Project-specific automatic Point Depth used (decimal to 99; integer above 99)."
                          if sps_ver == "2" and request.POST.get("sps_point_depth_mode") == "integer_total" else "")),
             "files": result.get("files", []),
@@ -2052,6 +2071,8 @@ def export_dsr_to_sps(request):
                 "xy_unit":xy_unit,
                 "z_unit":z_unit,
                 "unit_factor": result.get("unit_factor"),
+                "sps_day_mode": sps_day_mode,
+                "sps_start_year": sps_start_year,
             },
         })
 
@@ -2307,6 +2328,7 @@ def bbox_plot_item(request):
 
         elif plot_key == "gnss_delta":
             fig = bbgr.bokeh_gnss12_dxdy_ellipse(
+                compact_layout=True,
                 data=data,
                 title="GNSS Antenna Difference",
                 color_by="range",
@@ -2318,6 +2340,7 @@ def bbox_plot_item(request):
 
         elif plot_key == "rov1_ins_usbl":
             fig = bbgr.bokeh_rov_ins_usbl_dxdy_ellipse(
+                compact_layout=True,
                 data=data,
                 pair="rov1",
                 **rov_qc_options,
@@ -2331,6 +2354,7 @@ def bbox_plot_item(request):
 
         elif plot_key == "rov2_ins_usbl":
             fig = bbgr.bokeh_rov_ins_usbl_dxdy_ellipse(
+                compact_layout=True,
                 data=data,
                 pair="rov2",
                 **rov_qc_options,

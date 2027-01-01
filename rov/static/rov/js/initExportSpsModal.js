@@ -79,7 +79,26 @@ export function initExportSpsModal() {
     modalEl.addEventListener("show.bs.modal", syncSps21Depth);
     syncSps21Depth();
 
+    // SWL_SPS_DAY_NUMBERING_V1
+    const dayMode = document.getElementById("sps-day-mode");
+    const startYear = document.getElementById("sps-start-year");
+    const yearGroup = document.getElementById("sps-day-year-group");
+    const calendarWarning = document.getElementById("sps-day-calendar-warning");
+    function syncSpsDayMode() {
+        const calendar = dayMode?.value === "calendar";
+        yearGroup?.classList.toggle("d-none", calendar);
+        calendarWarning?.classList.toggle("d-none", !calendar);
+        if (startYear) {
+            startYear.disabled = calendar;
+            startYear.required = !calendar && !startYear.dataset.projectYear;
+        }
+    }
+    dayMode?.addEventListener("change", syncSpsDayMode);
+    modalEl.addEventListener("show.bs.modal", syncSpsDayMode);
+    syncSpsDayMode();
+
     exportBtn.addEventListener("click", async () => {
+        if (startYear && !startYear.disabled && !startYear.reportValidity()) return;
         if (sps21PointDepth && !sps21PointDepth.disabled && !sps21PointDepth.reportValidity()) return;
         if (tideScope && tideScope.value !== "none" && !tideConfirm?.checked) {
             tideConfirm?.reportValidity();

@@ -8,7 +8,7 @@ import {initSourceQCMap} from "./initSourceQCMap.js";
 import {initSourceQCStats} from "./initSourceQCStats.js?v=20261231-source-polish";
 import {initDailyProductionTab} from "./initSourceDailyProduction.js?v=20261230-1";
 import {initSpsRowLinePlot} from "./initSpsRowLinePlot.js?v=20261231-line-report";
-import {initSourceUploadSubmit} from "./initSourceUploadModal.js?v=20261230-mfa2"
+import {initSourceUploadSubmit} from "./initSourceUploadModal.js?v=20270101-source-modal-osm1"
 import {initSpsTableAdvancedSort} from "./initSPSTableSortModal.js?v=20261230-4";
 import {initShotTableSort} from "./initShotTableSort.js";
 //import {initShotSummaryBackendFilters} from "./initShotTableFilterModal.js";

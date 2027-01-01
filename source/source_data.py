@@ -648,7 +648,7 @@ class SourceData:
             start_byte = 0
             import_mode = "full"
 
-            if use_tail_import and previous:
+            if use_tail_import and previous and previous.get("import_mode") != "smart":
                 prev_size = int(previous.get("file_size") or 0)
                 prev_last = int(previous.get("last_read_byte") or prev_size)
 
@@ -5234,6 +5234,7 @@ class SourceData:
                     SUM(Second) AS sps_Sum_Second,
                     SUM(Microsecond) AS sps_Sum_Microsecond
                 FROM SPSolution
+                WHERE (Line, Seq) IN (SELECT nav_line, seq FROM shot_agg)
                 GROUP BY SailLine, Line, Attempt, Seq
             )
             SELECT

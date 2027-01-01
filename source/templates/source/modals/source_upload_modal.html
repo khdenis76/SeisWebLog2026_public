@@ -1,11 +1,11 @@
 <!-- Source Upload Modal -->
-<div class="modal fade" id="sourceUploadModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+<div class="modal fade" id="sourceUploadModal" tabindex="-1" aria-hidden="true" aria-labelledby="source-upload-modal-title" data-bs-backdrop="static" data-bs-keyboard="false">
   <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
 
       <div class="modal-header py-2">
-        <h5 class="modal-title mb-0">
-          <i class="fas fa-upload me-2"></i>Load Source Files
+        <h5 class="modal-title mb-0" id="source-upload-modal-title">
+          <i class="fas fa-upload me-2" aria-hidden="true"></i><span id="source-upload-modal-title-text">Load Source Files</span>
         </h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
@@ -161,10 +161,27 @@
                 <div class="row g-2">
 
                   <div class="col-12">
-                    <div class="alert alert-secondary py-2 px-3 mb-1 small">
-                      Shot Table selected: STFiles incremental import options.
+                      <div class="alert alert-secondary py-2 px-3 mb-1 small">
+                        Choose an import mode. Smart import is recommended for complete daily SHOT exports.
+                      </div>
                     </div>
-                  </div>
+
+                    <div class="col-12">
+                      <div class="border rounded p-2 bg-body">
+                        <div class="form-check mb-1">
+                          <input class="form-check-input" type="checkbox"
+                                 id="shot-smart-import" name="shot_smart_import" value="1" checked>
+                          <label class="form-check-label small fw-semibold" for="shot-smart-import">
+                            Smart incremental import (recommended)
+                          </label>
+                        </div>
+                        <div class="form-text small mb-0">
+                          Scan the file to compare complete sail-line fingerprints.
+                          Insert new lines, replace modified lines only and keep unchanged or absent lines.
+                          The first import builds the baseline for existing data. Complete sail lines are required.
+                        </div>
+                      </div>
+                    </div>
 
                   <div class="col-12 col-lg-6">
                     <div class="border rounded p-2 h-100 bg-body">
@@ -264,7 +281,8 @@
 
                   <div class="col-12">
                     <div class="small text-muted mt-1">
-                      Append-only file → keep tail import on.
+                      Daily full export → keep Smart incremental import on.
+                      Append-only file → turn Smart off and enable tail import.
                       Corrected sail lines → enable Replace existing sail lines.
                       Reload manually deleted lines → enable Restore previously deleted sail lines and use a full scan.
                       Delete missing sail lines only when uploading a complete replacement snapshot of the original file.
@@ -293,6 +311,36 @@
         </div>
 
       </form>
+
+      <!-- SWL_SOURCE_SHOT_CONFIRM_BEGIN: one Bootstrap modal, two views -->
+      <div id="source-shot-confirm-panel" class="d-none">
+        <div class="modal-body">
+          <div class="d-flex align-items-start gap-3 mb-3">
+            <div class="rounded bg-warning-subtle text-warning-emphasis p-2 flex-shrink-0">
+              <i class="fa-solid fa-triangle-exclamation fa-lg" aria-hidden="true"></i>
+            </div>
+            <div>
+              <h6 class="fw-semibold mb-1" id="source-shot-confirm-heading">Smart incremental import</h6>
+              <p class="mb-0" id="source-shot-confirm-description"></p>
+            </div>
+          </div>
+          <div class="border rounded p-3 bg-body-tertiary mb-3">
+            <div class="small text-muted mb-1" id="source-shot-confirm-file-count"></div>
+            <div class="small text-break fw-semibold" id="source-shot-confirm-files"></div>
+          </div>
+          <div class="alert alert-warning small mb-0">
+            <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>
+            Upload complete sail lines only. Do not use partial shot ranges.
+          </div>
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-outline-secondary" id="source-shot-confirm-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary" id="source-shot-confirm-accept">
+            <i class="fa-solid fa-cloud-arrow-up me-1" aria-hidden="true"></i> Import
+          </button>
+        </div>
+      </div>
+      <!-- SWL_SOURCE_SHOT_CONFIRM_END -->
     </div>
   </div>
 </div>

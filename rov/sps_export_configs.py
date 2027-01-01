@@ -21,6 +21,8 @@ CHOICES = {
     "xy_unit": {"m", "ft", "usft"},
     "z_unit": {"m", "ft", "usft"},
     "timestamp_source": {"deployment", "recovery", "first_shot"},
+    # SWL_SPS_DAY_NUMBERING_V1
+    "sps_day_mode": {"continuous", "calendar"},
     "tide_scope": {"none", "dsr_only", "recdb_only", "all"},
     "tide_time_source": {"deployment", "recovery", "first_shot"},
     "sps_point_depth_mode": {"standard", "integer_total"},

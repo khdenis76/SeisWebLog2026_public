@@ -3737,6 +3737,7 @@ WHERE Area IS NOT NULL
             sps_point_depth_mode="standard",
             timestamp_source="deployment",
             sps_start_year=None,
+            sps_day_mode=None,  # SWL_SPS_DAY_NUMBERING_V1
             tide_scope="none",
             tide_time_source="deployment",
             tide_confirm=False,
@@ -4051,7 +4052,7 @@ WHERE Area IS NOT NULL
         try:
             df["SPS_TS"] = resolve_sps_timestamps(self.db_path, df, timestamp_source)
             df["JDay"], df["Hour"], df["Minute"], df["Second"] = sps_time_fields(
-                df["SPS_TS"], sps_start_year
+                df["SPS_TS"], sps_start_year, day_mode=sps_day_mode
             )
         except SPSTimestampError as exc:
             return {"ok": False, "message": str(exc), "files": [], "errors": {}}

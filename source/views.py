@@ -390,6 +390,14 @@ def source_upload_files(request):
             total_restored_deleted = 0
             total_replaced_lines = 0
             total_replaced_shots = 0
+            total_smart_new_lines = 0
+            total_smart_unchanged_lines = 0
+            total_smart_unchanged_shots = 0
+            total_smart_baseline_rows = 0
+            smart_seen_codes = set()
+            smart_refresh_lines = set()
+            smart_mode = str(request.POST.get("shot_smart_import") or "").strip().lower() in (
+                "1", "true", "on", "yes")
 
             use_tail_import = str(request.POST.get("shot_use_tail_import") or "").strip().lower() in (
             "1", "true", "on", "yes")
@@ -402,7 +410,11 @@ def source_upload_files(request):
 
             replace_existing_lines = str(request.POST.get("shot_replace_existing_lines") or "").strip().lower() in (
             "1", "true", "on", "yes")
-            if replace_existing_lines:
+            if smart_mode:
+                replace_existing_lines = False
+                use_tail_import = False
+                delete_missing_lines = False
+            elif replace_existing_lines:
                 use_tail_import = False
                 delete_missing_lines = False
 
@@ -418,17 +430,30 @@ def source_upload_files(request):
                 conn.execute("BEGIN IMMEDIATE;")
 
                 for f in files:
-                    res = sd.load_shot_table_h26_incremental(
-                        f,
-                        conn=conn,
-                        chunk_size=100000,
-                        use_tail_import=use_tail_import,
-                        track_line_bytes=track_line_bytes,
-                        delete_missing_lines=delete_missing_lines,
-                        restore_deleted_lines=restore_deleted_lines,
-                        replace_existing_lines=replace_existing_lines,
-                        debug=True,
-                    )
+                    if smart_mode:
+                        from .shot_smart_import import load_shot_table_smart
+                        res = load_shot_table_smart(
+                            sd, f, conn=conn, track_line_bytes=track_line_bytes,
+                            restore_deleted_lines=restore_deleted_lines,
+                            seen_codes=smart_seen_codes, debug=True,
+                        )
+                        total_smart_new_lines += int(res.get("new_lines") or 0)
+                        total_smart_unchanged_lines += int(res.get("unchanged_lines") or 0)
+                        total_smart_unchanged_shots += int(res.get("unchanged_shots") or 0)
+                        total_smart_baseline_rows += int(res.get("baseline_rows") or 0)
+                        smart_refresh_lines.update(res.get("refresh_lines") or [])
+                    else:
+                        res = sd.load_shot_table_h26_incremental(
+                            f,
+                            conn=conn,
+                            chunk_size=100000,
+                            use_tail_import=use_tail_import,
+                            track_line_bytes=track_line_bytes,
+                            delete_missing_lines=delete_missing_lines,
+                            restore_deleted_lines=restore_deleted_lines,
+                            replace_existing_lines=replace_existing_lines,
+                            debug=True,
+                        )
 
                     inserted_this = int(res.get("inserted") or 0)
                     duplicates_this = int(res.get("duplicates") or 0)
@@ -476,13 +501,22 @@ def source_upload_files(request):
                         "restored_deleted": restored_deleted_this,
                         "replaced_lines": replaced_lines_this,
                         "replaced_shots": replaced_shots_this,
+                        "new_lines": int(res.get("new_lines") or 0),
+                        "unchanged_lines": int(res.get("unchanged_lines") or 0),
+                        "unchanged_shots": int(res.get("unchanged_shots") or 0),
                         "changed_lines": len(lines_this),
                         "deleted_lines": len(deleted_this),
                         "tracked_lines": int(res.get("tracked_lines") or 0),
                     })
 
-                affected_lines = sorted(changed_lines | deleted_lines)
-                if affected_lines:
+                affected_lines = sorted(changed_lines | deleted_lines | smart_refresh_lines)
+                # Chunking avoids SQLite parameter limits on very large surveys.
+                if smart_mode:
+                    if affected_lines:
+                        conn.execute("CREATE INDEX IF NOT EXISTS idx_swl_sps_line_seq ON SPSolution(Line, Seq)")
+                    for i in range(0, len(affected_lines), 300):
+                        sd.refresh_shot_linesummary_lines(affected_lines[i:i+300], conn=conn)
+                elif affected_lines:
                     sd.refresh_shot_linesummary_lines(affected_lines, conn=conn)
 
             shot_line_data = sd.get_shot_line_summary()
@@ -506,6 +540,11 @@ def source_upload_files(request):
                 "replaced_lines": total_replaced_lines,
                 "replaced_shots": total_replaced_shots,
                 "replace_existing_lines": bool(replace_existing_lines),
+                "smart_import": smart_mode,
+                "smart_new_lines": total_smart_new_lines,
+                "smart_unchanged_lines": total_smart_unchanged_lines,
+                "smart_unchanged_shots": total_smart_unchanged_shots,
+                "smart_baseline_rows": total_smart_baseline_rows,
                 "use_tail_import": bool(use_tail_import),
                 "track_line_bytes": bool(track_line_bytes),
                 "delete_missing_lines": bool(delete_missing_lines),

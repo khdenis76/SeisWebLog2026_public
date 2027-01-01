@@ -195,9 +195,51 @@ def resolve_sps_timestamps(db_path, df, timestamp_source):
     return pd.Series(pd.to_datetime(best, utc=True), index=df.index)
 
 
-def sps_time_fields(timestamps, start_year=None):
-    """SPS day and HHMMSS. Optional survey start year allows continuous day count."""
-    if start_year in (None, ""):
+# SWL_SPS_DAY_NUMBERING_V1
+def project_sps_start_year(start_project):
+    """The stored survey start date, never the computer's current year."""
+    try:
+        # project_main.start_project is stored as ISO YYYY-MM-DD.
+        value = str(start_project or "").strip()
+        year = datetime.strptime(value, "%Y-%m-%d").year
+        return str(year) if 1900 <= year <= 2200 else ""
+    except (ValueError, TypeError):
+        return ""
+
+
+def resolve_sps_day_options(day_mode, start_year, start_project):
+    """Resolve the explicit selection to a validated year (or None).
+
+    No mode preserves existing API behavior, including the historical mixed-year
+    safety check. Explicit calendar mode is the operator's chosen reset convention.
+    """
+    if day_mode is None:
+        return None, start_year
+    if day_mode not in ("continuous", "calendar"):
+        raise SPSTimestampError("Invalid SPS day numbering mode.")
+    if day_mode == "calendar":
+        return day_mode, None
+
+    year = str(start_year or "").strip() or project_sps_start_year(start_project)
+    if len(year) != 4 or not year.isascii() or not year.isdigit() or not 1900 <= int(year) <= 2200:
+        raise SPSTimestampError(
+            "Continuous SPS numbering requires the original survey start year (1900–2200). "
+            "Set the project start date or enter a year in SPS Export."
+        )
+    return day_mode, year
+
+
+def sps_time_fields(timestamps, start_year=None, *, day_mode=None):
+    """Format day and HHMMSS from the original UTC timestamps."""
+    if day_mode not in (None, "continuous", "calendar"):
+        raise SPSTimestampError("Invalid SPS day numbering mode.")
+    if day_mode == "calendar":
+        # Explicit non-SEG option; day 001 on every January 1, also in mixed-year selections.
+        days = timestamps.dt.dayofyear
+    elif start_year in (None, ""):
+        if day_mode == "continuous":
+            raise SPSTimestampError("Enter the original SPS survey start year.")
+        # Legacy requests without an explicit mode must not silently reset across years.
         if timestamps.dt.year.nunique() > 1:
             raise SPSTimestampError(
                 "Timestamps span calendar years. Enter SPS survey start year for continuous day count."
@@ -213,5 +255,7 @@ def sps_time_fields(timestamps, start_year=None):
             raise SPSTimestampError("Invalid SPS survey start year.") from exc
         days = (timestamps.dt.normalize() - day0).dt.days + 1
     if not days.between(1, 999).all():
-        raise SPSTimestampError("SPS day count is outside 001–999. Check survey start year.")
+        raise SPSTimestampError(
+            "SPS day count is outside 001–999. Check the original survey start year."
+        )
     return days.astype(int), timestamps.dt.hour.astype(int), timestamps.dt.minute.astype(int), timestamps.dt.second.astype(int)

@@ -50,6 +50,92 @@ function setBusy(form, submitBtn, busy) {
   }
 }
 
+// Use one Bootstrap modal with a dedicated confirmation view. This avoids
+// stacked modal focus traps and preserves all selected files/options on Cancel.
+function confirmSourceShotImport(form, mode) {
+  const modal = document.getElementById("sourceUploadModal");
+  const panel = document.getElementById("source-shot-confirm-panel");
+  const title = document.getElementById("source-upload-modal-title-text");
+  const heading = document.getElementById("source-shot-confirm-heading");
+  const description = document.getElementById("source-shot-confirm-description");
+  const fileCount = document.getElementById("source-shot-confirm-file-count");
+  const fileList = document.getElementById("source-shot-confirm-files");
+  const cancel = document.getElementById("source-shot-confirm-cancel");
+  const accept = document.getElementById("source-shot-confirm-accept");
+  const dialog = modal?.querySelector(".modal-dialog");
+  const close = modal?.querySelector(".modal-header .btn-close");
+  if (!modal || !panel || !title || !heading || !description || !fileCount ||
+      !fileList || !cancel || !accept || !dialog || !close) {
+    showUploadMsg("The SHOT confirmation dialog is unavailable. Reload the page and try again.", "danger");
+    return Promise.resolve(false);
+  }
+  if (form.dataset.shotConfirmPending === "1") return Promise.resolve(false);
+  form.dataset.shotConfirmPending = "1";
+
+  const smart = mode === "smart";
+  const savedTitle = title.textContent;
+  const savedDialogClasses = dialog.className;
+  const savedFocus = document.activeElement;
+  const closeWasHidden = close.classList.contains("d-none");
+  const scrollBody = form.querySelector(".modal-body");
+  const scrollTop = scrollBody?.scrollTop || 0;
+
+  title.textContent = "Confirm SHOT import";
+  heading.textContent = smart ? "Smart incremental import" : "Replace existing sail lines";
+  description.textContent = smart
+    ? "New sail lines will be imported and only modified sail lines will be replaced. Unchanged and absent sail lines will be kept."
+    : "All existing shots for the sail lines in the selected files will be replaced. Sail lines absent from the files will be kept.";
+  const files = [...(document.getElementById("source-files")?.files || [])];
+  fileCount.textContent = "Selected " + (files.length === 1 ? "file" : "files") + " (" + files.length + ")";
+  fileList.textContent = files.length
+    ? files.slice(0, 3).map(file => file.name).join("; ") +
+      (files.length > 3 ? "  +" + (files.length - 3) + " more" : "")
+    : "No files selected";
+
+  dialog.classList.remove("modal-xl", "modal-lg", "modal-sm");
+  dialog.classList.add("modal-dialog-centered");
+  close.classList.add("d-none");
+  form.classList.add("d-none");
+  panel.classList.remove("d-none");
+  modal.setAttribute("aria-describedby", "source-shot-confirm-description");
+
+  return new Promise(resolve => {
+    let finished = false;
+    function finish(answer) {
+      if (finished) return;
+      finished = true;
+      cancel.removeEventListener("click", reject);
+      accept.removeEventListener("click", approve);
+      modal.removeEventListener("keydown", escape, true);
+      modal.removeEventListener("hide.bs.modal", reject);
+      panel.classList.add("d-none");
+      form.classList.remove("d-none");
+      dialog.className = savedDialogClasses;
+      title.textContent = savedTitle;
+      if (!closeWasHidden) close.classList.remove("d-none");
+      modal.removeAttribute("aria-describedby");
+      delete form.dataset.shotConfirmPending;
+      if (scrollBody) scrollBody.scrollTop = scrollTop;
+      if (!answer) savedFocus?.focus?.();
+      resolve(answer);
+    }
+    const reject = () => finish(false);
+    const approve = () => finish(true);
+    function escape(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        reject();
+      }
+    }
+    cancel.addEventListener("click", reject);
+    accept.addEventListener("click", approve);
+    modal.addEventListener("keydown", escape, true);
+    modal.addEventListener("hide.bs.modal", reject, {once: true});
+    cancel.focus();
+  });
+}
+
 export function initSourceUploadSubmit() {
   const form = document.getElementById("source-upload-form");
   const submitBtn = document.getElementById("source-upload-submit");
@@ -62,6 +148,7 @@ export function initSourceUploadSubmit() {
 
   form.addEventListener("submit", async function (e) {
     e.preventDefault();
+    if (form.dataset.shotConfirmPending === "1" || submitBtn.disabled) return;
     clearUploadMsg();
 
     if (!form.checkValidity()) {
@@ -86,13 +173,15 @@ export function initSourceUploadSubmit() {
     }
 
     if (type === "SHOT") {
-      if (fd.has("shot_replace_existing_lines")) {
+      if (fd.has("shot_smart_import")) {
         fd.delete("shot_use_tail_import");
         fd.delete("shot_delete_missing_lines");
-        if (!window.confirm(
-          "Replace all existing shots for every sail line found in the selected file(s)? " +
-          "Only proceed if each uploaded sail line is complete."
-        )) return;
+        fd.delete("shot_replace_existing_lines");
+        if (!(await confirmSourceShotImport(form, "smart"))) return;
+      } else if (fd.has("shot_replace_existing_lines")) {
+        fd.delete("shot_use_tail_import");
+        fd.delete("shot_delete_missing_lines");
+        if (!(await confirmSourceShotImport(form, "replace"))) return;
       }
       fd.delete("source_vessel_id");
       fd.delete("detect_vessel_by_seq");
@@ -172,7 +261,18 @@ export function initSourceUploadSubmit() {
         const skipped = Number(data.skipped_deleted || 0);
         const noop = (data.files || []).some(f => f.import_mode === "noop");
         const messages = [`SHOT import finished. Rows inserted: ${inserted}.`];
-        if (data.replace_existing_lines) {
+        if (data.smart_import) {
+          messages.push(
+            "Smart import: " + Number(data.smart_new_lines || 0) + " new lines, " +
+            Number(data.replaced_lines || 0) + " modified lines replaced, " +
+            Number(data.smart_unchanged_lines || 0) + " unchanged lines skipped (" +
+            Number(data.smart_unchanged_shots || 0).toLocaleString() + " shots)."
+          );
+          if (Number(data.smart_baseline_rows || 0)) {
+            messages.push("Baseline: " + Number(data.smart_baseline_rows).toLocaleString() +
+              " existing shots checked.");
+          }
+        } else if (data.replace_existing_lines) {
           const lines = Number(data.replaced_lines || 0);
           const removed = Number(data.replaced_shots || 0);
           messages.push(`Full replacement: ${lines} existing sail lines replaced, ${removed} old shots removed. Other sail lines kept.`);
@@ -183,10 +283,10 @@ export function initSourceUploadSubmit() {
         if (skipped) messages.push(`Manually deleted shots skipped: ${skipped}.`);
         if (noop) messages.push("Tail mode: no new bytes detected. For a re-import or a changed Sail Line Mask, turn off Read only new tail.");
         if (unparsed) messages.push(`Warning: ${unparsed} rows do not match the saved Sail Line Mask.`);
-        if (!inserted && !repaired && !duplicates && !noop && !skipped) {
+        if (!data.smart_import && !inserted && !repaired && !duplicates && !noop && !skipped) {
           messages.push("No new rows were found. Check the file format and import options.");
         }
-        showUploadMsg(messages.join(" "), unparsed || (!inserted && !repaired) ? "warning" : "success");
+        showUploadMsg(messages.join(" "), unparsed || (!data.smart_import && !inserted && !repaired) ? "warning" : "success");
       } else {
         showUploadMsg(
           `${data.file_type || type} uploaded successfully. Rows inserted: ${data.rows_inserted ?? 0}`,
@@ -223,16 +323,21 @@ export function initSourceUploadModal() {
 
   if (!fileType) return;
 
+  const smartLines = document.getElementById("shot-smart-import");
   const replaceLines = document.getElementById("shot-replace-existing-lines");
   const useTail = document.getElementById("shot-use-tail-import");
   const deleteMissing = document.getElementById("shot-delete-missing-lines");
 
   function updateShotReplaceUI() {
-    const replacing = (fileType.value || "").toUpperCase() === "SHOT" && !!replaceLines?.checked;
+    const isShot = (fileType.value || "").toUpperCase() === "SHOT";
+    const smart = isShot && !!smartLines?.checked;
+    if (smart && replaceLines) replaceLines.checked = false;
+    if (replaceLines) replaceLines.disabled = smart;
+    const replacing = isShot && !!replaceLines?.checked;
     [useTail, deleteMissing].forEach(el => {
       if (!el) return;
-      if (replacing) el.checked = false;
-      el.disabled = replacing;
+      if (smart || replacing) el.checked = false;
+      el.disabled = smart || replacing;
     });
   }
 
@@ -374,6 +479,7 @@ export function initSourceUploadModal() {
       // Match the HTML defaults on every fresh opening of the upload modal.
       if (detectBySeq) detectBySeq.checked = true;
       if (autoYear) autoYear.checked = false;
+      if (smartLines) smartLines.checked = true;
       if (replaceLines) replaceLines.checked = false;
       updateUI();
     });
@@ -388,6 +494,7 @@ export function initSourceUploadModal() {
     });
     detectBySeq && detectBySeq.addEventListener("change", updateDetectUI);
     autoYear && autoYear.addEventListener("change", updateAutoYearUI);
+    smartLines && smartLines.addEventListener("change", updateShotReplaceUI);
     replaceLines && replaceLines.addEventListener("change", updateShotReplaceUI);
     fileType.dataset.uiBound = "1";
   }

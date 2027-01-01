@@ -8,17 +8,18 @@ Production Monitor
 {% block extra_head %}
     <link rel="stylesheet" href="{% static 'production_monitor/css/template_matrix.css' %}?v=shooting-window-crosshair-v1">
     <script defer src="{% static 'production_monitor/js/matrix_crosshair.js' %}?v=1"></script>
+    <link rel="stylesheet" href="{% static 'css/swl_compact_page_headers.css' %}?v=20270101-1">
 {% endblock %}
 
 {% block content %}
 
-<div class="container-fluid py-2">
+<div class="container-fluid" id="swl-production-monitor">
 
   <!-- ===================================================== -->
   <!-- Header -->
   <!-- ===================================================== -->
 
-  <div class="card border-0 shadow-sm mb-2">
+  <div class="card border-0 shadow-sm mb-2 swl-monitor-main-header">
 
     <div class="card-body py-2 px-3">
 
@@ -26,19 +27,16 @@ Production Monitor
 
         <div class="d-flex align-items-center gap-2">
 
-          <div class="fs-3 text-success">
+          <div class="fs-3 text-success swl-monitor-icon" aria-hidden="true">
             <i class="fas fa-chart-line"></i>
           </div>
 
           <div>
 
-            <h4 class="mb-0 fw-bold">
-              Production Monitor
+            <h4 class="mb-0 fw-bold swl-monitor-title">
+              <span>Production Monitor</span>
+              {% if project %}<span class="swl-monitor-project">/ {{ project.name }}</span>{% endif %}
             </h4>
-
-            <div class="small text-muted">
-              Receiver deployment / source production monitoring
-            </div>
 
           </div>
 
@@ -66,28 +64,7 @@ Production Monitor
   <!-- Main content -->
   <!-- ===================================================== -->
 
-  <div class="card border-0 shadow-sm">
-
-    <div class="card-header bg-white py-2">
-
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-
-        <div class="fw-bold">
-
-          <i class="fas fa-table-cells-large me-1"></i>
-          Production Matrix
-
-        </div>
-
-        <div class="small text-muted">
-
-          Live project production overview
-
-        </div>
-
-      </div>
-
-    </div>
+  <div class="card border-0 shadow-sm swl-monitor-matrix">
 
     <div class="card-body p-2">
 

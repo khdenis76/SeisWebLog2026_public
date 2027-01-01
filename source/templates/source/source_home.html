@@ -9,6 +9,7 @@
    <link rel="stylesheet" href="{% static 'source/css/source_workspace.css' %}?v=20261231-report-refine">
    <link rel="stylesheet" href="{% static 'source/css/mfa_line_qc.css' %}?v=20261230-mfa2">
     <link rel="stylesheet" href="{% static 'source/css/source_compact_height.css' %}?v=1">
+    <link rel="stylesheet" href="{% static 'css/swl_compact_page_headers.css' %}?v=20270101-1">
 {% endblock %}
 {% block title %}SOURCE QC — {{ project.name }}{% endblock %}
 {% block content %}
@@ -26,19 +27,19 @@
 
   <div class="swl-source-grid" id="source-workspace-grid">
     <section class="swl-source-pane" id="source_left-rov-col" aria-labelledby="source-data-heading">
-      <div class="swl-source-pane-tools">
-        <button type="button" class="swl-source-icon-btn" id="source_toggle-left-rov-btn"
-                aria-label="Expand production data" title="Expand production data" aria-pressed="false">
-          <i class="fa-solid fa-expand" id="source_left-rov-toggle-icon" aria-hidden="true"></i>
-        </button>
-      </div>
       <div class="swl-source-panel swl-source-production-panel">
         <div class="swl-source-panel-header">
           <h2 id="source-data-heading"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Production</h2>
-          <button type="button" class="swl-source-icon-btn swl-source-collapse-btn" id="source-production-toggle"
-                  title="Collapse production" aria-label="Collapse production" aria-expanded="true" aria-controls="source-production-scroll">
-            <i class="fa-solid fa-minus" aria-hidden="true"></i>
-          </button>
+          <div class="swl-compact-panel-actions">
+            <button type="button" class="swl-source-icon-btn" id="source_toggle-left-rov-btn"
+                    aria-label="Expand production data" title="Expand production data" aria-pressed="false">
+              <i class="fa-solid fa-expand" id="source_left-rov-toggle-icon" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="swl-source-icon-btn swl-source-collapse-btn" id="source-production-toggle"
+                    title="Collapse production" aria-label="Collapse production" aria-expanded="true" aria-controls="source-production-scroll">
+              <i class="fa-solid fa-minus" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
         <div class="swl-source-production-scroll" id="source-production-scroll">
           {% include "source/cards/source_production_card.html" %}
@@ -74,7 +75,7 @@
 
 {% endblock %}
 {% block extra_js %}
-    <script type="module" src="{% static 'source/js/init.js' %}?v=20261231-separate-reports"></script>
+    <script type="module" src="{% static 'source/js/init.js' %}?v=20270101-source-modal-osm1"></script>
     <script type="module" src="{% static 'source/js/initMfaLineQc.js' %}?v=20261230-mfa2"></script>
     <script type="module" src="{% static 'source/js/sourceCompactHeight.js' %}?v=1"></script>
 {% endblock %}

@@ -3,13 +3,20 @@
         <h6 class="mb-0">
             <i class="fas fa-person-digging me-2"></i>Production
         </h6>
-        <button type="button"
-        class="btn btn-sm" title="Collapse production" aria-label="Collapse production"
-        id="prod-card-toggle-btn"
-        aria-controls="prod-card-body"
-        aria-expanded="true">
-  <i id="prod-toggle-icon" class="fas fa-window-minimize text-white"></i>
-</button>
+        <div class="swl-compact-panel-actions">
+          <button type="button" class="btn btn-sm btn-outline-secondary"
+                  id="toggle-left-rov-btn" aria-label="Expand production panel"
+                  title="Expand production panel" aria-expanded="false">
+              <i class="fas fa-expand" id="left-rov-toggle-icon"></i>
+          </button>
+          <button type="button"
+                  class="btn btn-sm" title="Collapse production" aria-label="Collapse production"
+                  id="prod-card-toggle-btn"
+                  aria-controls="prod-card-body"
+                  aria-expanded="true">
+            <i id="prod-toggle-icon" class="fas fa-window-minimize text-white"></i>
+          </button>
+        </div>
     </div><!--End of card-header -->
     <div class="card-body" id="prod-card-body">
         <ul class="nav nav-pills" id="pills-tab" role="tablist">

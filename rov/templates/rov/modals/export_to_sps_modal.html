@@ -510,14 +510,29 @@
                             deployment window and shooting-template sail lines. No substitute time is
                             exported when a shot cannot be found.
                         </div>
-                        <label class="form-label fw-semibold mt-3" for="sps-start-year">
-                            SPS survey start year (optional)
+                        <!-- SWL_SPS_DAY_NUMBERING_V1 -->
+                        <label class="form-label fw-semibold mt-3" for="sps-day-mode">
+                            SPS day numbering
                         </label>
-                        <input class="form-control" id="sps-start-year" name="sps_start_year"
-                               type="number" min="1900" max="2200" step="1" placeholder="e.g. 2026">
-                        <div class="form-text">
-                            Enter the original survey start year for continuous SPS day counts across New Year.
-                            Leave blank for ordinary calendar-year day numbers.
+                        <select class="form-select border-info" id="sps-day-mode" name="sps_day_mode">
+                            <option value="continuous" selected>Continuous across New Year (SEG standard)</option>
+                            <option value="calendar">Calendar year — restart at 001 on 1 January</option>
+                        </select>
+                        <div id="sps-day-year-group">
+                            <label class="form-label fw-semibold mt-2" for="sps-start-year">Survey start year (override)</label>
+                            <input class="form-control" id="sps-start-year" name="sps_start_year"
+                                   type="number" min="1900" max="2200" step="1"
+                                   placeholder="{% if sps_project_start_year %}Automatic: {{ sps_project_start_year }}{% else %}Enter original survey year{% endif %}"
+                                   data-project-year="{{ sps_project_start_year|default:'' }}">
+                            <div class="form-text">
+                                {% if sps_project_start_year %}Leave blank to use project start year {{ sps_project_start_year }}.{% else %}Set the project start date or enter the original survey year.{% endif %}
+                                The day count continues through 31 December without resetting.
+                            </div>
+                        </div>
+                        <div id="sps-day-calendar-warning" class="alert alert-warning py-2 mt-2 mb-0 d-none" role="note">
+                            Calendar mode restarts at 001 each January. This is a client-specific
+                            convention, not the SEG continuous-day rule. SPS records do not contain
+                            a separate year field; use year-specific delivery files where possible.
                         </div>
                     </div>
 

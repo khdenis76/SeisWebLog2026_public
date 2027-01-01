@@ -27,6 +27,9 @@
    {# SWL ALL ROV PLOT THEMES V1 #}
    <link rel="stylesheet" href="{% static 'rov/css/rov_all_plot_themes.css' %}?v=2-bbox-theme">
    <script defer src="{% static 'rov/js/rov_all_plot_themes.js' %}?v=2-bbox-theme"></script>
+    <link rel="stylesheet" href="{% static 'css/swl_compact_page_headers.css' %}?v=20270101-1">
+   <link rel="stylesheet" href="{% static 'rov/css/rov_workspace_fit.css' %}?v=20270101-fit1">
+   <script defer src="{% static 'rov/js/rov_workspace_fit.js' %}?v=20270101-fit1"></script>
 {% endblock %}
 {% block content %}
 <div class="container-fluid" id="rov-workspace">
@@ -54,13 +57,6 @@
 
     <div class="row rov-workspace-grid">
         <div class="col-4 " id="left-rov-col">
-            <div class="rov-pane-toolbar">
-                <button type="button" class="btn btn-sm btn-outline-secondary"
-                        id="toggle-left-rov-btn" aria-label="Expand production panel"
-                        title="Expand production panel" aria-expanded="false">
-                    <i class="fas fa-expand" id="left-rov-toggle-icon"></i>
-                </button>
-            </div>
             {% include 'rov/cards/productions_card.html' %}
 
         </div><!--End of left col-->

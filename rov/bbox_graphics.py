@@ -3050,6 +3050,7 @@ class BlackBoxGraphics(object):
             hist_bins: int = 60,
             hist_height: int = 170,
 
+            compact_layout: bool = False,
             is_show: bool = False,
             return_json: bool = False,
     ):
@@ -3523,10 +3524,15 @@ class BlackBoxGraphics(object):
         </div>
         """
 
-        stats_div = Div(text=stats_html, width=320)
+        # SWL_BBOX_COMPACT_OFFSET_V1: preserve existing report/default layout.
+        if compact_layout:
+            from rov.bbox_compact_offset_layout import build_compact_offset_dashboard
+            layout = build_compact_offset_dashboard(p, hist_list, stats_html, hist_height)
+        else:
+            stats_div = Div(text=stats_html, width=320)
 
-        left_col = column(stats_div, *hist_list, width=340)
-        layout = row(left_col, p, sizing_mode="stretch_both")
+            left_col = column(stats_div, *hist_list, width=340)
+            layout = row(left_col, p, sizing_mode="stretch_both")
 
         if is_show:
             show(layout)
@@ -3558,6 +3564,7 @@ class BlackBoxGraphics(object):
             reject_invalid_utm: bool = False,
             utm_filter_requested: bool = False,
 
+            compact_layout: bool = False,
             is_show: bool = False,
             return_json: bool = False,
     ):
@@ -4150,10 +4157,15 @@ class BlackBoxGraphics(object):
         </div>
         """
 
-        stats_div = Div(text=stats_html, width=320)
+        # SWL_BBOX_COMPACT_OFFSET_V1: preserve existing report/default layout.
+        if compact_layout:
+            from rov.bbox_compact_offset_layout import build_compact_offset_dashboard
+            layout = build_compact_offset_dashboard(p, hist_list, stats_html, hist_height)
+        else:
+            stats_div = Div(text=stats_html, width=320)
 
-        left_col = column(stats_div, *hist_list, width=340)
-        layout = row(left_col, p, sizing_mode="stretch_both")
+            left_col = column(stats_div, *hist_list, width=340)
+            layout = row(left_col, p, sizing_mode="stretch_both")
 
         if is_show:
             show(layout)

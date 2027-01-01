@@ -2,7 +2,7 @@
 const FIELDS = [
     "export_header", "use_seq", "use_line_fn", "use_line_seq",
     "seq", "pcode", "rov_export", "xy_unit", "z_unit",
-    "timestamp_source", "sps_start_year", "tide_scope", "tide_time_source",
+    "timestamp_source", "sps_day_mode", "sps_start_year", "tide_scope", "tide_time_source",
     "sps_ver", "how_exp", "sps_point_depth_mode", "sps_point_depth",
 ];
 const FIELD_SET = new Set(FIELDS);
@@ -86,6 +86,12 @@ export function initSpsExportConfigs(modal, form, getCSRFToken) {
             }
         }
         const values = {...defaults, ...settings};
+        // SWL_SPS_DAY_NUMBERING_V1: old presets used blank year for calendar mode.
+        // Preserve that convention; an explicit saved mode always wins.
+        if (!Object.prototype.hasOwnProperty.call(settings, "sps_day_mode") &&
+            Object.prototype.hasOwnProperty.call(settings, "sps_start_year")) {
+            values.sps_day_mode = settings.sps_start_year ? "continuous" : "calendar";
+        }
         for (const [key, value] of Object.entries(values)) {
             const list = controls(key);
             if (!list.length) continue;

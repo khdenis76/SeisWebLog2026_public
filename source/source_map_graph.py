@@ -849,11 +849,13 @@ class SourceMapGraphics:
                 sizing_mode="stretch_both",
                 match_aspect=True,
             )
-            if use_tiles:
-                _swl_add_maptiler_tile(p)
-
-            if use_tiles:
-                pass
+            # SWL_SOURCE_MAPTILER_TOGGLE_BEGIN: use the same shared provider as ROV.
+            basemap_tile_renderer = None
+            if use_tiles and transformer is not None:
+                basemap_tile_renderer = _swl_add_maptiler_tile(p)
+                if basemap_tile_renderer is not None:
+                    basemap_tile_renderer.visible = False
+            # SWL_SOURCE_MAPTILER_TOGGLE_END
 
             if show_shapes:
                 self.add_project_shapes_layers(p, default_src_epsg=default_epsg)
@@ -943,6 +945,33 @@ class SourceMapGraphics:
             # ----------------------------
             # --- Legend buttons (use exactly your working sample pattern)
             controls_items = []
+
+            from bokeh.models import Toggle
+            if basemap_tile_renderer is not None:
+                basemap_toggle = Toggle(
+                    label="Basemap tiles: Off",
+                    active=False,
+                    button_type="default",
+                    width=155,
+                )
+                basemap_toggle.js_on_change("active", CustomJS(
+                    args=dict(tile=basemap_tile_renderer),
+                    code="""
+                        tile.visible = cb_obj.active;
+                        cb_obj.label = cb_obj.active
+                            ? "Basemap tiles: On" : "Basemap tiles: Off";
+                        cb_obj.button_type = cb_obj.active ? "primary" : "default";
+                    """,
+                ))
+                controls_items.append(basemap_toggle)
+            else:
+                controls_items.append(Toggle(
+                    label="Basemap unavailable",
+                    active=False,
+                    disabled=True,
+                    button_type="default",
+                    width=155,
+                ))
 
             if p.legend and len(p.legend) > 0:
                 toggle_legend_btn = Button(label="Hide legend", button_type="primary", width=120)
