@@ -3714,6 +3714,74 @@ WHERE Area IS NOT NULL
             result.extend(make_status("H991" + "Coord. status final/prov".ljust(28), [], newline))
         return result
 
+    @staticmethod
+    def _stamp_sps_survey_period(header_lines, rows):
+        """Update H02 using the UTC timestamps actually written into this file."""
+        # SWL_SPS_H02_SURVEY_DATES_V1
+        from datetime import datetime
+        import re
+        import pandas as pd
+
+        if "SPS_TS" not in rows:
+            raise ValueError("H02: exported SPS timestamps are unavailable.")
+        timestamps = pd.to_datetime(rows["SPS_TS"], utc=True, errors="coerce")
+        if timestamps.empty or timestamps.isna().any():
+            raise ValueError("H02: exported SPS timestamps are missing or invalid.")
+        first_file_date = timestamps.min().date()
+        last_file_date = timestamps.max().date()
+
+        # H02 is the survey period; H021 is the issue date, not H02.
+        def is_h02(line):
+            return bool(re.match(r"^H02(?:[ \t]|0|$)", line))
+
+        def make_record(raw=None):
+            first_date = first_file_date
+            prefix = "H02 " + "Date of survey".ljust(28)
+            newline = default_newline
+            if raw is not None:
+                line = raw.rstrip("\r\n")
+                newline = raw[len(line):] or default_newline
+                # Preserve a configured survey start; it can predate this file.
+                # Accept fixed-column and older unpadded Date of survey records.
+                description = re.search(r"date\s+of\s+survey", line, re.I)
+                values = line[description.end():] if description else line[32:]
+                first_value = values.split(",", 1)[0].split(";", 1)[0].strip()
+                try:
+                    candidate = datetime.strptime(first_value, "%d.%m.%Y").date()
+                    if candidate <= last_file_date:
+                        first_date = candidate
+                except ValueError:
+                    pass
+                if line.startswith("H020"):
+                    prefix = "H020" + "Date of survey".ljust(28)
+                # Retain the original fixed-column description where possible.
+                if description and description.end() <= 32 and not line[description.end():32].strip():
+                    prefix = line[:32].ljust(32)
+
+            payload = first_date.strftime("%d.%m.%Y") + "," + last_file_date.strftime("%d.%m.%Y") + ";"
+            return (prefix + payload).ljust(80) + newline
+
+        default_newline = next(
+            ("\r\n" if raw.endswith("\r\n") else "\n"
+             for raw in header_lines if raw.endswith("\n")), "\n"
+        )
+        matches = [i for i, raw in enumerate(header_lines) if is_h02(raw)]
+        if len(matches) > 1:
+            raise ValueError("SPS header has duplicate H02 records. Correct the header template.")
+        result = list(header_lines)
+        if matches:
+            index = matches[0]
+            result[index] = make_record(result[index])
+        else:
+            # Insert after H00/H01 records and before H021 or other metadata.
+            index = next((i for i, raw in enumerate(result)
+                          if re.match(r"^H(?:02[1-9]|0[3-9]|[1-9][0-9])", raw)),
+                         len(result))
+            if index and not result[index - 1].endswith(("\r", "\n")):
+                result[index - 1] += default_newline
+            result.insert(index, make_record())
+        return result
+
     def export_dsr_lines_to_sps(
             self,
             export_dir,
@@ -4144,6 +4212,8 @@ WHERE Area IS NOT NULL
                 # Validate before opening/truncating any existing output.
                 file_header = self._set_sps_header_coordinate_status(
                     header_lines, kind, status_rows, _swl_export_date)
+            if file_header:
+                file_header = self._stamp_sps_survey_period(file_header, status_rows)
             with open(path, "w", encoding="utf-8") as out:
                 if file_header:
                     out.writelines(file_header)

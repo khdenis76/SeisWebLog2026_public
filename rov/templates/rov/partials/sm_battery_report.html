@@ -1,0 +1,74 @@
+<div class="card shadow-sm border-secondary-subtle">
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+      <div>
+        <h5 class="card-title mb-1">Survey Manager Battery Life Report</h5>
+        <p class="text-body-secondary small mb-0">Uses SM records imported into DSR in the active project. Runtime is estimated from activation or fallback timestamps.</p>
+      </div>
+      <span class="badge bg-info text-dark">SM · UTC</span>
+    </div>
+    <form id="sm-battery-report-form" data-url="{% url 'sm_battery_report' %}" data-config-url="{% url 'sm_battery_config' %}" data-project-id="{{ project.id }}">
+      {% csrf_token %}
+      <h6 class="mb-2">Battery endurance by node type</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle">
+          <thead><tr><th>Node type</th><th>Nominal days</th><th>Part numbers / ranges</th></tr></thead>
+          <tbody>
+            <tr><td>ZXPLR</td><td><input class="form-control form-control-sm" type="number" required name="cap_zxplr" value="135" min="1" max="365" aria-label="ZXPLR battery days"></td><td><input class="form-control form-control-sm" name="range_zxplr" value="290000001-297080001" maxlength="220" aria-label="ZXPLR part ranges"></td></tr>
+            <tr><td>MASS</td><td><input class="form-control form-control-sm" type="number" required name="cap_mass" value="130" min="1" max="365" aria-label="MASS battery days"></td><td class="small text-body-secondary">Remote Unit and AU QR Code present</td></tr>
+            <tr><td>Z700</td><td><input class="form-control form-control-sm" type="number" required name="cap_z700" value="60" min="1" max="365" aria-label="Z700 battery days"></td><td><input class="form-control form-control-sm" name="range_z700" value="268620004" maxlength="220" aria-label="Z700 part ranges"></td></tr>
+            <tr><td>OBX2-125</td><td><input class="form-control form-control-sm" type="number" required name="cap_obx" value="125" min="1" max="365" aria-label="OBX2 battery days"></td><td><input class="form-control form-control-sm" name="range_obx" value="20125" maxlength="220" aria-label="OBX2 part ranges"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h6 class="mb-2">Fallback start adjustments and warning thresholds</h6>
+      <div class="row g-2 mb-2">
+        <div class="col-6 col-xl-3"><label class="form-label small" for="sm-battery-mass-buffer">MASS buffer (days)</label><input class="form-control form-control-sm" id="sm-battery-mass-buffer" type="number" name="mass_buffer" min="-30" max="30" value="0" required></div>
+        <div class="col-6 col-xl-3"><label class="form-label small" for="sm-battery-obx-buffer">OBX2 buffer (days)</label><input class="form-control form-control-sm" id="sm-battery-obx-buffer" type="number" name="obx_buffer" min="-30" max="0" value="0" required></div>
+        <div class="col-6 col-xl-3"><label class="form-label small" for="sm-battery-critical">Critical (days)</label><input class="form-control form-control-sm" id="sm-battery-critical" type="number" name="critical" min="1" max="90" value="5" required></div>
+        <div class="col-6 col-xl-3"><label class="form-label small" for="sm-battery-warning">Warning (days)</label><input class="form-control form-control-sm" id="sm-battery-warning" type="number" name="warning" min="2" max="120" value="15" required></div>
+      </div>
+      <p class="small text-body-secondary mb-2">Start epoch is preferred. MASS without start epoch uses DSR deployment when available, then SM deployment. Negative buffers move fallback activation earlier. Positive MASS buffer delays activation. OBX2 allows negative or zero only.</p>
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="sm-battery-legacy" name="legacy_zxplr" checked>
+        <label class="form-check-label small" for="sm-battery-legacy">Use V5-compatible ZXPLR fallback for unmatched Remote Unit values (flagged in report)</label>
+      </div>
+      <div class="border rounded p-3 mb-3">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+          <h6 class="mb-0">Additional node models</h6>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="sm-battery-add-model"><i class="fa-solid fa-plus me-1"></i> Add model</button>
+        </div>
+        <p class="small text-body-secondary mb-2">Use a part-number, Remote Unit, or AU QR Code mask. <code>#</code> = one digit, <code>?</code> = any single character, <code>*</code> = any sequence. Separate alternatives with <code>;</code>. When more than one mask field is filled, every field must match. Custom models take priority over the built-in V5 rules; ambiguous matches are flagged.</p>
+        <p class="small text-body-secondary">Example: a part-number mask <code>98####</code> or Remote Unit mask <code>981234/*</code>. Both the raw and SeisWebLog-normalised Remote Unit formats are checked.</p>
+        <div id="sm-battery-model-rows" class="d-grid gap-2"></div>
+        <template id="sm-battery-model-template">
+          <div class="border rounded p-2 sm-battery-model">
+            <div class="row g-2">
+              <div class="col-6 col-xl-4"><label class="form-label small">Model name<input class="form-control form-control-sm" data-field="name" required maxlength="24" placeholder="New node type"></label></div>
+              <div class="col-6 col-xl-2"><label class="form-label small">Nominal days<input class="form-control form-control-sm" data-field="cap" type="number" required min="1" max="365" value="130"></label></div>
+              <div class="col-6 col-xl-3"><label class="form-label small">Start fallback<select class="form-select form-select-sm" data-field="start_mode"><option value="deploy_fallback">Deployment fallback</option><option value="start_only">Start time only</option></select></label></div>
+              <div class="col-6 col-xl-3"><label class="form-label small">Fallback buffer (d)<input class="form-control form-control-sm" data-field="buffer" type="number" required min="-30" max="30" value="0"></label></div>
+              <div class="col-12 col-xl-4"><label class="form-label small w-100">Part number mask<input class="form-control form-control-sm" data-field="part_mask" maxlength="160" placeholder="98####"></label></div>
+              <div class="col-12 col-xl-4"><label class="form-label small w-100">Remote Unit mask<input class="form-control form-control-sm" data-field="remote_mask" maxlength="160" placeholder="981234/*"></label></div>
+              <div class="col-12 col-xl-4"><label class="form-label small w-100">AU QR code mask<input class="form-control form-control-sm" data-field="au_mask" maxlength="160" placeholder="AU98*"></label></div>
+              <div class="col-auto"><label class="form-label small">Map symbol<select class="form-select form-select-sm" data-field="marker"><option value="hex">Hexagon</option><option value="cross">Cross</option><option value="inverted_triangle">Inverted triangle</option><option value="star">Star</option><option value="circle">Circle</option><option value="square">Square</option><option value="diamond">Diamond</option><option value="triangle">Triangle</option></select></label></div>
+              <div class="col-auto align-self-end mb-2"><button type="button" class="btn btn-sm btn-outline-danger sm-battery-remove-model"><i class="fa-solid fa-trash me-1"></i> Remove</button></div>
+            </div>
+          </div>
+        </template>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button type="button" class="btn btn-sm btn-success" id="sm-battery-save-config"><i class="fa-solid fa-floppy-disk me-1"></i> Save project configuration</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="sm-battery-load-config">Reload saved configuration</button>
+        </div>
+        <div class="small text-body-secondary mt-2">Shared project file: node_battery_models.json. Only project editors can save. Unsaved settings can be applied to an individual report.</div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary" data-format="pdf"><i class="fa-solid fa-file-pdf me-1"></i> Generate PDF</button>
+        <button type="submit" class="btn btn-outline-primary" data-format="html"><i class="fa-solid fa-file-code me-1"></i> Generate interactive HTML</button>
+        <button type="button" class="btn btn-outline-secondary" id="sm-battery-reset">Reset defaults</button>
+      </div>
+      <div class="small text-body-secondary mt-2">Report downloads use the current UTC snapshot and do not update DSR. Save settings explicitly to share them across the project.</div>
+      <div class="mt-3" id="sm-battery-report-status" role="status" aria-live="polite"></div>
+    </form>
+  </div>
+</div>

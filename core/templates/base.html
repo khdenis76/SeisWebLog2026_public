@@ -62,16 +62,21 @@
   
   
   {% block extra_js %}{% endblock %}
-<script type="module" src="{% static 'baseproject/js/app.js' %}"></script>
+<script type="module" src="{% static 'baseproject/js/app.js' %}?v=20270101-console-fix-v1"></script>
 <div id="versionToastContainer"
      class="toast-container position-fixed bottom-0 end-0 p-3">
 </div>
-<script src="{% static 'baseproject/js/version_check.js' %}"></script>
+<!-- SWL_VERSION_CHECKER_V2 -->
+<script src="{% static 'baseproject/js/version_check.js' %}?v=20270101-console-fix-v1"></script>
 <script>
-    VersionChecker.init({
+    if (window.VersionChecker && typeof window.VersionChecker.init === "function") {
+        window.VersionChecker.init({
         endpoint: "/api/version/",
         toastDelay: 12000
     });
+    } else {
+        console.warn("SeisWebLog version checker asset failed to load. Check Django static files.");
+    }
 </script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 // app.js
 
-import { initAllJSForRovUpload } from "../../rov/js/init.js";
+import { initAllJSForRovUpload } from "../../rov/js/init.js?v=20270101-console-fix-v1";
 import {initAllJSForBaseproject} from "./init.js";
 import { initAllJSForFleet } from "../../fleet/js/init.js";
 //import {initAllJSForSource} from "../../source/js/init.js";

@@ -7,7 +7,9 @@ export function initDailySMDaySelect() {
         "daily-sm-recovery-container"
     );
 
-    if (!dayInput || !deploymentContainer || !recoveryContainer) {
+    // SWL_SM_OPTIONAL_DOM_V2: this individual control is optional outside its SM view.
+    if (!dayInput) return;
+    if (!deploymentContainer || !recoveryContainer) {
         console.warn("SM daily elements were not found");
         return;
     }

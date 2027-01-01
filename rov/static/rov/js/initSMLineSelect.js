@@ -10,7 +10,9 @@ export function initSMLineSelect() {
     const recoveryContainer =
         document.getElementById("daily-sm-recovery-container");
 
-    if (!lineInput || !deploymentContainer || !recoveryContainer) {
+    // SWL_SM_OPTIONAL_DOM_V2: this individual control is optional outside its SM view.
+    if (!lineInput) return;
+    if (!deploymentContainer || !recoveryContainer) {
         console.warn("SM line filter elements were not found");
         return;
     }

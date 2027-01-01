@@ -6,6 +6,7 @@ from .views import rov_progress_map_item
 from .tide_views import rov_tide_prediction
 
 from .bbox_qc_report_views import bbox_qc_report
+from .battery_report_views import sm_battery_report, sm_battery_config
 # SWL_BBOX_QC_REPORT_V1
 from .sps_export_config_views import sps_export_config_api
 
@@ -40,6 +41,8 @@ urlpatterns = [
     path("dsr/sm/line",select_sm_line,name="select_sm_line"),
     path("dsr/export/sps",export_dsr_to_sps,name="export_dsr_to_sps"),
     path("dsr/line.selected",dsr_line_onclick,name="dsr_line_onclick"),
+    path("reports/sm-battery/", sm_battery_report, name="sm_battery_report"),
+    path("reports/sm-battery/config/", sm_battery_config, name="sm_battery_config"),
     path("dsr/battery_life/",load_battery_life_map,name="load_battery_life_map"),
     path("dsr/battery_days_left",load_battery_rest_days_map,name="load_battery_rest_days_map"),
     path("dsr/hist",load_dsr_historgram,name="load_dsr_historgram"),

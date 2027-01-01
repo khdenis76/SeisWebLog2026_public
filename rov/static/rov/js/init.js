@@ -24,6 +24,7 @@ import {initExportSpsModal} from "./initExportSpsModal.js";
 import {initTideModal} from "./initTideModal.js";
 // import {initDsrLineClick} from "./initDSRLineClick.js";
 import {initBatteryLifeMap,initBatteryLifeRestMap} from "./initBatteryLifeButton.js";
+import {initSMBatteryReport} from "./initSMBatteryReport.js";
 import {initDSRHistogram} from "./initDSRHistogram.js";
 import {initDSRLineSort} from "./initDSRLineSort.js";
 import {initLineMinMaxQc} from "./initLineMinMaxQCBtn.js";
@@ -39,8 +40,8 @@ import {initRecDbQcTabs} from "./initRecDbQcTabs.js";
 import {initPlotlyResize} from "./initPlotlyResize.js";
 import {initExportNodePositionReports} from "./initExportNodePositionReports.js";
 import {initPolarHistogramTabs} from "./initPolarHistogramTabs.js";
-import {initDailySMDaySelect} from "./initDailySMSelect.js";
-import {initSMLineSelect} from "./initSMLineSelect.js";
+import {initDailySMDaySelect} from "./initDailySMSelect.js?v=20270101-console-fix-v1";
+import {initSMLineSelect} from "./initSMLineSelect.js?v=20270101-console-fix-v1";
 
 
 
@@ -80,6 +81,7 @@ export function initAllJSForRovUpload() {
   initRecalcAllBBoxStats();
   initBatteryLifeMap();
   initBatteryLifeRestMap();
+  initSMBatteryReport();
   initDSRHistogram();
   initDSRLineSort();
   initLineMinMaxQc();
