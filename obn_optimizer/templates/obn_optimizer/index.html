@@ -41,7 +41,7 @@
 </style>
 <section id="obn">
 <small>SEISWEBLOG &nbsp; / &nbsp; {{ project }} &nbsp; / &nbsp; RECEIVER PREPLOT</small>
-<a class="btn btn-outline-info float-end" style="color:#75e8cb" href="?source=1">Source time planner →</a><h3>OBN route optimizer</h3>
+<a class="btn btn-outline-info float-end" style="color:#75e8cb" href="?source=1">Source time planner →</a><h3>{% include "partials/swl_app_icon.html" with icon_name="opt" icon_size=24 icon_gap=6 only %}OBN route optimizer</h3>
 <div class="grid"><form id="params">{% csrf_token %}
 <input type="hidden" name="project" value="{{ project.pk }}">
 <label>Display units

@@ -10,17 +10,17 @@
       </button>
       {% endblock %}
       <a class="swl-brand" href="{% url 'dashboard' %}" aria-label="SeisWebLog home">
-        <span class="swl-brand-mark"><i class="fa-solid fa-wave-square" aria-hidden="true"></i></span>
+        <span class="swl-brand-mark">{% include "partials/swl_app_icon.html" with icon_name="home" icon_size=26 icon_gap=0 only %}</span>
         <span class="swl-brand-name">SeisWebLog <span class="swl-version">v{{ APP_VERSION }}</span></span>
       </a>
     </div>
     <ul class="swl-quick-nav" aria-label="Quick access">
-      <li><a class="swl-quick-link" href="{% url 'projects' %}"><i class="fa-solid fa-folder-open" aria-hidden="true"></i><span>Projects</span></a></li>
+      <li><a class="swl-quick-link" href="{% url 'projects' %}">{% include "partials/swl_app_icon.html" with icon_name="projects" icon_size=19 icon_gap=0 only %}<span>Projects</span></a></li>
       {% if user.is_authenticated %}
-      <li><a class="swl-quick-link" href="{% url 'rov_main_view' %}"><i class="fa-solid fa-water" aria-hidden="true"></i><span>ROV OBN</span></a></li>
-      <li><a class="swl-quick-link" href="{% url 'source_home' %}"><i class="fa-solid fa-gun" aria-hidden="true"></i><span>Source</span></a></li>
-      <li><a class="swl-quick-link" href="{% url 'production_monitor:production_monitor_home' %}"><i class="fa-solid fa-chart-column" aria-hidden="true"></i><span>Production Monitor</span></a></li>
-      <li><a class="swl-quick-link" href="{% url 'obn_optimizer:planner' %}"><i class="fa-solid fa-route" aria-hidden="true"></i><span>Survey Opt</span></a></li>
+      <li><a class="swl-quick-link" href="{% url 'rov_main_view' %}">{% include "partials/swl_app_icon.html" with icon_name="rov" icon_size=19 icon_gap=0 only %}<span>ROV OBN</span></a></li>
+      <li><a class="swl-quick-link" href="{% url 'source_home' %}">{% include "partials/swl_app_icon.html" with icon_name="source" icon_size=19 icon_gap=0 only %}<span>Source</span></a></li>
+      <li><a class="swl-quick-link" href="{% url 'production_monitor:production_monitor_home' %}">{% include "partials/swl_app_icon.html" with icon_name="prod" icon_size=19 icon_gap=0 only %}<span>Production Monitor</span></a></li>
+      <li><a class="swl-quick-link" href="{% url 'obn_optimizer:planner' %}">{% include "partials/swl_app_icon.html" with icon_name="opt" icon_size=19 icon_gap=0 only %}<span>Survey Opt</span></a></li>
       {% endif %}
     </ul>
     <div class="swl-nav-actions">

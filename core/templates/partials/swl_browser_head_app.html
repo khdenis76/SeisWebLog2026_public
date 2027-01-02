@@ -1,0 +1,2 @@
+<title>{{ app_label }}{% if request.active_project.name %} – {{ request.active_project.name }}{% elif project.name %} – {{ project.name }}{% endif %}</title>
+{% include "partials/swl_browser_favicon_v2.html" with icon_name=icon_name only %}

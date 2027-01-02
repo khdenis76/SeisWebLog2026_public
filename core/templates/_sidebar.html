@@ -1,36 +1,36 @@
 {# SWL NAVIGATION V2 #}
 <div class="offcanvas offcanvas-start" tabindex="-1" id="sidebarOffcanvas" aria-labelledby="sidebarOffcanvasLabel">
   <div class="offcanvas-header">
-    <h5 class="offcanvas-title" id="sidebarOffcanvasLabel"><i class="fa-solid fa-wave-square me-2" aria-hidden="true"></i>SeisWebLog</h5>
+    <h5 class="offcanvas-title" id="sidebarOffcanvasLabel">{% include "partials/swl_app_icon.html" with icon_name="home" icon_size=24 icon_gap=7 only %}SeisWebLog</h5>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close menu"></button>
   </div>
   <div class="offcanvas-body">
     <nav aria-label="Sidebar navigation">
       <div class="sidebar-section-title">Project</div>
       <ul class="nav flex-column">
-        <li class="nav-item"><a class="nav-link" href="{% url 'projects' %}"><i class="fa-solid fa-folder-open" aria-hidden="true"></i>All Projects</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'base_project_settings' %}"><i class="fa-solid fa-shapes" aria-hidden="true"></i>Survey Management</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'projects' %}">{% include "partials/swl_app_icon.html" with icon_name="projects" icon_size=22 icon_gap=0 only %}All Projects</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'base_project_settings' %}">{% include "partials/swl_app_icon.html" with icon_name="settings" icon_size=22 icon_gap=0 only %}Survey Management</a></li>
       </ul>
       <div class="sidebar-section-title">QC &amp; Production</div>
       <ul class="nav flex-column">
-        <li class="nav-item"><a class="nav-link" href="{% url 'rov_main_view' %}"><i class="fa-solid fa-water" aria-hidden="true"></i>ROV OBN</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'source_home' %}"><i class="fa-solid fa-gun" aria-hidden="true"></i>SOURCE QC</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'production_monitor:production_monitor_home' %}"><i class="fa-solid fa-chart-column" aria-hidden="true"></i>PRODUCTION MONITOR</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'obn_optimizer:planner' %}"><i class="fa-solid fa-route" aria-hidden="true"></i>OBN Opt</a></li>
-        <li class="nav-item" title="Sound Velocity Profile"><a class="nav-link" href="{% url 'svp:home' %}"><i class="fa-solid fa-temperature-half" aria-hidden="true"></i>SVP</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'noar:noar_home' %}"><i class="fa-solid fa-table" aria-hidden="true"></i>NOAR</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'rov_main_view' %}">{% include "partials/swl_app_icon.html" with icon_name="rov" icon_size=22 icon_gap=0 only %}ROV OBN</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'source_home' %}">{% include "partials/swl_app_icon.html" with icon_name="source" icon_size=22 icon_gap=0 only %}SOURCE QC</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'production_monitor:production_monitor_home' %}">{% include "partials/swl_app_icon.html" with icon_name="prod" icon_size=22 icon_gap=0 only %}PRODUCTION MONITOR</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'obn_optimizer:planner' %}">{% include "partials/swl_app_icon.html" with icon_name="opt" icon_size=22 icon_gap=0 only %}OBN Opt</a></li>
+        <li class="nav-item" title="Sound Velocity Profile"><a class="nav-link" href="{% url 'svp:home' %}">{% include "partials/swl_app_icon.html" with icon_name="svp" icon_size=22 icon_gap=0 only %}SVP</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'noar:noar_home' %}">{% include "partials/swl_app_icon.html" with icon_name="noar" icon_size=22 icon_gap=0 only %}NOAR</a></li>
       </ul>
       <div class="sidebar-section-title">QC reports</div>
       <ul class="nav flex-column">
-        <li class="nav-item"><a class="nav-link" href="{% url 'reports:home' %}"><i class="fa-solid fa-chart-line" aria-hidden="true"></i>Daily Monthly Weekly</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'statistics_report:dashboard' %}"><i class="fa-solid fa-chart-column" aria-hidden="true"></i>Receiver Statistics</a></li>
-        <li class="nav-item"><a class="nav-link" href="#"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>Production Log</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'reports:home' %}">{% include "partials/swl_app_icon.html" with icon_name="reports" icon_size=22 icon_gap=0 only %}Daily Monthly Weekly</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'statistics_report:dashboard' %}">{% include "partials/swl_app_icon.html" with icon_name="stat" icon_size=22 icon_gap=0 only %}Receiver Statistics</a></li>
+        <li class="nav-item"><a class="nav-link" href="#">{% include "partials/swl_app_icon.html" with icon_name="logs" icon_size=22 icon_gap=0 only %}Production Log</a></li>
       </ul>
       <div class="sidebar-section-title">Service</div>
       <ul class="nav flex-column">
-        <li class="nav-item"><a class="nav-link" href="{% url 'project_users_members' %}"><i class="fa-solid fa-users" aria-hidden="true"></i>Users</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'fleet:vessel_page' %}"><i class="fa-solid fa-ship" aria-hidden="true"></i>Vessels</a></li>
-        <li class="nav-item"><a class="nav-link" href="{% url 'log_viewer' %}"><i class="fa-solid fa-file-lines" aria-hidden="true"></i>Logs</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'project_users_members' %}">{% include "partials/swl_app_icon.html" with icon_name="users" icon_size=22 icon_gap=0 only %}Users</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'fleet:vessel_page' %}">{% include "partials/swl_app_icon.html" with icon_name="fleet" icon_size=22 icon_gap=0 only %}Vessels</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'log_viewer' %}">{% include "partials/swl_app_icon.html" with icon_name="logs" icon_size=22 icon_gap=0 only %}Logs</a></li>
         <li class="nav-item"><a class="nav-link" href="{% url 'admin:index' %}"><i class="fa-solid fa-user-shield" aria-hidden="true"></i>Admin Panel</a></li>
       </ul>
     </nav>

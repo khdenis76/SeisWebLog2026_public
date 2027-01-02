@@ -32,7 +32,7 @@
 <section id="srcPlan">
 <a href="./" style="float:right">← OBN route optimizer</a>
 <small>SEISWEBLOG &nbsp; / &nbsp; {{ project }} &nbsp; / &nbsp; SOURCE PREPLOT</small>
-<h3>Source time planner</h3>
+<h3>{% include "partials/swl_app_icon.html" with icon_name="opt" icon_size=24 icon_gap=6 only %}Source time planner</h3>
 {% if not layouts %}<p>No source points found. Load your SPPreplot data in the active project and reload this page.</p>{% else %}
 <div class="layout"><form id="sf">{% csrf_token %}
 <label>Tier / point index<select name="layout"></select></label>

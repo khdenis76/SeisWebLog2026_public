@@ -2,7 +2,7 @@
 {% block title %}Battery Life — SeisWebLog{% endblock %}
 {% block extra_head %}{{ resources|safe }}{% endblock %}
 {% block content %}
-<div class="container-fluid py-3"><div class="d-flex flex-wrap gap-2 align-items-center mb-3"><h4 class="me-auto">ROV OBN / Battery Life</h4><a class="btn btn-outline-secondary" href="{% url 'rov_main_view' %}">Back to ROV</a><a class="btn btn-outline-primary" href="?format=pdf">PDF report</a><a class="btn btn-outline-primary" href="?format=html">Interactive HTML report</a></div>
+<div class="container-fluid py-3"><div class="d-flex flex-wrap gap-2 align-items-center mb-3"><h4 class="me-auto">{% include "partials/swl_app_icon.html" with icon_name="rov" icon_size=22 icon_gap=5 only %}ROV OBN / Battery Life</h4><a class="btn btn-outline-secondary" href="{% url 'rov_main_view' %}">Back to ROV</a><a class="btn btn-outline-primary" href="?format=pdf">PDF report</a><a class="btn btn-outline-primary" href="?format=html">Interactive HTML report</a></div>
 <div class="row g-2 mb-3">{% for name,value in summary %}<div class="col"><div class="card p-3"><small>{{ name }}</small><h4>{{ value }}</h4></div></div>{% endfor %}</div>
 <details class="card p-3 mb-3"><summary>Node model settings</summary><p>Use RU+AU, numeric part number/range, or wildcard masks. Start: SM or deployment. Allowance is additional elapsed days. Overlapping masks are flagged.</p><form method="post">{% csrf_token %}<textarea class="form-control font-monospace" name="models" rows="16" required>{{ models }}</textarea><button class="btn btn-primary mt-2">Save project settings</button></form></details>
 {{ div|safe }}{{ script|safe }}<h5 class="mt-3">Priority nodes / QC (first 200)</h5><div class="table-responsive">{{ table|safe }}</div></div>

@@ -1,0 +1,36 @@
+{# SWL browser tab routing: standard Django template tags only. #}
+{% if request.path_info == "/project/base/logs" or request.path_info|slice:":19" == "/project/base/logs/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="Logs" icon_name="logs" %}
+{% elif request.path_info == "/project/optimizer" or request.path_info|slice:":19" == "/project/optimizer/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="OPT" icon_name="opt" %}
+{% elif request.path_info == "/project/rov" or request.path_info|slice:":13" == "/project/rov/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="ROV" icon_name="rov" %}
+{% elif request.path_info == "/project/base" or request.path_info|slice:":14" == "/project/base/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="Survey Management" icon_name="settings" %}
+{% elif request.path_info == "/project/settings" or request.path_info|slice:":18" == "/project/settings/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="Survey Management" icon_name="settings" %}
+{% elif request.path_info == "/project/users" or request.path_info|slice:":15" == "/project/users/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="Users" icon_name="users" %}
+{% elif request.path_info == "/source" or request.path_info|slice:":8" == "/source/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="SOURCE" icon_name="source" %}
+{% elif request.path_info == "/svp" or request.path_info|slice:":5" == "/svp/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="SVP" icon_name="svp" %}
+{% elif request.path_info == "/noar" or request.path_info|slice:":6" == "/noar/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="NOAR" icon_name="noar" %}
+{% elif request.path_info == "/production-monitor" or request.path_info|slice:":20" == "/production-monitor/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="Production Monitor" icon_name="prod" %}
+{% elif request.path_info == "/statistics-report" or request.path_info|slice:":19" == "/statistics-report/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="Receiver Statistics" icon_name="stat" %}
+{% elif request.path_info == "/reports" or request.path_info|slice:":9" == "/reports/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="Reports" icon_name="reports" %}
+{% elif request.path_info == "/fleet" or request.path_info|slice:":7" == "/fleet/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="Vessels" icon_name="fleet" %}
+{% elif request.path_info == "/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="SeisWebLog" icon_name="home" %}
+{% elif request.path_info == "/projects" or request.path_info == "/projects/" %}
+  {% include "partials/swl_browser_head_app.html" with app_label="Projects" icon_name="projects" %}
+{% elif request.path_info|slice:":10" == "/projects/" %}
+  {% include "partials/swl_browser_favicon_v2.html" with icon_name="projects" only %}
+{% else %}
+  {% include "partials/swl_browser_favicon_v2.html" with icon_name="home" only %}
+{% endif %}

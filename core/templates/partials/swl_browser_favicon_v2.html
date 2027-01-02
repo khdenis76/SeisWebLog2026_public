@@ -1,0 +1,8 @@
+{% load static %}
+{% with icon_base="swl_favicons/"|add:icon_name %}
+<link rel="icon" href="{% static icon_base|add:'.ico' %}?v=20270102-2" type="image/x-icon">
+<link rel="icon" href="{% static icon_base|add:'-16.png' %}?v=20270102-2" type="image/png" sizes="16x16">
+<link rel="icon" href="{% static icon_base|add:'-32.png' %}?v=20270102-2" type="image/png" sizes="32x32">
+<link rel="icon" href="{% static icon_base|add:'-48.png' %}?v=20270102-2" type="image/png" sizes="48x48">
+<link rel="icon" href="{% static icon_base|add:'-64.png' %}?v=20270102-2" type="image/png" sizes="64x64">
+{% endwith %}

@@ -4,7 +4,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}SeisWebLog {% endblock %}</title>
+  {# SWL_BROWSER_TABS_V2 #}
+  {% if request.path_info == "/project/base/logs" or request.path_info|slice:":19" == "/project/base/logs/" or request.path_info == "/project/optimizer" or request.path_info|slice:":19" == "/project/optimizer/" or request.path_info == "/project/rov" or request.path_info|slice:":13" == "/project/rov/" or request.path_info == "/project/base" or request.path_info|slice:":14" == "/project/base/" or request.path_info == "/project/settings" or request.path_info|slice:":18" == "/project/settings/" or request.path_info == "/project/users" or request.path_info|slice:":15" == "/project/users/" or request.path_info == "/source" or request.path_info|slice:":8" == "/source/" or request.path_info == "/svp" or request.path_info|slice:":5" == "/svp/" or request.path_info == "/noar" or request.path_info|slice:":6" == "/noar/" or request.path_info == "/production-monitor" or request.path_info|slice:":20" == "/production-monitor/" or request.path_info == "/statistics-report" or request.path_info|slice:":19" == "/statistics-report/" or request.path_info == "/reports" or request.path_info|slice:":9" == "/reports/" or request.path_info == "/fleet" or request.path_info|slice:":7" == "/fleet/" or request.path_info == "/" or request.path_info == "/projects" or request.path_info == "/projects/" %}{% else %}<title>{% block title %}SeisWebLog {% endblock %}</title>{% endif %}
+  {% include "partials/swl_browser_head.html" %}
 
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet">

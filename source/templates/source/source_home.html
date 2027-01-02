@@ -17,7 +17,7 @@
 <div class="swl-source" id="source-workspace" data-layout="split" data-totals-url="{% url 'source_home' %}?workspace_totals=1">
   <header class="swl-source-header">
     <div class="swl-source-title">
-      <h1><i class="fa-solid fa-database" aria-hidden="true"></i> SOURCE QC</h1>
+      <h1>{% include "partials/swl_app_icon.html" with icon_name="source" icon_size=22 icon_gap=5 only %} SOURCE QC</h1>
       <span class="swl-source-project"><span aria-hidden="true">/</span> {{ project.name }}</span>
     </div>
     <button type="button" class="btn swl-source-primary" data-bs-toggle="modal" data-bs-target="#sourceUploadModal">
