@@ -1,5 +1,5 @@
 <h6> DAILY DEPLOYMENT</h6>
-<div class="table-scroll" id="deployment-daily-production" style="height: 20vh">
+<div class="table-scroll" id="deployment-daily-production">
 
     <table class="table table-hover table-striped-columns">
         <thead>
@@ -18,12 +18,14 @@
                   <th>{{ d.LRP }}</th>
                   <th>{{ d.TotalNodes }}</th>
                   </tr>
+              {% empty %}
+                  <tr><td colspan="5" class="text-center text-muted py-3">No deployment records for selected date.</td></tr>
               {% endfor %}
         </tbody>
     </table>
 </div>
 <h6> DAILY RECOVERY</h6>
-<div class="table-scroll" id="recovery-daily-production" style="height: 20vh">
+<div class="table-scroll" id="recovery-daily-production">
      <table class="table table-hover table-striped-columns">
         <thead>
                <th>ROV</th>
@@ -41,6 +43,8 @@
                   <th>{{ r.LRP }}</th>
                   <th>{{ r.TotalNodes }}</th>
                   </tr>
+              {% empty %}
+                  <tr><td colspan="5" class="text-center text-muted py-3">No recovery records for selected date.</td></tr>
               {% endfor %}
         </tbody>
     </table>

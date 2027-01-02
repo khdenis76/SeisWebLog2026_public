@@ -1,9 +1,9 @@
 {% if mode == "Recovery" %}
-<div class="small text-muted mb-2">SM exports provide one ActualX/Y/Z position, not separate measured recovery coordinates. Values are shown only for picked-up nodes; verify that the file represents the intended recovery position.</div>
+<div class="small text-muted swl-sm-note">SM exports provide one ActualX/Y/Z position, not separate measured recovery coordinates. Values are shown only for picked-up nodes; verify that the file represents the intended recovery position.</div>
 {% else %}
-<div class="small text-muted mb-2">SM positions are shown for deployed nodes not yet marked picked up. The export has only one ActualX/Y/Z position.</div>
+<div class="small text-muted swl-sm-note">SM positions are shown for deployed nodes not yet marked picked up. The export has only one ActualX/Y/Z position.</div>
 {% endif %}
-<div class="table-responsive h-100">
+<div class="table-responsive swl-sm-data-scroll">
     <table
         id="dep-sm-daily-table"
         class="table table-sm table-striped table-hover table-bordered align-middle mb-0"
@@ -105,7 +105,7 @@
                 </tr>
             {% empty %}
                 <tr>
-                    <td colspan="15" class="text-center text-muted py-4">
+                    <td colspan="16" class="text-center text-muted py-4">
                         No SM data found for {{ selected_day }}.
                     </td>
                 </tr>

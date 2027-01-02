@@ -31,13 +31,13 @@
         <div class="swl-source-panel-header">
           <h2 id="source-data-heading"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Production</h2>
           <div class="swl-compact-panel-actions">
-            <button type="button" class="swl-source-icon-btn" id="source_toggle-left-rov-btn"
-                    aria-label="Expand production data" title="Expand production data" aria-pressed="false">
-              <i class="fa-solid fa-expand" id="source_left-rov-toggle-icon" aria-hidden="true"></i>
-            </button>
             <button type="button" class="swl-source-icon-btn swl-source-collapse-btn" id="source-production-toggle"
                     title="Collapse production" aria-label="Collapse production" aria-expanded="true" aria-controls="source-production-scroll">
               <i class="fa-solid fa-minus" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="swl-source-icon-btn" id="source_toggle-left-rov-btn"
+                    aria-label="Expand production data" title="Expand production data" aria-pressed="false">
+              <i class="fa-solid fa-expand" id="source_left-rov-toggle-icon" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -61,6 +61,7 @@
 {% include "source/partials/_shot_delete_toast.html" %}
 {% include "source/partials/shot_table_recalc_toast.html" %}
 {% include "source/modals/source_upload_modal.html" %}
+{% include "source/modals/source_sps_export_modal.html" %}
 {% include "source/modals/delete_sps_modal.html" %}
 {% include "source/modals/sps_table_filter_modal.html" %}
 {% include "source/modals/sps_sort_modal.html" %}

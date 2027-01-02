@@ -1,3 +1,5 @@
+// SWL_FILTER_SELECTION_V1
+import { visibleDsrChecks } from "../../baseproject/js/filterSelection.js?v=1";
 import { initSpsExportConfigs } from "./initSpsExportConfigs.js";
 // initExportSpsModal.js
 import { getCSRFToken } from "../../baseproject/js/csrf.js";
@@ -108,7 +110,7 @@ export function initExportSpsModal() {
         if (!url) return;
 
         const selectedLines = Array.from(
-            document.querySelectorAll(".dsr-line-checkbox:checked")
+            visibleDsrChecks(true)
         )
             .map((cb) => cb.value || cb.dataset.line)
             .filter(Boolean);

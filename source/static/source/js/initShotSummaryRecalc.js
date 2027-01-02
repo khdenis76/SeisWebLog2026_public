@@ -53,7 +53,7 @@ export function initShotSummaryRecalc() {
         const tbody = getTbody();
         if (!tbody) return [];
 
-        return qsa("tr[data-line-code]", tbody).filter((row) => row.offsetParent !== null);
+        return qsa("tr[data-line-code]", tbody).filter((row) => !row.classList.contains("d-none") && !row.hidden && row.style.display !== "none");
     }
 
     function getSelectedLineCodes() {
@@ -241,5 +241,9 @@ export function initShotSummaryRecalc() {
         confirmBtn.addEventListener("click", recalcSelectedLines);
     }
 
+    // SWL_FILTER_SELECTION_V1
+    tbody?.addEventListener("source:rows-updated", updateRecalcButtonState);
+    document.getElementById("summary-tab")?.addEventListener("shown.bs.tab", updateRecalcButtonState);
+    if (tbody) new MutationObserver(updateRecalcButtonState).observe(tbody, {childList:true});
     updateRecalcButtonState();
 }

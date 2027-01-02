@@ -22,7 +22,7 @@ class BaseProjectUploadForm(forms.Form):
     """
 
     file_type = forms.ChoiceField(
-        choices=BaseProjectFile.FILE_TYPE_CHOICES,
+        choices=list(BaseProjectFile.FILE_TYPE_CHOICES) + [("HDR_SRC_1", "Source SPS 1.0 header"), ("HDR_SRC_21", "Source SPS 2.1 header")],
         label="File type",
         widget=forms.Select(attrs={"class": "form-select"}),
     )

@@ -11,6 +11,21 @@ export function initPreplotUpload() {
   const hdr_editor1 = document.getElementById("sps-header1")
   const hdr_editor2 = document.getElementById("sps-header21")
   if (!form) return;
+  const fileTypeField = form.querySelector('[name="file_type"]');
+  const revisionField = form.querySelector('[name="sps_revision"]');
+  const fileField = form.querySelector('[name="files"]');
+  const isSourceHeader = () => ["HDR_SRC_1", "HDR_SRC_21"].includes(fileTypeField?.value);
+  function syncSourceHeaderFields() {
+    const isHeader = isSourceHeader();
+    if (revisionField) revisionField.disabled = isHeader;
+    if (fileField) {
+      if (isHeader && fileField.files.length > 1) fileField.value = "";
+      fileField.multiple = !isHeader;
+    }
+  }
+  form.addEventListener("change", syncSourceHeaderFields);
+  syncSourceHeaderFields();
+
   let lottieAnim = null;
 
 function initLoadingLottie() {
@@ -82,6 +97,12 @@ function initLoadingLottie() {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
 
+    
+    if (isSourceHeader()) {
+      const suffix = fileTypeField.value === "HDR_SRC_1" ? "1" : "21";
+      const current = document.getElementById("source_sps_header" + suffix);
+      if (current?.textContent.trim() && !window.confirm("Replace the existing Source SPS " + (suffix === "1" ? "1.0" : "2.1") + " project header?")) return;
+    }
     const formData = new FormData(form);
     const fileType = formData.get("file_type"); // SRC_SPS / REC_SPS / HDR_SPS
 
@@ -154,6 +175,23 @@ function initLoadingLottie() {
 
       // If your view returns non-JSON, this will throw and still close modal in finally
       const data = await resp.json();
+      // SWL_SOURCE_PROJECT_HEADERS_V1: update only the uploaded Source tab.
+      if (data.source_header_version === "1" || data.source_header_version === "2") {
+        const suffix = data.source_header_version === "1" ? "1" : "21";
+        const box = document.getElementById("source_sps_header" + suffix);
+        if (box) box.textContent = data.source_header_text || "";
+        const empty = document.getElementById("source_sps_header" + suffix + "_empty");
+        if (empty) empty.hidden = Boolean(data.source_header_text);
+        const outer = document.getElementById("pills-header-tab");
+        const inner = document.getElementById("v-pills-source-sps" + suffix + "-tab");
+        if (outer) bootstrap.Tab.getOrCreateInstance(outer).show();
+        if (inner) bootstrap.Tab.getOrCreateInstance(inner).show();
+        showUploadToast({title: "Upload completed", body: "Source SPS " + (suffix === "1" ? "1.0" : "2.1") + " header saved.", delay: 8000});
+        form.reset();
+        form.dispatchEvent(new Event("change"));
+        return;
+      }
+
       if (data.preplot_map) {
           renderBokehInto("preplot-map-div", data.preplot_map);
       }
@@ -197,6 +235,7 @@ function initLoadingLottie() {
       showUploadToast({ title: "Upload completed", body, delay: 8000 });
 
       form.reset();
+      syncSourceHeaderFields();
     } catch (err) {
       console.error(err);
 

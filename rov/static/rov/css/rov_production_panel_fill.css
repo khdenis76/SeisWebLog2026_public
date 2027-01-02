@@ -1,0 +1,124 @@
+/* SWL_PRODUCTION_PANEL_HEIGHT_V1
+   SM and Daily Production use the same measured left-panel height as DSR/BBOX.
+   Scoped to ROV's production card. Do not change individual data/record rows. */
+
+/* On narrow/short screens the card is naturally stacked. Use the screen
+   height for a usable scroll viewport without imposing limits on the page. */
+#rov-workspace #production-card :is(#daily-sm-container,#daily-sm-recovery-container) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: max(240px, calc(100vh - 260px)) !important;
+  height: max(240px, calc(100dvh - 260px)) !important;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden !important;
+}
+#rov-workspace #production-card .swl-sm-note {
+  flex: 0 0 auto;
+  margin: 0 !important;
+  padding: 5px 7px;
+  overflow-wrap: anywhere;
+}
+#rov-workspace #production-card .swl-sm-data-scroll {
+  flex: 1 1 0;
+  height: auto !important;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto !important;
+  border: 0;
+  border-radius: 0;
+}
+#rov-workspace #production-card .swl-sm-data-scroll > table {
+  height: auto !important;
+  width: max-content;
+  min-width: 100%;
+  margin-bottom: 0;
+}
+#rov-workspace #production-card .swl-sm-data-scroll > table :is(th,td) {
+  white-space: nowrap;
+  height: auto;
+}
+#rov-workspace #production-card .swl-sm-data-scroll > table tbody tr {
+  height: auto;
+}
+#rov-workspace #production-card .swl-sm-data-scroll > table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+/* A date response has two sections: headings keep their content size, and
+   their scroll areas share the space equally. An AJAX loading or error
+   message stays a normal block until both data tables exist. */
+#rov-workspace #production-card #daily-prod-container {
+  box-sizing: border-box;
+  min-width: 0;
+  height: max(300px, calc(100vh - 215px)) !important;
+  height: max(300px, calc(100dvh - 215px)) !important;
+}
+#rov-workspace #production-card #daily-prod-container:has(> #deployment-daily-production):has(> #recovery-daily-production) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 6px;
+}
+#rov-workspace #production-card #daily-prod-container > h6 {
+  margin: 0;
+}
+#rov-workspace #production-card :is(#deployment-daily-production,#recovery-daily-production) {
+  box-sizing: border-box;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto !important;
+  box-shadow: none;
+}
+#rov-workspace #production-card :is(#deployment-daily-production,#recovery-daily-production) > table {
+  height: auto !important;
+  margin-bottom: 0;
+}
+
+/* Desktop: rov_workspace_fit.js measures the production card, including
+   changes caused by the splitter, fullscreen expansion, and viewport size.
+   Let the active pane and every intermediate flex container shrink; reserve
+   space for date inputs and navigation while the table absorbs the rest. */
+@media (min-width: 1200px) {
+  #rov-workspace.swl-rov-left-fit #production-card #pills-tabContent > :is(#pills-sm,#pills-daily-prod).active {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto; /* safety on an unusually short display */
+  }
+  #rov-workspace.swl-rov-left-fit #pills-sm.active > :not(#sm-sub-tab-content),
+  #rov-workspace.swl-rov-left-fit #pills-daily-prod.active > :not(#daily-prod-container) {
+    flex: 0 0 auto;
+  }
+  #rov-workspace.swl-rov-left-fit #pills-sm.active #sm-sub-tab-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 110px;
+    min-width: 0;
+  }
+  #rov-workspace.swl-rov-left-fit #sm-sub-tab-content > .tab-pane.active {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  #rov-workspace.swl-rov-left-fit #production-card :is(#daily-sm-container,#daily-sm-recovery-container) {
+    height: auto !important;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  #rov-workspace.swl-rov-left-fit #production-card #daily-prod-container {
+    height: auto !important;
+    flex: 1 1 0;
+    min-height: 180px;
+  }
+}

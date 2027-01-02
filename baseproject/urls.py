@@ -58,3 +58,8 @@ urlpatterns = [
     path("solutions/delete/", solution_delete, name="solution_delete"),
 
 ]
+# SWL_SOURCE_PROJECT_HEADERS_V1
+from .source_sps_header_views import upload_source_sps_header
+urlpatterns += [
+    path("upload/source-sps-header/", upload_source_sps_header, name="upload_source_sps_header"),
+]

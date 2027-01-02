@@ -4,17 +4,17 @@
             <i class="fas fa-person-digging me-2"></i>Production
         </h6>
         <div class="swl-compact-panel-actions">
-          <button type="button" class="btn btn-sm btn-outline-secondary"
-                  id="toggle-left-rov-btn" aria-label="Expand production panel"
-                  title="Expand production panel" aria-expanded="false">
-              <i class="fas fa-expand" id="left-rov-toggle-icon"></i>
-          </button>
           <button type="button"
                   class="btn btn-sm" title="Collapse production" aria-label="Collapse production"
                   id="prod-card-toggle-btn"
                   aria-controls="prod-card-body"
                   aria-expanded="true">
             <i id="prod-toggle-icon" class="fas fa-window-minimize text-white"></i>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-secondary"
+                  id="toggle-left-rov-btn" aria-label="Expand production panel"
+                  title="Expand production panel" aria-expanded="false">
+              <i class="fas fa-expand" id="left-rov-toggle-icon"></i>
           </button>
         </div>
     </div><!--End of card-header -->
@@ -181,7 +181,7 @@
                             <label for="production-day-select">Production date</label>
                             <input type="date" class="form-control form-control-sm" id="production-day-select" data-dayurl ="{% url 'select_prod_day' %}">
                      </div>
-                     <div class="w-100" id="daily-prod-container" style="height:45vh"></div>
+                     <div class="w-100" id="daily-prod-container"></div>
                </div>
 
                <div class="tab-pane fade"

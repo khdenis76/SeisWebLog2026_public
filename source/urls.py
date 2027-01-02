@@ -36,3 +36,9 @@ urlpatterns = [
 
 
 ]
+
+# SWL_SOURCE_SPS_EXPORT_V1
+from .source_sps_export_views import source_sps_export_api
+urlpatterns += [
+    path("sps/export/", source_sps_export_api, name="source_sps_export_api"),
+]

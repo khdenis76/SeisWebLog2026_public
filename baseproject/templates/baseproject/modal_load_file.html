@@ -12,6 +12,8 @@
       <div class="modal-body">
         <form method="post" id="preplot-load-form" name="preplot-load-form" enctype="multipart/form-data" class="row g-3">
           {% csrf_token %}
+          <!-- SWL_SOURCE_PROJECT_HEADERS_V1 -->
+          <input type="hidden" name="source_header_project_id" value="{{ project.pk }}">
 
           <div class="seis-section">
             <div class="seis-section-head">
@@ -79,5 +81,7 @@
     SRC_SPS: "{% url 'upload_source_sps' %}",
     REC_SPS: "{% url 'upload_receiver_sps' %}",
     HDR_SPS: "{% url 'upload_header_sps' %}",
+    HDR_SRC_1: "{% url 'upload_source_sps_header' %}",
+    HDR_SRC_21: "{% url 'upload_source_sps_header' %}",
   };
 </script>

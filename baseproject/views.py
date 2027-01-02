@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from pygments.lexer import default
 
 from core.models import UserSettings, SPSRevision
+# SWL_SOURCE_PROJECT_HEADERS_V1
+from core.source_sps_headers import load_header as load_source_header
 from core.models import Project
 from core.projectdb import ProjectDB
 from core.projectlayers import ProjectLayer
@@ -140,6 +142,8 @@ def base_project_settings_view(request):
             "sl_rows": sl_rows,
             "hdr1":header1_text,
             "hdr2":header2_text,
+            "source_hdr1": load_source_header(project.hdr_dir, "1"),
+            "source_hdr21": load_source_header(project.hdr_dir, "2"),
             "folders":folders,
             "shp_list":shp_list,
             "prj_shapes":prj_shapes,

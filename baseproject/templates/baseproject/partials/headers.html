@@ -2,12 +2,20 @@
 
           <ul class="nav nav-pills mb-3" id="v-pills-tab" role="tablist">
               <li class="nav-item" role="presentation">
-                  <button class="nav-link active" id="v-pills-sps1-tab" data-bs-toggle="pill" data-bs-target="#v-pills-sps1" type="button" role="tab" aria-controls="v-pills-sps1" aria-selected="true">SPS 1.0</button>
+                  <button class="nav-link active" id="v-pills-sps1-tab" data-bs-toggle="pill" data-bs-target="#v-pills-sps1" type="button" role="tab" aria-controls="v-pills-sps1" aria-selected="true">Receiver SPS 1.0</button>
               </li>
               <li class="nav-item" role="presentation">
-                  <button class="nav-link" id="v-pills-sps21-tab" data-bs-toggle="pill" data-bs-target="#v-pills-sps21" type="button" role="tab" aria-controls="v-pills-sps21" aria-selected="false">SPS 2.1</button>
+                  <button class="nav-link" id="v-pills-sps21-tab" data-bs-toggle="pill" data-bs-target="#v-pills-sps21" type="button" role="tab" aria-controls="v-pills-sps21" aria-selected="false">Receiver SPS 2.1</button>
               </li>
 
+          
+              <!-- SWL_SOURCE_PROJECT_HEADERS_V1 -->
+              <li class="nav-item" role="presentation">
+                  <button class="nav-link" id="v-pills-source-sps1-tab" data-bs-toggle="pill" data-bs-target="#v-pills-source-sps1" type="button" role="tab" aria-controls="v-pills-source-sps1" aria-selected="false">Source SPS 1.0</button>
+              </li>
+              <li class="nav-item" role="presentation">
+                  <button class="nav-link" id="v-pills-source-sps21-tab" data-bs-toggle="pill" data-bs-target="#v-pills-source-sps21" type="button" role="tab" aria-controls="v-pills-source-sps21" aria-selected="false">Source SPS 2.1</button>
+              </li>
           </ul>
           <div class="tab-content" id="v-pills-tabContent">
               <div class="tab-pane fade show active" id="v-pills-sps1" role="tabpanel" aria-labelledby="v-pills-sps1-tab" tabindex="0">
@@ -15,6 +23,17 @@
               </div>
               <div class="tab-pane fade" id="v-pills-sps21" role="tabpanel" aria-labelledby="v-pills-sps21-tab" tabindex="0">
                     <pre contenteditable="true" class="form-control editor" cols="85" rows="50" id="sps_header21">{{ hdr2 }}</pre>
+              </div>
+          
+              <div class="tab-pane fade" id="v-pills-source-sps1" role="tabpanel" aria-labelledby="v-pills-source-sps1-tab" tabindex="0">
+                  <div class="small text-muted mb-2">Upload or replace using Import → Source SPS 1.0 header.</div>
+                  <pre class="form-control font-monospace mb-0" style="min-height: 16rem; max-height: 65vh; overflow: auto; white-space: pre;" id="source_sps_header1">{{ source_hdr1 }}</pre>
+                  <div class="text-muted small mt-2" id="source_sps_header1_empty"{% if source_hdr1 %} hidden{% endif %}>No Source SPS 1.0 header uploaded.</div>
+              </div>
+              <div class="tab-pane fade" id="v-pills-source-sps21" role="tabpanel" aria-labelledby="v-pills-source-sps21-tab" tabindex="0">
+                  <div class="small text-muted mb-2">Upload or replace using Import → Source SPS 2.1 header.</div>
+                  <pre class="form-control font-monospace mb-0" style="min-height: 16rem; max-height: 65vh; overflow: auto; white-space: pre;" id="source_sps_header21">{{ source_hdr21 }}</pre>
+                  <div class="text-muted small mt-2" id="source_sps_header21_empty"{% if source_hdr21 %} hidden{% endif %}>No Source SPS 2.1 header uploaded.</div>
               </div>
           </div>
 

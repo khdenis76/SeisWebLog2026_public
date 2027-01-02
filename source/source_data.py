@@ -1947,7 +1947,7 @@ class SourceData:
         seq = self._to_int(sail_line[s_first:s_last], default=default)
 
         point = self._to_int(s[sps_revision.point_start:sps_revision.point_end], default=default)
-        static = self._to_int(s[sps_revision.static_start:sps_revision.static_end], default=default)
+        static = self._to_int(s[sps_revision.static_start:sps_revision.static_end], default=None)
         point_depth = self._to_float(s[sps_revision.point_depth_start:sps_revision.point_depth_end], default=default)
         datum = self._to_int(s[sps_revision.datum_start:sps_revision.datum_end], default=default)
         water_depth = self._to_float(s[sps_revision.water_depth_start:sps_revision.water_depth_end], default=default)

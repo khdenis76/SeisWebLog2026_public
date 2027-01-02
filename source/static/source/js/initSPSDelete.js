@@ -1,3 +1,4 @@
+// SWL_FILTER_SELECTION_V1
 import { getCSRFToken } from "../../baseproject/js/csrf.js"; // adjust path if needed
 // sps_delete.js
 export function initSpsDelete() {

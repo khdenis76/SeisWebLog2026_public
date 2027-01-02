@@ -1,3 +1,5 @@
+// SWL_FILTER_SELECTION_V1
+import { replaceFilteredRows } from "../../baseproject/js/filterSelection.js?v=1";
 import { getCSRFToken } from "../../baseproject/js/csrf.js";
 import { initBBoxFileTable } from "./initBBoxFileTable.js";
 
@@ -56,7 +58,9 @@ export function initBBoxFilter() {
       return;
     }
 
+    if (applyBtn.disabled) return;
     applyBtn.disabled = true;
+    resetBtn.disabled = true;
     const originalHtml = applyBtn.innerHTML;
     applyBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Applying...`;
 
@@ -77,7 +81,7 @@ export function initBBoxFilter() {
         throw new Error(data.error || "Failed to filter BBOX files.");
       }
 
-      tbody.innerHTML = data.bbox_file_tbody || "";
+      replaceFilteredRows(tbody, data.bbox_file_tbody || "");
       initBBoxFileTable();
       saveState();
       modal.hide();
@@ -86,6 +90,7 @@ export function initBBoxFilter() {
       showToast(err.message || "Unexpected error.", "danger");
     } finally {
       applyBtn.disabled = false;
+      resetBtn.disabled = false;
       applyBtn.innerHTML = originalHtml;
     }
   }

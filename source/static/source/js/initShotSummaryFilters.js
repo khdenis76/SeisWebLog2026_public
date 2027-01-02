@@ -1,3 +1,5 @@
+// SWL_FILTER_SELECTION_V1
+import { replaceFilteredRows } from "../../baseproject/js/filterSelection.js?v=1";
 function getEl(id) {
     return document.getElementById(id);
 }
@@ -97,6 +99,7 @@ function setResetLoading(isLoading) {
     }
 }
 
+let shotFilterRequest = 0;
 async function reloadShotSummaryTbody() {
     const tbody = getEl("shot-summary-tbody");
     if (!tbody) {
@@ -110,7 +113,9 @@ async function reloadShotSummaryTbody() {
         return false;
     }
 
-    setLoadingRow(tbody);
+    const serial = ++shotFilterRequest;
+    const status = getEl("shot-summary-filter-status");
+    if (status) status.textContent = "Loading filtered lines…";
 
     try {
         const response = await fetch(`${url}?${buildParams().toString()}`, {
@@ -126,14 +131,15 @@ async function reloadShotSummaryTbody() {
             throw new Error(data?.error || `HTTP ${response.status}`);
         }
 
-        tbody.innerHTML = data.tbody_html || "";
+        if (serial !== shotFilterRequest) return false;
+        replaceFilteredRows(tbody, data.tbody_html || "");
+        tbody.dispatchEvent(new CustomEvent("source:rows-updated", {bubbles:true}));
         updateShotSummaryStatus(data.count ?? 0);
         return true;
 
     } catch (error) {
         console.error("SHOT summary filter load failed:", error);
-        setErrorRow(tbody, error.message || "Failed to load data.");
-        updateShotSummaryStatus(0);
+        if (serial === shotFilterRequest && status) status.textContent = "Filter failed — previous rows retained.";
         return false;
     }
 }

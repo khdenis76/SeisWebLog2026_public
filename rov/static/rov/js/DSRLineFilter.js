@@ -1,3 +1,4 @@
+// SWL_FILTER_SELECTION_V1
 export function initDSRLineFilters() {
   const modalEl = document.getElementById("dsrFilterModal");
   const openBtn = document.getElementById("btnOpenDsrFilter");
@@ -144,6 +145,8 @@ export function initDSRLineFilters() {
     fillOne(lineMaxSelEl, currentMax);
   };
 
+  const notifyFilterChanged = () => getTbody()?.dispatchEvent(new CustomEvent("dsr:filtered", {bubbles:true}));
+
   const applyFilters = () => {
     const day = (dayEl?.value || "").trim(); // native date input => YYYY-MM-DD
     const tFrom = hhmmToMinutes(tFromEl?.value);
@@ -223,6 +226,7 @@ export function initDSRLineFilters() {
 
       tr.classList.toggle("d-none", !ok);
     });
+    notifyFilterChanged();
   };
 
   const resetFilters = () => {
@@ -243,6 +247,7 @@ export function initDSRLineFilters() {
     setTriValue("smr", "any");
 
     getRows().forEach((tr) => tr.classList.remove("d-none"));
+    notifyFilterChanged();
   };
 
   const syncSelectToInput = (selectEl, inputEl) => {

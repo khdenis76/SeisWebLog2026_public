@@ -1,0 +1,70 @@
+H03 Client                      TotalEnergies;
+H04 Geophysical contractor      TGS;
+H05 Positioning contractor      TGS;
+H06 Pos. proc. contractor       TGS;
+H07 Field computer system(s)    ;
+H08 Coordinate location         Centre of Source;
+H09 Offset from coord. location None;
+H10 Clock time w.r.t. GMT       GMT +0.0 Hours;
+H11 Spare                       ;
+H12 Geodetic datum, spheroid    WGS 84      WGS 84       6378137.000 298.2572236
+H13 Spare                       ;
+H14 Geodetic datum parameters      0.000   0.000   0.000 0.000 0.000 0.000 0.000
+H15 Spare                       ;
+H16 Spare                       ;
+H17 Vertical datum description  MSL                     Centre of Source;
+H26 Echosounder 1 transducer depth (Z) -5.5;
+H18 Projection type             002 UTM South;
+H19 Projection zone             33S;
+H20 Description of grid units   Metres
+H201Factor to metre                 1.00000000
+H220Long. of central meridian   0150000.000E
+H231Grid origin (lat, lon)      0000000.000N0150000.000E
+H232Grid coord. at origin (E, N)  500000.00E10000000.00N
+H241Scale factor                0.9996000000
+H242Lat., long. scale factor    0000000.000N0150000.000E
+H26 SOURCE ARRAYS DESCRIPTION - (SOURCE VESSEL FULMAR EXPLORER)
+H26 ----------------------------------------------------------------------------
+H26 Array 1 SPS CODE: A1=7m depth (Total Volume 3280 cu.in.)
+H26 ----------------------------------------------------------------------------
+H700Type,model,polarity         A1, AIR GUN, Bolt Model 1900LLXT, NON SEG;
+H701Size,vert. stk fold         A1, 3280 cubic inch, 1;
+H702Nunits,len(X),width(Y)      A1, 24, 12.50m, 7.00m;
+H703Unit spacing X,Y            A1, 2.5m, 1m;
+H716P-P bar m,prim/bubble       A1, 108.86, 17.98:1;
+H717Air pressure psi            A1, 2000;
+H718No. sub arrays,nom depth    A1, 2, 7.00m;
+H26 ----------------------------------------------------------------------------
+H26 Array 2 SPS CODE: A2=7m depth (Total Volume 3280 cu.in.)
+H26 ----------------------------------------------------------------------------
+H720Type,model,polarity         A2, AIR GUN, Bolt Model 1900LLXT, NON SEG;
+H721Size,vert. stk fold         A2, 3280 cubic inch, 1;
+H722Nunits,len(X),width(Y)      A2, 24, 12.50m, 7.00m;
+H723Unit spacing X,Y            A2, 2.5m, 1m;
+H736P-P bar m,prim/bubble       A2, 108.86, 17.98:1;
+H737Air pressure psi            A2, 2000;
+H738No. sub arrays,nom depth    A2, 2, 7.00m;
+H26 ----------------------------------------------------------------------------
+H26 Array 3 SPS CODE: A3=7m depth (Total Volume 3280 cu.in.)
+H26 ----------------------------------------------------------------------------
+H740Type,model,polarity         A3, AIR GUN, Bolt Model 1900LLXT, NON SEG;
+H741Size,vert. stk fold         A3, 3280 cubic inch, 1;
+H742Nunits,len(X),width(Y)      A3, 24, 12.50m, 7.00m;
+H743Unit spacing X,Y            A3, 2.5m, 1m;
+H756P-P bar m,prim/bubble       A3, 108.86, 17.98:1;
+H757Air pressure psi            A3, 2000;
+H758No. sub arrays,nom depth    A3, 2, 7.00m;
+H26 ----------------------------------------------------------------------------
+H26 Depth units METRES
+H26 Water depths have been corrected for calibrated speed of sound
+H26 Echosounder 1 speed of sound used for data acquisition 1500.00
+H26 Echosounder 1 speed of sound calibrated (observed)     1489.49
+H26 Echosounder 1 draft correction 5.48 added to depth
+H26 OFFSET SYSTEM TO NAV REF PT     0.00m    0.00m;
+H26 OFFSET SYSTEM TO SOURCE   A1   37.50m -280.00m;
+H26 OFFSET SYSTEM TO SOURCE   A2    0.00m -280.00m;
+H26 OFFSET SYSTEM TO SOURCE   A3  -37.50m -280.00m;
+H26 OFFSET SYSTEM TO E/S            0.42m   18.63m;
+H26 Transducer is approximately 298.6m ahead of the GAM source position;
+H26 STATIC INLINE OFFSET determined and applied during NODE PROCESSING
+H26 Source array codes: A1/A2/A3; point code prefix is fire status.

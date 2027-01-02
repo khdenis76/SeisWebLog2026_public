@@ -1,3 +1,5 @@
+// SWL_FILTER_SELECTION_V1
+import { visibleDsrChecks } from "../../baseproject/js/filterSelection.js?v=1";
 export function initEOLReport() {
   const btn = document.getElementById("btn-eol-report");
   const modalEl = document.getElementById("eolReportModal");
@@ -19,7 +21,7 @@ export function initEOLReport() {
   }
 
   function getSelectedLines() {
-    return Array.from(document.querySelectorAll(".dsr-line-checkbox:checked"))
+    return Array.from(visibleDsrChecks(true))
       .map((cb) => (cb.value || "").trim())
       .filter((v) => v !== "");
   }
@@ -218,10 +220,14 @@ export function initEOLReport() {
   }
 
   document.addEventListener("change", (ev) => {
-    if (ev.target.matches(".dsr-line-checkbox") || ev.target.id === "dsr-check-all") {
+    if (ev.target.matches(".dsr-line-checkbox") || (ev.target.id === "dsr-check-all" || ev.target.id === "mainDSRLInesCheckBox")) {
       refreshButtonState();
     }
   });
+
+  document.addEventListener("dsr:filtered", refreshButtonState);
+  const linesBody = document.getElementById("dsr-line-table-body");
+  if (linesBody) new MutationObserver(refreshButtonState).observe(linesBody, {childList:true});
 
   btn.addEventListener("click", () => {
     updateModalSelectedLines();

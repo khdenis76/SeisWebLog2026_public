@@ -71,7 +71,13 @@
         </ul>
       </div>
       <span id="sps-report-status" class="small text-muted" role="status" aria-live="polite"></span>
-      <button type="button" id="sps-delete-button" class="btn btn-sm btn-outline-danger"
+      <!-- SWL_SOURCE_SPS_EXPORT_V1 -->
+                  <button type="button" class="btn btn-primary btn-sm shadow me-2"
+                          data-bs-toggle="modal" data-bs-target="#sourceSpsExportModal"
+                          id="source-sps-export-button" disabled title="Select at least one SPS sequence">
+                    <i class="fa-solid fa-file-export me-2"></i>EXPORT SPS
+                  </button>
+                  <button type="button" id="sps-delete-button" class="btn btn-sm btn-outline-danger"
               data-url="{% url 'sps_delete_selected' %}" disabled>
         <i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i> Delete selected
       </button>

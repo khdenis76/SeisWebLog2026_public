@@ -54,5 +54,7 @@ export function initSpsTableSelection(options = {}) {
     updateHeaderState();
   });
 
+  // SWL_FILTER_SELECTION_V1
+  new MutationObserver(updateHeaderState).observe(tbody, {childList:true, subtree:true});
   updateHeaderState();
 }

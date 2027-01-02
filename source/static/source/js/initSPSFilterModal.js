@@ -1,3 +1,5 @@
+// SWL_FILTER_SELECTION_V1
+import { replaceFilteredRows } from "../../baseproject/js/filterSelection.js?v=1";
 // static/source/js/initSPSFilterModal.js
 export function initSpsTableFilterModal(options = {}) {
   const tbodyId = options.tbodyId || "sps-table-tbody";
@@ -325,7 +327,8 @@ export function initSpsTableFilterModal(options = {}) {
       const freshTbody = getTbody();
       if (!freshTbody) return false;
 
-      freshTbody.innerHTML = data.sps_summary || "";
+      replaceFilteredRows(freshTbody, data.sps_summary || "");
+      window.spsTableSort?.refreshAfterAjax();
 
       buildOptionsFromRows();
       applyCheckedOnlyFilter();
@@ -398,6 +401,10 @@ export function initSpsTableFilterModal(options = {}) {
   document.addEventListener("change", (e) => {
     const currentTbody = getTbody();
     if (!currentTbody) return;
+    if (e.target.id === "sps-check-all") {
+      if (elOnlyChk.checked && !isLoading) applyCheckedOnlyFilter();
+      return;
+    }
     if (!currentTbody.contains(e.target)) return;
 
     if (e.target.matches("input.row-check[type='checkbox']")) {

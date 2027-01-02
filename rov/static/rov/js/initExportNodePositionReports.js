@@ -1,3 +1,5 @@
+// SWL_FILTER_SELECTION_V1
+import { visibleDsrChecks } from "../../baseproject/js/filterSelection.js?v=1";
 export function initExportNodePositionReports() {
     const btn = document.getElementById("btn-export-node-position-reports");
 
@@ -12,7 +14,7 @@ export function initExportNodePositionReports() {
         const url = format === "html" ? btn.dataset.htmlUrl : btn.dataset.pdfUrl;
 
         const selectedLines = Array.from(
-            document.querySelectorAll(".dsr-line-checkbox:checked")
+            visibleDsrChecks(true)
         )
         .map(cb => cb.value)
         .filter(Boolean);

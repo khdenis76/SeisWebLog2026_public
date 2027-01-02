@@ -1,3 +1,5 @@
+// SWL_FILTER_SELECTION_V1
+import { replaceFilteredRows } from "../../baseproject/js/filterSelection.js?v=1";
 export function initShotSummaryBackendFilters() {
   const form = document.getElementById("shot-summary-filter-form");
   const tbody = document.getElementById("shot-summary-tbody");
@@ -11,15 +13,10 @@ export function initShotSummaryBackendFilters() {
   const modal = modalEl ? bootstrap.Modal.getOrCreateInstance(modalEl) : null;
   const baseUrl = window.location.pathname;
 
+  let filterSerial = 0;
   async function loadFiltered(url) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="999" class="text-center py-4 text-muted">
-          <span class="spinner-border spinner-border-sm me-2"></span>
-          Loading...
-        </td>
-      </tr>
-    `;
+    const serial = ++filterSerial;
+    if (statusEl) statusEl.textContent = "Loading filtered lines…";
 
     try {
       const resp = await fetch(url, {
@@ -34,9 +31,9 @@ export function initShotSummaryBackendFilters() {
         throw new Error("Filter request failed");
       }
 
-      tbody.innerHTML = data.tbody_html || `
-        <tr><td colspan="999" class="text-center py-4 text-muted">No data</td></tr>
-      `;
+      if (serial !== filterSerial) return;
+      replaceFilteredRows(tbody, data.tbody_html || "");
+      tbody.dispatchEvent(new CustomEvent("source:rows-updated", {bubbles:true}));
 
       if (statusEl) {
         statusEl.textContent = `Showing ${data.count ?? 0} rows`;
@@ -44,13 +41,7 @@ export function initShotSummaryBackendFilters() {
 
       modal?.hide();
     } catch (err) {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="999" class="text-center py-4 text-danger">
-            Failed to load filtered data
-          </td>
-        </tr>
-      `;
+      if (serial === filterSerial && statusEl) statusEl.textContent = "Filter failed — previous rows retained.";
       console.error(err);
     }
   }

@@ -1,8 +1,10 @@
+// SWL_FILTER_SELECTION_V1
+import { visibleDsrChecks } from "../../baseproject/js/filterSelection.js?v=1";
 export function initDSRLinesSelectAll() {
   const main = document.getElementById("mainDSRLInesCheckBox");
   if (!main) return;
 
-  const getBoxes = () => Array.from(document.querySelectorAll(".dsr-line-checkbox"));
+  const getBoxes = () => visibleDsrChecks();
 
   const updateMainState = () => {
     const boxes = getBoxes();
@@ -28,5 +30,8 @@ export function initDSRLinesSelectAll() {
     }
   });
 
+  document.addEventListener("dsr:filtered", updateMainState);
+  const tbody = document.getElementById("dsr-line-table-body");
+  if (tbody) new MutationObserver(updateMainState).observe(tbody, {childList:true});
   updateMainState();
 }

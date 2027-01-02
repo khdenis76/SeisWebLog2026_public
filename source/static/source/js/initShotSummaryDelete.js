@@ -285,5 +285,7 @@ export function initShotSummaryDelete() {
 
     tbody?.addEventListener("source:rows-updated", updateDeleteUI);
     document.getElementById("summary-tab")?.addEventListener("shown.bs.tab", updateDeleteUI);
+    // SWL_FILTER_SELECTION_V1
+    if (tbody) new MutationObserver(updateDeleteUI).observe(tbody, {childList:true});
     updateDeleteUI();
 }

@@ -1,6 +1,7 @@
+// SWL_FILTER_SELECTION_V1
 export function initBBoxFileTable() {
   const tbody = document.getElementById("bbox-list-tbody");
-  const checkAll = document.getElementById("bbox-file-check-all");
+  const checkAll = (document.getElementById("bbox-file-check-all") || document.getElementById("mainBboxFileCheckBox"));
   const deleteBtn = document.getElementById("btn-delete-bbox-files");
 
   if (!tbody) return;
@@ -48,11 +49,14 @@ export function initBBoxFileTable() {
     });
   }
 
-  tbody.addEventListener("change", (e) => {
-    if (!e.target.classList.contains("bbox-file-checkbox")) return;
-    refreshCheckAllState();
-    refreshDeleteButtonState();
-  });
+  if (!tbody.dataset.swlFilterSelectionBound) {
+    tbody.dataset.swlFilterSelectionBound = "1";
+    tbody.addEventListener("change", (e) => {
+      if (!e.target.classList.contains("bbox-file-checkbox")) return;
+      refreshCheckAllState();
+      refreshDeleteButtonState();
+    });
+  }
 
   refreshCheckAllState();
   refreshDeleteButtonState();

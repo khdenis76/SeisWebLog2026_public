@@ -1,0 +1,138 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'source/css/source_sps_export.css' %}?v=5">
+<div class="modal fade" id="sourceSpsExportModal" data-bs-backdrop="static" data-bs-keyboard="false"
+     tabindex="-1" aria-labelledby="sourceSpsExportTitle" aria-hidden="true" data-export-url="{% url 'source_sps_export_api' %}">
+  <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable sse-responsive-dialog">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header text-white">
+        <div>
+          <h5 class="modal-title fw-bold" id="sourceSpsExportTitle"><i class="fas fa-file-export me-2"></i>Export to SPS Format</h5>
+          <small class="opacity-75">Configure SPS export parameters for selected source sequences</small>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="sourceSpsExportForm" method="post">
+        {% csrf_token %}
+        <div class="modal-body">
+          <section class="sse-section sse-alt sse-wide" id="sse_config_manager">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <h6 class="mb-0 fw-semibold"><i class="fas fa-sliders me-2 text-primary"></i>Export Configuration</h6>
+              <button type="button" id="sse_config_refresh" class="btn btn-sm btn-outline-secondary" title="Refresh saved configurations" aria-label="Refresh configurations" disabled><i class="fas fa-rotate"></i></button>
+            </div>
+            <div class="sse-config-fields">
+              <div>
+                <label class="form-label" for="sse_config_select">Saved configuration</label>
+                <select id="sse_config_select" class="form-select" disabled><option value="">Manual settings</option></select>
+              </div>
+              <div>
+                <label for="sse_config_name" class="form-label">Configuration name</label>
+                <input id="sse_config_name" class="form-control" type="text" maxlength="80" placeholder="e.g. Production – Source SPS 2.1" disabled>
+              </div>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" id="sse_config_save" class="btn btn-primary btn-sm" disabled><i class="fas fa-plus me-1"></i>Save new</button>
+                <button type="button" id="sse_config_update" class="btn btn-outline-primary btn-sm" disabled>Update</button>
+                <button type="button" id="sse_config_delete" class="btn btn-outline-danger btn-sm" disabled>Delete</button>
+              </div>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" id="sse_config_download" class="btn btn-outline-secondary btn-sm" disabled><i class="fas fa-download me-1"></i>Download JSON</button>
+                <button type="button" id="sse_config_import" class="btn btn-outline-secondary btn-sm" disabled><i class="fas fa-file-import me-1"></i>Import JSON</button>
+                <input type="file" id="sse_config_file" accept=".json,application/json" hidden>
+              </div>
+            </div>
+            <div class="form-text mt-2" id="sse_config_status" role="status" aria-live="polite">Choose a saved configuration to apply its settings.</div>
+            <div class="form-text">Configurations store format and header on/off. The matching header always comes from Base Project Settings. Line selection and tide confirmation are not saved.</div>
+          </section>
+          <div id="sourceSpsMsg" role="status" class="alert alert-info py-2">Loading active project…</div>
+
+          <section class="sse-section">
+            <h6 class="fw-semibold mb-3"><i class="fas fa-list-check me-2 text-primary"></i>General Options</h6>
+            <label class="form-label" for="sse_scope">Scope</label>
+            <select class="form-select border-primary mb-2" id="sse_scope"><option value="selected">Selected sail lines in SPS table</option><option value="all">All project sail lines</option></select>
+            <div id="sse_count" class="small text-muted mb-3"></div>
+            <label class="form-label" for="sse_output">Export mode</label>
+            <select class="form-select border-warning mb-3" id="sse_output"><option value="single">Split by sail line</option><option value="combined">Single combined file</option></select>
+            <hr>
+            <label class="form-label" for="sse_prefix">Filename prefix</label>
+            <input type="text" id="sse_prefix" maxlength="100" class="form-control mb-2" placeholder="26MOPA.">
+            <label class="form-label" for="sse_suffix">Filename suffix including extension</label>
+            <input type="text" id="sse_suffix" maxlength="100" class="form-control mb-2" value=".HR.S01">
+            <div id="sse_combined_box" hidden><label class="form-label" for="sse_combined_name">Combined filename label</label><input type="text" id="sse_combined_name" class="form-control" value="ALL" maxlength="100"></div>
+            <div class="bg-body-tertiary border rounded p-2 mt-3 text-break small font-monospace" id="sse_filename"></div>
+          </section>
+
+          <section class="sse-section sse-alt">
+            <h6 class="fw-semibold mb-3"><i class="fas fa-crosshairs me-2 text-success"></i>Shot Selection &amp; Line Numbering</h6>
+            <label class="form-label">Fire codes</label>
+            <div class="d-flex flex-wrap gap-1 mb-2">
+              <button class="btn btn-sm btn-outline-secondary" type="button" data-fire-preset="all">All</button>
+              <button class="btn btn-sm btn-outline-success" type="button" data-fire-preset="production">Production</button>
+              <button class="btn btn-sm btn-outline-warning" type="button" data-fire-preset="nonproduction">Non-production</button>
+              <button class="btn btn-sm btn-outline-danger" type="button" data-fire-preset="kill">Kill</button>
+            </div>
+            <div class="d-flex flex-wrap gap-3" id="sse_codes"></div>
+            <div class="form-text mt-2">The full point code (A1, A2, K3, etc.) is preserved.</div>
+            <hr>
+            <label for="sse_line_mode" class="form-label">SPS line identifier</label>
+            <select class="form-select border-success mb-2" id="sse_line_mode"><option value="sail">Original sail lines</option><option value="source">Split into three source lines</option></select>
+            <div id="sse_conversion" hidden>
+              <label class="form-label" for="sse_increment">Nominal sail line increment</label>
+              <input id="sse_increment" class="form-control" type="number" min="3" step="3" placeholder="Automatic from SLPreplot">
+              <div class="form-text mb-2">Source offset = sail line increment ÷ 3.</div>
+              <label class="form-label" for="sse_side">Line numbers increase</label>
+              <select class="form-select" id="sse_side"><option value="auto">Automatic from preplot coordinates</option><option value="right">Right of increasing-SP direction</option><option value="left">Left of increasing-SP direction</option></select>
+              <div class="form-text">Geometry and time order are checked before filtering fire codes.</div>
+            </div>
+          </section>
+
+          <section class="sse-section">
+            <h6 class="fw-semibold mb-3"><i class="fas fa-file-code me-2 text-info"></i>SPS Format &amp; Time</h6>
+            <label for="sse_version" class="form-label">SPS revision</label>
+            <select id="sse_version" class="form-select border-info mb-2"><option value="1">SPS 1.0 — legacy SPS001</option><option value="2">SPS 2.1 — SEG</option></select>
+            <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sse_micros" checked><label class="form-check-label" for="sse_micros">Keep microseconds (87 columns)</label></div>
+            <div id="sse_legacy_box" hidden>
+              <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sse_legacy"><label class="form-check-label" for="sse_legacy">Keep full 10-digit sail ID in SPS 2.1 (nonstandard)</label></div>
+              <div class="form-text">Standard SPS 2.1 uses a numeric line field (F10.2); full sequence/attempt remains in the filename.</div>
+            </div>
+            <hr>
+            <label class="form-label" for="sse_day_mode">Day numbering</label>
+            <select id="sse_day_mode" class="form-select mb-2"><option value="calendar">Restart on 1 January</option><option value="continuous">Continuous from survey start year</option></select>
+            <div id="sse_start_year_box" hidden><label class="form-label" for="sse_start_year">Survey start year</label><input id="sse_start_year" type="number" min="1900" max="2200" class="form-control mb-2" placeholder="2026"></div>
+          </section>
+
+          <section class="sse-section sse-alt">
+            <h6 class="fw-semibold mb-3"><i class="fas fa-water me-2 text-primary"></i>Tide Correction (MSL)</h6>
+            <label for="sse_tide_mode" class="form-label">Correction mode</label>
+            <select class="form-select border-info" id="sse_tide_mode"><option value="none">Without tide correction</option><option value="raw">Reduce raw water depth to MSL + write tide</option><option value="level">Write tide only (water depth already MSL)</option></select>
+            <div id="sse_tide_help" class="alert alert-info py-2 mt-3 mb-0">Depth and elevation unchanged. Gun depth remains unchanged in every mode.</div>
+            <div id="sse_confirm_box" hidden class="form-check mt-2"><input id="sse_confirm" class="form-check-input" type="checkbox"><label class="form-check-label text-danger" for="sse_confirm">I confirm the stored water depth is raw and not already reduced to MSL.</label></div>
+          </section>
+
+          <section class="sse-section sse-header-section">
+            <h6 class="fw-semibold mb-3"><i class="fas fa-clipboard-list me-2 text-primary"></i>Source SPS Header</h6>
+            <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sse_header"><label class="form-check-label" for="sse_header">Include source header</label></div>
+            <div id="sse_header_box">
+              <div id="sse_header_status" class="small mb-2" role="status"></div>
+              <label class="form-label" for="sse_header_text">Project source header</label>
+              <textarea class="form-control font-monospace" id="sse_header_text" rows="7" readonly spellcheck="false" placeholder="No project header loaded for this revision."></textarea>
+              <div class="form-text">Manage templates in Base Project Settings → SPS Headers. Revision, survey dates, export UTC and record layout are generated automatically.</div>
+            </div>
+          </section>
+
+          <section id="sse_preview" hidden class="sse-section sse-wide">
+            <h6 class="fw-semibold">Validated export preview</h6>
+            <div id="sse_preview_summary" class="small mb-2"></div>
+            <div class="table-responsive" style="max-height:210px;overflow:auto"><table class="table table-sm table-striped mb-0">
+              <thead><tr><th>Sail Line</th><th>Records</th><th>SP direction</th><th>A1 source line</th><th>A2</th><th>A3</th></tr></thead><tbody id="sse_preview_rows"></tbody>
+            </table></div>
+          </section>
+        </div>
+        <div class="modal-footer border-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="fas fa-times me-1"></i>Cancel</button>
+          <button type="button" class="btn btn-outline-primary" id="sse_preview_btn" disabled>Validate &amp; preview</button>
+          <button type="submit" id="sse_export_btn" class="btn btn-lg text-white" disabled><i class="fas fa-file-export me-2"></i>Export SPS</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script defer src="{% static 'source/js/source_sps_export.js' %}?v=5"></script>

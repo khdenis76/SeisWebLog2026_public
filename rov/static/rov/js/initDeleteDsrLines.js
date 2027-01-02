@@ -1,3 +1,5 @@
+// SWL_FILTER_SELECTION_V1
+import { visibleDsrChecks } from "../../baseproject/js/filterSelection.js?v=1";
 import { getCSRFToken } from "../../baseproject/js/csrf.js";
 import { showToast } from "./toast.js";
 import { showConfirmModal } from "./confirmModal.js";
@@ -29,7 +31,7 @@ export function initDeleteDSRLines() {
     };
 
     const lines = Array.from(
-      document.querySelectorAll(".dsr-line-checkbox:checked")
+      visibleDsrChecks(true)
     ).map((cb) => cb.value);
 
     if (!lines.length) {
